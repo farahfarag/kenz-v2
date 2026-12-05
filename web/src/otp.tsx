@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, auth, NetError } from './api'
+
+type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string }
+
+export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [step, setStep] = useState<'id' | 'code' | 'check' | 'ok'>('id')
+  const [tab, setTab] = useState<'email' | 'phone'>('email')
+  const [ident, setIdent] = useState(auth.lastEmail)
+  const [info, setInfo] = useState<Req | null>(null)
+  const [code, setCode] = useState('')
+  const [role, setRole] = useState<'seller' | 'buyer'>('seller')
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [left, setLeft] = useState(0)
+  const [shake, setShake] = useState(0)
+  const [phase, setPhase] = useState<'idle' | 'fan' | 'merge' | 'one'>('idle')
+  const inp = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (step !== 'code') return
+    const t = setInterval(() => setLeft((x) => Math.max(0, x - 1)), 1000)
+    return () => clearInterval(t)
+  }, [step])
+
+  async function request(e?: React.FormEvent) {
+    e?.preventDefault(); setErr(''); setBusy(true)
+    try {
+      const d = await api<Req>('/auth/otp/request', 'POST', { identifier: ident, channel: tab })
+      setInfo(d); setLeft(d.expires_in); setCode(''); setStep('code')
+      setTimeout(() => inp.current?.focus(), 50)
+    } catch (x) { setErr((x as Error).message) }
+    setBusy(false)
+  }
+
+  async function verify(c: string) {
+    setErr(''); setStep('check'); setPhase('fan')
+    const t0 = Date.now()
+    setTimeout(() => setPhase('merge'), 420); setTimeout(() => setPhase('one'), 950)
+    try {
+      const payload = { identifier: ident, code: c, role: info?.is_new ? role : undefined, name }
+      let d: any
+      for (let k = 0; ; k++) {  // the server may be restarting for a second: retry network failures only
+        try { d = await api('/auth/otp/verify', 'POST', payload); break }
+        catch (x) { if (!(x instanceof NetError) || k >= 3) throw x; await new Promise((r) => setTimeout(r, 1500)) }
+      }
+      await new Promise((r) => setTimeout(r, Math.max(0, 1500 - (Date.now() - t0))))
+      auth.save(d); if (ident.includes('@')) localStorage.setItem('last_email', ident.trim().toLowerCase())
+      setPhase('idle'); setStep('ok'); setTimeout(onDone, 1400)
+    } catch (x) {
+      await new Promise((r) => setTimeout(r, Math.max(0, 1100 - (Date.now() - t0))))
+      setErr((x as Error).message); setShake((s) => s + 1); setCode(''); setPhase('idle'); setStep('code')
+      setTimeout(() => inp.current?.focus(), 50)
+    }
+  }
+
+  function typed(v: string) {
+    const c = v.replace(/\D/g, '').slice(0, 6)
+    setCode(c)
+    if (c.length === 6) verify(c)
+  }
+
+  const mm = String(Math.floor(left / 60)) + ':' + String(left % 60).padStart(2, '0')
+  return <div className="wrap narrow" dir="rtl">
+    <h1>ShopPilot ✈️</h1>
+    <p className="sub">Make Business Management Easier</p>
+    <div className="card otp-card">
+      {step === 'id' && <form onSubmit={request}>
+        <h2>دخول / إنشاء حساب</h2>
+        <p className="otp-sub">اختاري إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكيش حساب هيتعمل لك تلقائي</p>
+        <div className="otp-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'on' : ''} onClick={() => { setTab('email'); setIdent(auth.lastEmail); setErr('') }}>إيميل</button>
+          <button type="button" role="tab" aria-selected={tab === 'phone'} className={tab === 'phone' ? 'on' : ''} onClick={() => { setTab('phone'); setIdent(''); setErr('') }}>رقم</button>
+        </div>
+        {tab === 'email'
+          ? <label>الإيميل<input type="email" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="name@email.com" autoComplete="email" /></label>
+          : <label>رقم الموبايل<input type="tel" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel" /></label>}
+        {err && <div className="err">{err}</div>}
+        <button className="primary" disabled={busy}>{busy ? '...' : 'ابعتي الكود'}</button>
+        <button type="button" className="link" onClick={onBack}>الدخول بكلمة السر</button>
+      </form>}
+      {(step === 'code' || step === 'check') && <div>
+        <h2>اكتبي الكود</h2>
+        <p className="otp-sub">{info?.demo && info.channel === 'email' ? 'مفيش إعداد إيميل لسه، ده كود تجريبي' : info?.channel === 'email' ? 'بعتنا كود من ٦ أرقام على' : 'كود الموبايل (تجريبي) لـ'} <b dir="ltr">{ident}</b></p>
+        {info?.demo && <div className="otp-demo">وضع تجريبي · الكود: <b dir="ltr">{info.demo_code}</b></div>}
+        {info?.is_new && <div className="otp-new">
+          <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
+          <label>نوع الحساب<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">بائعة (صاحبة متجر)</option><option value="buyer">مشترية</option></select></label>
+        </div>}
+        <div className={'otp-boxes ph-' + phase} key={shake} data-shake={shake > 0 && !!err} onClick={() => inp.current?.focus()}>
+          {phase !== 'one' && [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className={'otp-b' + (code[i] ? ' f' : '') + (i === code.length && step === 'code' ? ' on' : '') + (err && !code ? ' bad' : '')} style={{ ['--i' as any]: i, ['--d' as any]: i - 2.5 }}>{code[i] ?? ''}</div>)}
+          {phase === 'one' && <div className="otp-one"><i /></div>}
+          <input ref={inp} className="otp-hidden" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => typed(e.target.value)} disabled={step === 'check'} aria-label="الكود" />
+        </div>
+        {step === 'check' && <div className="otp-chip"><i /> بنتأكد من الكود...</div>}
+        {err && step === 'code' && <div className="err">{err}</div>}
+        <div className="otp-meta"><span>{left > 0 ? <>ينتهي خلال <b>{mm}</b></> : 'الكود انتهى'}</span>
+          <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>ابعتي كود جديد</button></div>
+        <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>تغيير الإيميل أو الرقم</button>
+      </div>}
+      {step === 'ok' && <div className="otp-ok">
+        <svg width="96" height="96" viewBox="0 0 60 60" fill="none" stroke="#16a34a" strokeWidth="4" strokeLinecap="round"><circle cx="30" cy="30" r="26" /><path d="M18 31l8 8 16-17" /></svg>
+        <h2>تم تسجيل الدخول</h2><p className="otp-sub">لحظة وهنفتحلك التطبيق...</p>
+      </div>}
+    </div>
+  </div>
+}

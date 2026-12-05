@@ -1,0 +1,45 @@
+import { useEffect, useRef, useState } from 'react'
+
+export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
+  const [v, setV] = useState(0)
+  const raf = useRef(0)
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setV(to); return }
+    const t0 = performance.now()
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / 900)
+      setV(to * (1 - Math.pow(1 - p, 3)))
+      if (p < 1) raf.current = requestAnimationFrame(tick)
+    }
+    raf.current = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf.current)
+  }, [to])
+  return <>{Math.round(v).toLocaleString('en-US')}{suffix}</>
+}
+
+export type SummaryT = { sales: number; cost_of_goods: number; expenses: number; net_profit: number; orders: number; top_products: { name: string; sold: number }[] }
+export const egp = (n: number) => `${Math.round(n).toLocaleString('en-US')} ج`
+
+export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
+export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }
+
+export type OrderT = { payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; id: number; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
+
+export type ColorT = { name: string; hex: string; image_url: string }
+
+/** Shrinks a picked photo to max 480px JPEG and returns it as a data URL (stored with the product). */
+export function resizeImage(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image(); const url = URL.createObjectURL(file)
+    img.onload = () => {
+      const k = Math.min(1, 480 / Math.max(img.width, img.height))
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.75))
+    }
+    img.src = url
+  })
+}
+
+export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', online: 'دفع أونلاين (تجريبي)' }
+export const PAYS: Record<string, string> = { unpaid: 'لسه مدفوعش', deposit_pending: 'مستني العربون', deposit_received: 'العربون وصل', paid: 'مدفوع' }

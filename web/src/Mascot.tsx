@@ -1,0 +1,106 @@
+import { useEffect, useRef } from 'react'
+
+const SVG = `<svg viewBox="0 0 260 150" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <radialGradient id="fur" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="#b57bff"/><stop offset=".6" stop-color="#8b46f0"/><stop offset="1" stop-color="#6a2fd0"/></radialGradient>
+  <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8cc6"/><stop offset="1" stop-color="#e0449a"/></linearGradient>
+  <radialGradient id="cheek" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff9fd0" stop-opacity=".75"/><stop offset="1" stop-color="#ff9fd0" stop-opacity="0"/></radialGradient>
+  <radialGradient id="eye" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ece4ff"/></radialGradient>
+  <radialGradient id="pup" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#3b1a78"/><stop offset="1" stop-color="#150833"/></radialGradient>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#3b0a7a" flood-opacity=".35"/></filter>
+ </defs>
+ <g id="hop" style="transform-origin:130px 150px"><g id="head" style="transform-origin:130px 150px">
+  <!-- ears -->
+  <g id="earL" style="transform-origin:78px 80px"><path d="M44 92 L52 22 Q54 14 62 19 L106 48 Z" fill="url(#fur)" filter="url(#sh)"/><path d="M56 78 L60 34 L92 54 Z" fill="url(#ear)" opacity=".95"/></g>
+  <g id="earR" style="transform-origin:182px 80px"><path d="M216 92 L208 22 Q206 14 198 19 L154 48 Z" fill="url(#fur)" filter="url(#sh)"/><path d="M204 78 L200 34 L168 54 Z" fill="url(#ear)" opacity=".95"/></g>
+  <!-- head -->
+  <ellipse cx="130" cy="118" rx="84" ry="74" fill="url(#fur)" filter="url(#sh)"/>
+  <path d="M130 50 q-8 12 0 22 M114 53 q-5 9 0 17 M146 53 q5 9 0 17" stroke="#5a25b8" stroke-width="3.2" stroke-linecap="round" fill="none" opacity=".4"/>
+  <ellipse cx="130" cy="70" rx="56" ry="18" fill="#fff" opacity=".14"/>
+  <!-- muzzle -->
+  <ellipse cx="130" cy="128" rx="26" ry="18" fill="#f6edff"/>
+  <ellipse cx="78" cy="122" rx="28" ry="19" fill="url(#cheek)"/><ellipse cx="182" cy="122" rx="28" ry="19" fill="url(#cheek)"/>
+  <!-- eyes -->
+  <g id="eyeL"><ellipse cx="93" cy="98" rx="26" ry="29" fill="url(#eye)" stroke="#4b1fa3" stroke-width="2.5"/><g class="pupil"><ellipse cx="93" cy="101" rx="16" ry="19" fill="url(#pup)"/><circle cx="87" cy="93" r="5.5" fill="#fff"/><circle cx="99" cy="107" r="2.6" fill="#fff" opacity=".85"/></g><rect class="lid" x="65" y="67" width="56" height="62" rx="28" fill="#8b46f0" style="transform-origin:93px 67px;transform:scaleY(0)"/></g>
+  <g id="eyeR"><ellipse cx="167" cy="98" rx="26" ry="29" fill="url(#eye)" stroke="#4b1fa3" stroke-width="2.5"/><g class="pupil"><ellipse cx="167" cy="101" rx="16" ry="19" fill="url(#pup)"/><circle cx="161" cy="93" r="5.5" fill="#fff"/><circle cx="173" cy="107" r="2.6" fill="#fff" opacity=".85"/></g><rect class="lid" x="139" y="67" width="56" height="62" rx="28" fill="#8b46f0" style="transform-origin:167px 67px;transform:scaleY(0)"/></g>
+  <!-- nose + mouth -->
+  <path d="M124 121 Q130 117 136 121 Q134 127 130 129 Q126 127 124 121Z" fill="#ff6fb5"/>
+  <path d="M130 129 Q130 135 124 136 M130 129 Q130 135 136 136" stroke="#5a25b8" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <!-- whiskers -->
+  <g stroke="#f3e8ff" stroke-width="2" stroke-linecap="round" opacity=".85"><path d="M82 128 L48 122"/><path d="M82 135 L50 140"/><path d="M178 128 L212 122"/><path d="M178 135 L210 140"/></g>
+ </g>
+ <!-- paws on the edge -->
+ <g id="pawL"><g filter="url(#sh)"><ellipse cx="82" cy="146" rx="26" ry="16" fill="url(#fur)"/></g><g stroke="#5a25b8" stroke-width="2.4" stroke-linecap="round" opacity=".6"><path d="M72 140 v8 M82 138 v10 M92 140 v8"/></g></g>
+ <g id="pawR"><g filter="url(#sh)"><ellipse cx="178" cy="146" rx="26" ry="16" fill="url(#fur)"/></g><g stroke="#5a25b8" stroke-width="2.4" stroke-linecap="round" opacity=".6"><path d="M168 140 v8 M178 138 v10 M188 140 v8"/></g></g>
+ <g id="spark" opacity="0" fill="#ff6fb5"><path d="M30 40 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/><path d="M226 30 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#c4a1ff"/><path d="M130 6 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/></g>
+</g></svg>`
+
+// Small decorative cat in the bottom corner. Pure inline SVG, no assets.
+// Fire window.dispatchEvent(new Event('order-confirmed')) to make it celebrate.
+export function Mascot() {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = root.current!
+    const q = <T extends Element>(s: string) => el.querySelector(s) as T
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (calm) return
+    const head = q<SVGGElement>('#head'), hop = q<SVGGElement>('#hop')
+    const pupils = [...el.querySelectorAll<SVGGElement>('.pupil')]
+    const lids = [...el.querySelectorAll<SVGRectElement>('.lid')]
+    const ears = [q<SVGGElement>('#earL'), q<SVGGElement>('#earR')]
+    const pawL = q<SVGGElement>('#pawL'), pawR = q<SVGGElement>('#pawR'), spark = q<SVGGElement>('#spark')
+    let tx = 0, ty = 0, x = 0, y = 0, tilt = 0, busy = false, party = false, raf = 0
+    const timers: number[] = []
+    const later = (f: () => void, ms: number) => { timers.push(window.setTimeout(f, ms)) }
+    function aim(e: PointerEvent) {
+      const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height * 0.6
+      const dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy) || 1; const k = Math.min(1, d / 320)
+      tx = (dx / d) * k; ty = (dy / d) * k
+    }
+    function loop() {
+      x += (tx - x) * 0.12; y += (ty - y) * 0.12
+      pupils.forEach((p) => { p.style.transform = `translate(${x * 8}px,${y * 8}px)` })
+      head.style.transform = `translate(${x * 10}px,${y * 6}px) rotate(${x * 4 + tilt}deg)`
+      raf = requestAnimationFrame(loop)
+    }
+    function blinkNow() {
+      lids.forEach((l) => { l.style.transition = 'transform .09s'; l.style.transform = 'scaleY(1)' })
+      later(() => lids.forEach((l) => { l.style.transform = 'scaleY(0)' }), 140)
+    }
+    function twitch(i?: number) {
+      const k = i ?? (Math.random() < 0.5 ? 0 : 1)
+      ears[k].animate([{ transform: 'rotate(0)' }, { transform: `rotate(${k === 1 ? 9 : -9}deg)` }, { transform: 'rotate(0)' }], { duration: 260, easing: 'ease-in-out' })
+    }
+    function hopNow() {
+      if (busy || party) return; busy = true
+      hop.animate([{ transform: 'translateY(0) scale(1,1)' }, { transform: 'translateY(0) scale(1.06,.92)', offset: 0.18 }, { transform: 'translateY(-26px) scale(.96,1.05)', offset: 0.5 }, { transform: 'translateY(0) scale(1.05,.94)', offset: 0.85 }, { transform: 'translateY(0) scale(1,1)' }], { duration: 400, easing: 'ease-in-out' }).onfinish = () => { busy = false }
+    }
+    function celebrate() {
+      if (party) return; party = true
+      const clap = (p: SVGGElement, s: number) => p.animate([
+        { transform: 'translate(0,0)' }, { transform: `translate(${s * 34}px,-46px)` }, { transform: `translate(${s * 50}px,-46px)` },
+        { transform: `translate(${s * 34}px,-46px)` }, { transform: `translate(${s * 50}px,-46px)` }, { transform: `translate(${s * 34}px,-46px)` }, { transform: 'translate(0,0)' }], { duration: 1500, easing: 'ease-in-out' })
+      clap(pawL, 1); clap(pawR, -1)
+      hop.animate([{ transform: 'translateY(0) scale(1,1)' }, { transform: 'translateY(0) scale(1.08,.88)', offset: 0.08 }, { transform: 'translateY(-66px) scale(.94,1.1)', offset: 0.22 }, { transform: 'translateY(0) scale(1.08,.88)', offset: 0.36 }, { transform: 'translateY(0) scale(1,1)', offset: 0.42 }, { transform: 'translateY(0) scale(1.08,.88)', offset: 0.48 }, { transform: 'translateY(-66px) scale(.94,1.1)', offset: 0.62 }, { transform: 'translateY(0) scale(1.08,.88)', offset: 0.76 }, { transform: 'translateY(0) scale(1,1)', offset: 0.84 }, { transform: 'translateY(0) scale(1,1)' }], { duration: 1500, easing: 'ease-in-out' })
+      spark.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)', offset: 0.2 }, { opacity: 1, offset: 0.7 }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 1500 }).onfinish = () => { party = false }
+      lids.forEach((l) => { l.style.transform = 'scaleY(1)' }); later(() => lids.forEach((l) => { l.style.transform = 'scaleY(0)' }), 500)
+    }
+    const onDown = (e: PointerEvent) => {
+      blinkNow(); hopNow(); tilt = (Math.random() < 0.5 ? -1 : 1) * 5; later(() => { tilt = 0 }, 450)
+      if ((e.target as Element | null)?.closest?.('button,a')) twitch()
+    }
+    const onFocus = (e: FocusEvent) => { if ((e.target as Element | null)?.matches?.('input,textarea,select')) blinkNow() }
+    let alive = true
+    ;(function blink() { later(() => { if (!alive) return; blinkNow(); blink() }, 2500 + Math.random() * 3000) })()
+    ;(function ear() { later(() => { if (!alive) return; twitch(); ear() }, 5000 + Math.random() * 5000) })()
+    addEventListener('pointermove', aim); addEventListener('pointerdown', onDown); addEventListener('focusin', onFocus)
+    addEventListener('order-confirmed', celebrate)
+    raf = requestAnimationFrame(loop)
+    return () => {
+      alive = false; cancelAnimationFrame(raf); timers.forEach(clearTimeout)
+      removeEventListener('pointermove', aim); removeEventListener('pointerdown', onDown); removeEventListener('focusin', onFocus)
+      removeEventListener('order-confirmed', celebrate)
+    }
+  }, [])
+  return <div ref={root} className="sp-cat" aria-hidden="true" data-i18n-skip dangerouslySetInnerHTML={{ __html: SVG }} />
+}

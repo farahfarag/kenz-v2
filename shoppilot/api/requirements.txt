@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pyjwt
+pydantic[email]
+pytest
+httpx

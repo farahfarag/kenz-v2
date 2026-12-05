@@ -1,0 +1,41 @@
+# secrets: never commit these (SMTP_USER / SMTP_PASS / SECRET_KEY live in api/.env)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# dependencies and build output
+node_modules/
+**/node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+**/dist/
+build/
+.vite/
+
+# local helper scripts and editor files
+/setup.ps1
+/setup*.ps1
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Flutter (when the mobile app is added)
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins*
