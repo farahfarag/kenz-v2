@@ -13,6 +13,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String)  # seller | buyer
     avatar_url: Mapped[str] = mapped_column(Text, default="")
     phone: Mapped[str] = mapped_column(String, default="")
+    appearance: Mapped[str] = mapped_column(String, default="")  # JSON: {"theme":"kenz|ocean|warm","mode":"system|light|dark"}
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -27,6 +28,7 @@ class Store(Base):
     payment_methods: Mapped[str] = mapped_column(String, default="cod")  # comma list of cod,deposit,online
     deposit_info: Mapped[str] = mapped_column(Text, default="")  # where/how the buyer sends the deposit
     deposit_percent: Mapped[int] = mapped_column(Integer, default=30)
+    plan: Mapped[str] = mapped_column(String, default="free")  # KENZ-TEAM: free | pro | business
 
 
 class Product(Base):

@@ -3,6 +3,7 @@ const COLORS = ['#7c3aed', '#db2777', '#f472b6', '#c084fc', '#fbbf24', '#60a5fa'
 
 export function confetti(x: number, y: number, n = 26) {
   if (calm()) return
+  sweep()
   for (let i = 0; i < n; i++) {
     const el = document.createElement('i')
     const a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 90
@@ -14,10 +15,17 @@ export function confetti(x: number, y: number, n = 26) {
       { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d - 40}px) scale(1) rotate(${Math.random() * 360}deg)`, opacity: 1, offset: 0.55 },
       { transform: `translate(${Math.cos(a) * d * 1.2}px,${Math.sin(a) * d + 90}px) scale(.6) rotate(${Math.random() * 720}deg)`, opacity: 0 },
     ], { duration: 900 + Math.random() * 400, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => el.remove()
+    setTimeout(() => el.remove(), 1600)
   }
 }
 
+// a particle that missed its animationend must never stay on the page as a stray dot
+export function sweep() {
+  document.querySelectorAll('.confetti,.flydot').forEach((e) => e.remove())
+}
+
 export function flyToCart(from: HTMLElement, imgSrc?: string) {
+  sweep()
   const cart = document.querySelector('.cartbtn') as HTMLElement | null
   if (!cart) return
   const bump = () => { cart.classList.remove('bump'); void cart.offsetWidth; cart.classList.add('bump') }
@@ -25,7 +33,8 @@ export function flyToCart(from: HTMLElement, imgSrc?: string) {
   const a = from.getBoundingClientRect(), b = cart.getBoundingClientRect()
   const dot = document.createElement('div')
   dot.className = 'flydot'
-  if (imgSrc) dot.style.backgroundImage = `url(${imgSrc})`; else dot.textContent = '🛍️'
+  dot.style.pointerEvents = 'none'
+  if (imgSrc) dot.style.backgroundImage = `url(${imgSrc})`; else dot.textContent = ''
   dot.style.left = `${a.left + a.width / 2 - 22}px`; dot.style.top = `${a.top + a.height / 2 - 22}px`
   document.body.appendChild(dot)
   const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2)
@@ -34,6 +43,7 @@ export function flyToCart(from: HTMLElement, imgSrc?: string) {
     { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 70}px) scale(.8)`, opacity: 1, offset: 0.5 },
     { transform: `translate(${dx}px,${dy}px) scale(.25)`, opacity: .4 },
   ], { duration: 750, easing: 'cubic-bezier(.5,0,.7,.6)' }).onfinish = () => { dot.remove(); bump(); const r = cart.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height / 2, 14) }
+  setTimeout(() => dot.remove(), 1100)
 }
 
 export function initRipple() {

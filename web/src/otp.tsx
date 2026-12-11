@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, auth, NetError } from './api'
+import { Icon } from './theme'
 
 type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string }
 
+import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
 export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const [step, setStep] = useState<'id' | 'code' | 'check' | 'ok'>('id')
   const [tab, setTab] = useState<'email' | 'phone'>('email')
@@ -63,7 +65,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
 
   const mm = String(Math.floor(left / 60)) + ':' + String(left % 60).padStart(2, '0')
   return <div className="wrap narrow" dir="rtl">
-    <h1>ShopPilot ✈️</h1>
+    <h1 className="kz-brandh"><Icon name="cart" size={22} /> Kenz</h1>
     <p className="sub">Make Business Management Easier</p>
     <div className="card otp-card">
       {step === 'id' && <form onSubmit={request}>
@@ -78,6 +80,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
           : <label>رقم الموبايل<input type="tel" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel" /></label>}
         {err && <div className="err">{err}</div>}
         <button className="primary" disabled={busy}>{busy ? '...' : 'ابعتي الكود'}</button>
+        <GoogleSignIn onDone={onDone} />{/* KENZ-GOOGLE */}
         <button type="button" className="link" onClick={onBack}>الدخول بكلمة السر</button>
       </form>}
       {(step === 'code' || step === 'check') && <div>

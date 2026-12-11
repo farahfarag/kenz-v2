@@ -1,0 +1,68 @@
+/* Theme system: palette via html[data-theme], mode via html[data-mode]. Kenz + light = the original look. */
+html[data-theme=ocean]{--c1:#2563eb;--c2:#06b6d4;--d1:#0c2a5e;--d2:#1e40af;--bg:#f0f7ff;--soft:#dbeafe}
+html[data-theme=warm]{--c1:#8a5a3b;--c2:#c9996b;--d1:#3b261b;--d2:#5a3a28;--bg:#fbf5ea;--soft:#efe2cf}
+html[data-theme=ocean] body,html[data-theme=warm] body{background:var(--bg);animation:none}
+html[data-theme=ocean] .landing,html[data-theme=warm] .landing{background:linear-gradient(160deg,var(--bg),var(--soft))}
+html[data-theme=ocean] .badge.new{background:#dbeafe;color:#1d4ed8}html[data-theme=warm] .badge.new{background:var(--soft);color:var(--c1)}
+html[data-theme=ocean] .toast{background:linear-gradient(90deg,#1e40af,#0891b2)}html[data-theme=warm] .toast{background:linear-gradient(90deg,#5a3a28,#a8764d)}
+html[data-theme=ocean] .thumb.ph{background:linear-gradient(135deg,#dbeafe,#cffafe)}html[data-theme=warm] .thumb.ph{background:linear-gradient(135deg,#efe2cf,#f6ead8)}
+html[data-theme=ocean] .otp-tabs button.on,html[data-theme=ocean] .langtoggle span.on,html[data-theme=warm] .otp-tabs button.on,html[data-theme=warm] .langtoggle span.on{background:linear-gradient(90deg,var(--c1),var(--c2))}
+html[data-mode=dark][data-theme=kenz]{--bg:#14101f;--surface:#201a30;--soft:#3b2a5e;--line:#3d3358;--d1:#1a0b3d;--d2:#2e1065;--ink:#f2eef8;--muted:#b9b0c9}
+html[data-mode=dark][data-theme=ocean]{--bg:#0a1524;--surface:#102338;--soft:#1c3b61;--line:#25435f;--d1:#071a38;--d2:#0f2f6b;--ink:#f2eef8;--muted:#b9b0c9}
+html[data-mode=dark][data-theme=warm]{--bg:#1d1410;--surface:#2b1f18;--soft:#4a3426;--line:#4b392c;--d1:#150e0a;--d2:#33211a;--ink:#f2eef8;--muted:#b9b0c9}
+html[data-mode=dark] body{background:var(--bg);color:var(--ink);animation:none}
+html[data-mode=dark] h1,html[data-mode=dark] h2,html[data-mode=dark] h3,html[data-mode=dark] h4,html[data-mode=dark] label,html[data-mode=dark] form.card label,html[data-mode=dark] .kpi b,html[data-mode=dark] .big,html[data-mode=dark] b{color:var(--ink)}
+html[data-mode=dark] .big{color:#4ade80}
+html[data-mode=dark] .muted,html[data-mode=dark] .sub,html[data-mode=dark] .kpi span,html[data-mode=dark] .hero-text p,html[data-mode=dark] .part small,html[data-mode=dark] .otp-sub,html[data-mode=dark] .otp-meta,html[data-mode=dark] .legend{color:var(--muted)}
+html[data-mode=dark] .card,html[data-mode=dark] .kpi,html[data-mode=dark] .pcard,html[data-mode=dark] .store-head,html[data-mode=dark] .part,html[data-mode=dark] .sheet,html[data-mode=dark] .cats,html[data-mode=dark] .mhead,html[data-mode=dark] .mock,html[data-mode=dark] .okbox,html[data-mode=dark] .paybox,html[data-mode=dark] .payopt,html[data-mode=dark] .ghost,html[data-mode=dark] .langpick button,html[data-mode=dark] .langtoggle{background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-mode=dark] .kpi{background:var(--surface)}
+html[data-mode=dark] .prof-head{background:linear-gradient(135deg,var(--surface),var(--soft))}
+html[data-mode=dark] input,html[data-mode=dark] select,html[data-mode=dark] textarea{background:var(--bg);color:var(--ink);border-color:var(--line)}
+html[data-mode=dark] button,html[data-mode=dark] .tab,html[data-mode=dark] .nav2{background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-mode=dark] button.primary,html[data-mode=dark] .bubble,html[data-mode=dark] .nav.on,html[data-mode=dark] .tab.on,html[data-mode=dark] .otp-tabs button.on{background:linear-gradient(90deg,var(--c1),var(--c2));color:#fff;border-color:transparent}
+html[data-mode=dark] button.link,html[data-mode=dark] .link,html[data-mode=dark] .btn,html[data-mode=dark] .logo.dark,html[data-mode=dark] .otp-b{color:var(--c2)}
+html[data-mode=dark] button.link,html[data-mode=dark] .nav,html[data-mode=dark] .nav.out,html[data-mode=dark] .avatar-btn,html[data-mode=dark] .cartbtn.x{background:none;border:0}
+html[data-mode=dark] .nav{color:#e7dffa}
+html[data-mode=dark] .msearch,html[data-mode=dark] .cartbtn{background:var(--bg)}
+html[data-mode=dark] .btn{background:var(--soft)}
+html[data-mode=dark] .nav2.on{background:var(--soft);color:var(--ink)}
+html[data-mode=dark] .line,html[data-mode=dark] .otp-b{border-color:var(--line)}
+html[data-mode=dark] .line:hover{background:var(--soft)}
+html[data-mode=dark] .landing,html[data-mode=dark] .market{background:var(--bg)}
+html[data-mode=dark] .landing{background:linear-gradient(160deg,var(--bg),var(--surface))}
+html[data-mode=dark] .skel{background:linear-gradient(90deg,var(--surface) 25%,var(--soft) 37%,var(--surface) 63%);background-size:400% 100%}
+html[data-mode=dark] .kpi,html[data-mode=dark] .card,html[data-mode=dark] .pcard,html[data-mode=dark] .store-head{box-shadow:0 1px 6px #0006}
+html[data-mode=dark] .warn,html[data-mode=dark] .note,html[data-mode=dark] .otp-demo{background:#4a3a14;color:#fcd34d}
+html[data-mode=dark] .err{background:#4c1d1d;color:#fecaca}
+html[data-mode=dark] .otp-chip{background:#14391f;color:#86efac}
+html[data-mode=dark] .stock-badge{color:#fff}
+html[data-mode=dark] .avatar{background:var(--d2)}
+html[data-mode=dark] .thumb.ph,html[data-mode=dark] .mini.ph,html[data-mode=dark] .logo-prev{background:var(--soft)}
+html[data-mode=dark] .paybox{background:var(--bg)}
+html[data-mode=dark] .payopt.on,html[data-mode=dark] .langpick button.on{background:var(--soft);border-color:var(--c2)}
+html[data-mode=dark] .banner{color:#fff}
+html[data-mode=dark] .mk-kpis i{background:var(--soft)}
+html[data-mode=dark] .pal,html[data-mode=dark] .mode{background:var(--surface);border-color:var(--line)}
+html[data-mode=dark] .pal.on,html[data-mode=dark] .mode.on{background:var(--soft)}
+html[data-mode=dark] .badge{background:var(--soft);color:var(--ink)}
+
+/* appearance card */
+.appearance h4{margin:16px 0 8px;font-size:.95rem}
+.palettes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pal,.mode{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:14px;border:2px solid var(--soft);background:#fff;cursor:pointer;text-align:center}
+.pal small{color:#64748b;font-size:.72rem}
+.pal-swatch{width:100%;height:44px;border-radius:10px}
+.pal.on,.mode.on{border-color:var(--c1);box-shadow:0 0 0 3px color-mix(in srgb,var(--c1) 25%,transparent)}
+.pal-tick{position:absolute;top:6px;inset-inline-end:8px;width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;font-style:normal;font-size:.75rem;display:grid;place-items:center}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mode{flex-direction:row;justify-content:center;padding:12px 8px;font-weight:600;gap:8px}
+.mode span{font-size:1.2rem}
+@media(max-width:560px){.palettes,.modes{grid-template-columns:1fr}}
+.ok{background:#dcfce7;color:#166534;border-radius:10px;padding:8px 12px;margin:8px 0}
+html[data-mode=dark] .ok{background:#14391f;color:#86efac}
+
+
+/* logo mark on dark bars, and search/cart chips follow the palette */
+html[data-mode=dark] .logo.dark img,html[data-mode=dark] .wrap header img,html[data-mode=dark] .narrow h1 img{filter:brightness(0) invert(1)}
+html[data-theme=ocean] .msearch,html[data-theme=ocean] .cartbtn,html[data-theme=warm] .msearch,html[data-theme=warm] .cartbtn{background:var(--soft)}
+html[data-mode=dark] .msearch,html[data-mode=dark] .cartbtn{background:var(--bg)}

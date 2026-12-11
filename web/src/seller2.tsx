@@ -1,36 +1,72 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Count, egp, type SummaryT } from './shared'
+import { Icon } from './theme'
 
 type ExpenseT = { id: number; category: string; amount: number; note: string; spent_at: string }
 const CATS = ['شحن', 'إعلانات', 'خامات', 'إيجار', 'تانية']
+const HUE: Record<string, string> = { 'شحن': '#f59e0b', 'إعلانات': '#db2777', 'خامات': '#7c3aed', 'إيجار': '#2563eb', 'تانية': '#64748b' }
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+const dayOf = (s: string) => { const d = new Date(s); return isNaN(d.getTime()) ? s : `${d.getDate()} ${MONTHS[d.getMonth()]}` }
 
 export function Expenses() {
   const [items, setItems] = useState<ExpenseT[]>([])
+  const [all, setAll] = useState<ExpenseT[]>([])
   const [cat, setCat] = useState('')
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ category: 'شحن', amount: '', note: '' })
   const [err, setErr] = useState('')
-  const load = () => api<ExpenseT[]>('/expenses' + (cat ? `?category=${encodeURIComponent(cat)}` : '')).then(setItems)
+  const load = () => {
+    api<ExpenseT[]>('/expenses' + (cat ? `?category=${encodeURIComponent(cat)}` : '')).then(setItems)
+    api<ExpenseT[]>('/expenses').then(setAll)
+  }
   useEffect(() => { load() }, [cat])
   async function add(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     try { await api('/expenses', 'POST', { category: f.category, amount: Number(f.amount), note: f.note }); setF({ ...f, amount: '', note: '' }); setOpen(false); load() }
     catch (x) { setErr((x as Error).message) }
   }
-  const total = items.reduce((a, e) => a + e.amount, 0)
-  return <section>
-    <div className="row"><h3>المصاريف: <Count to={total} suffix=" ج" /></h3><button className="primary" onClick={() => setOpen(!open)}>+ مصروف</button></div>
-    <nav>{['', ...CATS].map((c) => <button key={c} className={cat === c ? 'tab on' : 'tab'} onClick={() => setCat(c)}>{c || 'الكل'}</button>)}</nav>
-    {open && <form onSubmit={add} className="card">
+  const total = all.reduce((a, e) => a + e.amount, 0)
+  const sums = CATS.map((c) => ({ c, sum: all.filter((e) => e.category === c).reduce((a, e) => a + e.amount, 0) }))
+  const top = sums.slice().sort((a, b) => b.sum - a.sum)[0]
+  const countOf = (c: string) => (c ? all.filter((e) => e.category === c).length : all.length)
+  return <section className="xp">
+    <div className="xp-head">
+      <div className="xp-chips">
+        {['', ...CATS].map((c) => <button key={c} className={'xp-chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c || 'الكل'}<i>{countOf(c)}</i></button>)}
+      </div>
+      <button className="primary xp-add" onClick={() => setOpen((v) => !v)}>{open ? 'إلغاء' : '+ سجّلي مصروف'}</button>
+    </div>
+
+    <div className="xp-kpis">
+      <div className="xp-kpi"><span className="xp-ic"><Icon name="receipt" size={20} /></span><div><b><Count to={total} /> ج</b><span>إجمالي المصاريف</span></div></div>
+      <div className="xp-kpi"><span className="xp-ic"><Icon name="list" size={20} /></span><div><b>{all.length}</b><span>عدد المصاريف المسجّلة</span></div></div>
+      <div className="xp-kpi"><span className="xp-ic"><Icon name="trend" size={20} /></span><div><b>{top && top.sum > 0 ? top.c : '—'}</b><span>أكبر بند في مصاريفك</span></div></div>
+    </div>
+
+    {open && <form onSubmit={add} className="card xp-form">
       <label>التصنيف<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
-      <label>المبلغ (ج)<input required type="number" min="1" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
-      <label>ملاحظة<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
-      {err && <div className="err">{err}</div>}
-      <button className="primary">إضافة</button>
+      <label>المبلغ (ج)<input required type="number" min="1" step="0.01" value={f.amount} placeholder="0" onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
+      <label>ملاحظة<input value={f.note} placeholder="مثال: بوليصة أوردر #12" onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+      <button className="primary">حفظ المصروف</button>
+      {err && <div className="err" style={{ gridColumn: '1 / -1' }}>{err}</div>}
     </form>}
-    {items.length === 0 && <p className="muted">مفيش مصاريف.</p>}
-    {items.map((e) => <div key={e.id} className="card row"><div><b>{e.category}</b> <span className="muted">{e.note}</span><div className="muted">{e.spent_at}</div></div><b>{egp(e.amount)}</b></div>)}
+
+    <div className="xp-table">
+      {items.length > 0 && <div className="xp-th"><span>التصنيف</span><span>الملاحظة</span><span>التاريخ</span><span>المبلغ</span></div>}
+      {items.length === 0 && <div className="xp-empty">
+        <span className="xp-ring"><Icon name="receipt" size={26} /></span>
+        <b>{cat ? `مفيش مصاريف في «${cat}»` : 'لسه مفيش مصاريف متسجّلة'}</b>
+        <p>{cat ? 'جرّبي بند تاني، أو سجّلي مصروف جديد.' : 'سجّلي أول مصروف عشان تعرفي صافي ربحك بالظبط، والتحليلات تطلع صح.'}</p>
+        <button className="primary" onClick={() => { setCat(''); setOpen(true) }}>+ سجّلي أول مصروف</button>
+      </div>}
+      {items.map((e) => <div key={e.id} className="xp-tr">
+        <span className="xp-cat"><i style={{ background: HUE[e.category] || '#64748b' }} />{e.category}</span>
+        <span className="xp-note">{e.note || '—'}</span>
+        <span className="xp-date">{dayOf(e.spent_at)}</span>
+        <span className="xp-amt">{egp(e.amount)}</span>
+      </div>)}
+    </div>
   </section>
 }
 

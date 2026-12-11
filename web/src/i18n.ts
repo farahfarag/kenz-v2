@@ -9,7 +9,7 @@ const subs = new Set<() => void>()
 function apply() {
   document.documentElement.lang = lang
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
-  document.title = lang === 'ar' ? 'ShopPilot' : 'ShopPilot'
+  document.title = lang === 'ar' ? 'Kenz' : 'Kenz'
 }
 apply()
 
@@ -179,7 +179,7 @@ const EN: Record<string, string> = {
   "لوحة التحكم": "Dashboard",
   "مبيعات": "sales",
   "متاح:": "Available:",
-  "متجر على ShopPilot": "A store on ShopPilot",
+  "متجر على Kenz": "A store on Kenz",
   "متجري": "My store",
   "مساء الخير": "Good evening",
   "مسح": "Delete",
@@ -230,6 +230,14 @@ const EN: Record<string, string> = {
   "جديد": "New",
   "اتلغى": "Canceled",
   "إعلان": "Ads",
+  "طلب": "Order",
+  "العربون المطلوب": "Deposit due",
+  "متاح": "In stock",
+  "لسه مفيش طلبات": "No orders yet",
+  "طلباتك من السوق بتظهر هنا، وتقدري تتابعي حالتها.": "Your market orders show up here, and you can follow their status.",
+  "ابعتـي المبلغ على الرقم ده، وأول ما يوصل الطلب هيتأكد.": "Send the amount to this number, and the order is confirmed as soon as it arrives.",
+  "مستني العربون": "Deposit pending",
+  "عربون": "Deposit",
 }
 
 Object.assign(EN, EXTRA)
@@ -288,7 +296,7 @@ function walk(root: Node) {
   }
 }
 let busy = false
-function sweep() { if (typeof document === 'undefined' || !document.body) return; busy = true; try { walk(document.body); document.title = 'ShopPilot' } finally { busy = false } }
+function sweep() { if (typeof document === 'undefined' || !document.body) return; busy = true; try { walk(document.body); document.title = 'Kenz' } finally { busy = false } }
 export function initI18n() {
   sweep()
   new MutationObserver((muts) => {

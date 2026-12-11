@@ -24,7 +24,7 @@ def _migrate():
     insp = inspect(engine)
     want = {"products": ("colors", "VARCHAR DEFAULT '[]'"), "cart_items": ("color", "VARCHAR DEFAULT ''"),
             "order_items": ("color", "VARCHAR DEFAULT ''")}
-    want_more = [("users", "avatar_url", "TEXT DEFAULT ''"), ("users", "phone", "VARCHAR DEFAULT ''"),
+    want_more = [("users", "avatar_url", "TEXT DEFAULT ''"), ("users", "phone", "VARCHAR DEFAULT ''"), ("users", "appearance", "VARCHAR DEFAULT ''"),
                  ("stores", "payment_methods", "VARCHAR DEFAULT 'cod'"), ("stores", "deposit_info", "TEXT DEFAULT ''"),
                  ("stores", "deposit_percent", "INTEGER DEFAULT 30"),
                  ("orders", "payment_method", "VARCHAR DEFAULT 'cod'"), ("orders", "payment_status", "VARCHAR DEFAULT 'unpaid'")]
@@ -51,6 +51,8 @@ async def _any_error(request, exc):  # keep CORS headers on crashes so the brows
     return JSONResponse({"detail": "server error"}, status_code=500, headers={"access-control-allow-origin": "*"})
 import otp as _otp  # noqa: E402  (login by one-time code, see otp.py)
 app.include_router(_otp.router)
+import google_auth as _g  # KENZ-GOOGLE
+app.include_router(_g.router)  # KENZ-GOOGLE
 
 
 # ---------- helpers ----------
@@ -78,16 +80,32 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer), db: Sessi
     user = db.get(m.User, uid)
     if not user:
         raise HTTPException(401, "Invalid token")
+    # KENZ-TEAM: an invited person joins the store the moment they log in, whatever way they logged in
+    if user.role != "seller":
+        try:
+            import team as _team
+            user = _team.promote(db, user)
+        except Exception as _x:
+            print("TEAM promote failed:", type(_x).__name__, _x)
     return user
 
 
 def seller_store(user: m.User = Depends(current_user), db: Session = Depends(get_db)) -> m.Store:
+    # KENZ-TEAM: the owner first, then anybody invited onto this store (see team.py)
+    store = db.scalar(select(m.Store).where(m.Store.owner_id == user.id))
+    if store:
+        return store
+    try:
+        import team as _team
+        store = _team.store_for_member(db, user)
+    except Exception as _x:
+        print("TEAM store lookup failed:", type(_x).__name__, _x)
+        store = None
+    if store:
+        return store
     if user.role != "seller":
         raise HTTPException(403, "Sellers only")
-    store = db.scalar(select(m.Store).where(m.Store.owner_id == user.id))
-    if not store:
-        raise HTTPException(409, "Create your store first")
-    return store
+    raise HTTPException(409, "Create your store first")
 
 
 def buyer(user: m.User = Depends(current_user)) -> m.User:
@@ -252,8 +270,22 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     return {"token": make_token(u), "role": u.role, "name": u.name}
 
 
+THEMES = ("kenz", "ocean", "warm")
+MODES = ("system", "light", "dark")
+
+
+def _appearance(u: m.User) -> dict:
+    try:
+        d = json.loads(u.appearance or "{}")
+    except ValueError:
+        d = {}
+    theme = d.get("theme") if d.get("theme") in THEMES else "kenz"
+    mode = d.get("mode") if d.get("mode") in MODES else "system"
+    return {"theme": theme, "mode": mode}
+
+
 def _me(u: m.User):
-    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "avatar_url": u.avatar_url or "",
+    return {"appearance": _appearance(u), "id": u.id, "email": u.email, "name": u.name, "role": u.role, "avatar_url": u.avatar_url or "",
             "created_at": u.created_at.isoformat() if u.created_at else ""}
 
 
@@ -275,6 +307,23 @@ class PasswordIn(BaseModel):
 @app.get("/me")
 def me(user: m.User = Depends(current_user)):
     return _me(user)
+
+
+class AppearanceIn(BaseModel):
+    theme: Literal["kenz", "ocean", "warm"] = "kenz"
+    mode: Literal["system", "light", "dark"] = "system"
+
+
+@app.get("/me/appearance")
+def get_appearance(user: m.User = Depends(current_user)):
+    return _appearance(user)
+
+
+@app.put("/me/appearance")
+def set_appearance(body: AppearanceIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    user.appearance = json.dumps({"theme": body.theme, "mode": body.mode})
+    db.commit()
+    return _appearance(user)
 
 
 @app.put("/me")
@@ -526,6 +575,20 @@ def public_products(q: str = "", category: str = "", store: str = "", db: Sessio
              "store_name": s.name, "store_slug": s.slug} for p, s in db.execute(stmt.order_by((m.Product.quantity > 0).desc(), m.Product.id.desc()))]
 
 
+@app.get("/public/stores")
+def public_stores(q: str = "", db: Session = Depends(get_db)):
+    """Stores by name, for the market search."""
+    stmt = select(m.Store)
+    if q:
+        stmt = stmt.where(m.Store.name.ilike(f"%{q}%"))
+    out = []
+    for s in db.scalars(stmt.order_by(m.Store.name)).all():
+        n = db.scalar(select(func.count()).select_from(m.Product).where(
+            m.Product.store_id == s.id, m.Product.active == 1, m.Product.quantity > 0))
+        out.append({"name": s.name, "slug": s.slug, "description": s.description,
+                    "logo_url": s.logo_url, "product_count": n})
+    return out
+
 @app.get("/public/stores/{slug}")
 def public_store(slug: str, db: Session = Depends(get_db)):
     s = db.scalar(select(m.Store).where(m.Store.slug == slug))
@@ -542,6 +605,17 @@ def add_cart(body: ItemIn, b: m.User = Depends(buyer), db: Session = Depends(get
     if not p or not p.active:
         raise HTTPException(404, "Product not found")
     if p.quantity <= 0:
+        raise HTTPException(400, "Out of stock")
+    # KENZ-LIVE-STOCK: a unit held in another buyer's cart is not available to anyone else,
+    # so the last piece shows sold out the moment it is taken, not when the order is placed.
+    try:
+        import livestock as _live
+        _others = _live.held_by_others(db, b.id).get(p.id, 0)
+    except Exception:
+        _others = 0
+    _own = db.scalar(select(func.sum(m.CartItem.quantity)).select_from(m.CartItem).where(
+        m.CartItem.product_id == p.id, m.CartItem.buyer_id == b.id)) or 0
+    if p.quantity - _others - _own < body.quantity:
         raise HTTPException(400, "Out of stock")
     color = pick_color(p, body.color)
     row = db.scalar(select(m.CartItem).where(m.CartItem.buyer_id == b.id, m.CartItem.product_id == p.id, m.CartItem.color == color))
@@ -630,3 +704,14 @@ def summary_daily(days: int = 14, s: m.Store = Depends(seller_store), db: Sessio
         out.append({"date": k, "sales": sales.get(k, 0), "expenses": exp.get(k, 0),
                     "profit": sales.get(k, 0) - cost.get(k, 0) - exp.get(k, 0)})
     return out
+
+import assistant as _asst  # KENZ-ASSISTANT
+app.include_router(_asst.router)  # KENZ-ASSISTANT
+# KENZ-LIVE-STOCK: what is really buyable right now (see livestock.py)
+from livestock import router as _live_stock_router  # noqa: E402
+app.include_router(_live_stock_router)
+
+# KENZ-TEAM: more than one person on a store (see team.py)
+import team as _team  # noqa: E402
+app.include_router(_team.router)
+_team.install(app)
