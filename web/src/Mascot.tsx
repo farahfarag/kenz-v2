@@ -52,17 +52,30 @@ export function Mascot() {
     let tx = 0, ty = 0, x = 0, y = 0, tilt = 0, busy = false, party = false, raf = 0
     const timers: number[] = []
     const later = (f: () => void, ms: number) => { timers.push(window.setTimeout(f, ms)) }
+    const dragging = () => el.dataset.drag === '1'
+    function write() {
+      pupils.forEach((p) => { p.style.transform = `translate(${x * 8}px,${y * 8}px)` })
+      head.style.transform = `translate(${x * 10}px,${y * 6}px) rotate(${x * 4 + tilt}deg)`
+    }
     function aim(e: PointerEvent) {
+      if (dragging()) return   // no measuring or drawing while a finger is moving the cat
       const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height * 0.6
       const dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy) || 1; const k = Math.min(1, d / 320)
       tx = (dx / d) * k; ty = (dy / d) * k
+      kick()
     }
+    // The eyes only move while they are actually catching up with the pointer, then the loop stops.
+    // A loop that ran forever at 60fps redrawing the SVG was the heaviest thing on the page, and it was
+    // running on top of a drag that also asked for a layout on every finger move.
     function loop() {
-      x += (tx - x) * 0.12; y += (ty - y) * 0.12
-      pupils.forEach((p) => { p.style.transform = `translate(${x * 8}px,${y * 8}px)` })
-      head.style.transform = `translate(${x * 10}px,${y * 6}px) rotate(${x * 4 + tilt}deg)`
+      raf = 0
+      if (dragging()) return
+      x += (tx - x) * 0.18; y += (ty - y) * 0.18
+      if (Math.abs(tx - x) < 0.002 && Math.abs(ty - y) < 0.002) { x = tx; y = ty; write(); return }
+      write()
       raf = requestAnimationFrame(loop)
     }
+    function kick() { if (!raf) raf = requestAnimationFrame(loop) }
     function blinkNow() {
       lids.forEach((l) => { l.style.transition = 'transform .09s'; l.style.transform = 'scaleY(1)' })
       later(() => lids.forEach((l) => { l.style.transform = 'scaleY(0)' }), 140)
@@ -86,7 +99,7 @@ export function Mascot() {
       lids.forEach((l) => { l.style.transform = 'scaleY(1)' }); later(() => lids.forEach((l) => { l.style.transform = 'scaleY(0)' }), 500)
     }
     const onDown = (e: PointerEvent) => {
-      blinkNow(); hopNow(); tilt = (Math.random() < 0.5 ? -1 : 1) * 5; later(() => { tilt = 0 }, 450)
+      blinkNow(); hopNow(); tilt = (Math.random() < 0.5 ? -1 : 1) * 5; kick(); later(() => { tilt = 0; kick() }, 450)
       if ((e.target as Element | null)?.closest?.('button,a')) twitch()
     }
     const onFocus = (e: FocusEvent) => { if ((e.target as Element | null)?.matches?.('input,textarea,select')) blinkNow() }
@@ -95,7 +108,6 @@ export function Mascot() {
     ;(function ear() { later(() => { if (!alive) return; twitch(); ear() }, 5000 + Math.random() * 5000) })()
     addEventListener('pointermove', aim); addEventListener('pointerdown', onDown); addEventListener('focusin', onFocus)
     addEventListener('order-confirmed', celebrate)
-    raf = requestAnimationFrame(loop)
     return () => {
       alive = false; cancelAnimationFrame(raf); timers.forEach(clearTimeout)
       removeEventListener('pointermove', aim); removeEventListener('pointerdown', onDown); removeEventListener('focusin', onFocus)
@@ -131,29 +143,48 @@ export function Mascot() {
       const saved = localStorage.getItem(KEY)
       if (saved) { const p = JSON.parse(saved); if (typeof p.x === 'number' && typeof p.y === 'number') put(p.x, p.y) }
     } catch { /* a broken saved spot just means the corner */ }
-    let sx = 0, sy = 0, ox = 0, oy = 0, down = false, moved = false
+    let sx = 0, sy = 0, ox = 0, oy = 0, dx = 0, dy = 0, frame = 0, down = false, moved = false
+    let cw = 0, ch = 0, cwid = 0, chei = 0   // read once on the way down: reading a size mid-drag forces a layout
     const onDown = (e: PointerEvent) => {
       if (e.button > 0) return
       const r = el.getBoundingClientRect()
-      down = true; moved = false; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top
+      down = true; moved = false; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; dx = 0; dy = 0
+      cw = document.documentElement.clientWidth; ch = document.documentElement.clientHeight
+      cwid = el.offsetWidth || 96; chei = el.offsetHeight || 56
+      el.style.transform = ''
+      put(ox, oy)   // pinned to left/top first, so the drag is one clean offset from here
       try { el.setPointerCapture(e.pointerId) } catch { /* older browser */ }
     }
+    // One write per frame, and the write is a composited transform: the browser slides the cat instead of
+    // laying the whole page out again for every finger movement, which is what made the drag feel stuck.
+    const paint = () => { frame = 0; el.style.transform = `translate3d(${dx}px,${dy}px,0)` }
     const onMove = (e: PointerEvent) => {
       if (!down) return
-      const dx = e.clientX - sx, dy = e.clientY - sy
-      if (!moved && Math.hypot(dx, dy) < 8) return
-      moved = true
-      el.style.cursor = 'grabbing'
-      put(ox + dx, oy + dy)
+      const ndx = e.clientX - sx, ndy = e.clientY - sy
+      if (!moved && Math.hypot(ndx, ndy) < 8) return
+      if (!moved) {
+        moved = true
+        el.dataset.drag = '1'        // the eyes stand still while the cat is being carried
+        el.style.willChange = 'transform'
+        el.style.cursor = 'grabbing'
+      }
+      dx = Math.min(Math.max(4 - ox, ndx), Math.max(4 - ox, cw - cwid - 4 - ox))
+      dy = Math.min(Math.max(4 - oy, ndy), Math.max(4 - oy, ch - chei - 4 - oy))
+      if (!frame) frame = requestAnimationFrame(paint)
     }
     const onUp = () => {
       if (!down) return
       down = false
-      el.style.cursor = ''
       if (!moved) return
-      const r = el.getBoundingClientRect()
-      const p = put(r.left, r.top)
+      if (frame) { cancelAnimationFrame(frame); frame = 0 }
+      el.style.transform = ''
+      const p = put(ox + dx, oy + dy)   // the spot it was dropped on becomes its real place
+      el.style.willChange = ''
+      el.style.cursor = ''
+      delete el.dataset.drag
       try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* private mode: the spot just does not stick */ }
+      // the chat is glued to the cat, so it moves to the new side straight away
+      window.dispatchEvent(new CustomEvent('kz-cat-moved', { detail: p }))
       // the finger that dragged must not also open the chat
       const kill = (ev: Event) => { ev.stopPropagation(); ev.preventDefault() }
       window.addEventListener('click', kill, true)

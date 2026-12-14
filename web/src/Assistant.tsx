@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { auth } from './api'
 import { useLang } from './i18n'
 
@@ -30,8 +30,10 @@ type Msg = { role: 'user' | 'assistant'; text: string; bad?: boolean }
 
 const CSS = `
 .kz-panel,.kz-panel *{color-scheme:inherit}
-.kz-panel{position:fixed;z-index:2600;width:340px;max-width:calc(100vw - 20px);height:440px;max-height:calc(100vh - 140px);display:flex;flex-direction:column;
-  background:var(--surface,#fff) !important;color:var(--ink,#0f1b3d) !important;border-radius:18px;box-shadow:0 18px 50px #0006;overflow:hidden;font-size:.95rem}
+.kz-panel{position:fixed;z-index:2600;max-width:calc(100vw - 20px);display:flex;flex-direction:column;
+  background:var(--surface,#fff) !important;color:var(--ink,#0f1b3d) !important;border-radius:18px;box-shadow:0 18px 50px #0006;overflow:hidden;font-size:.95rem;
+  will-change:transform;animation:kzpanel .22s cubic-bezier(.2,.9,.3,1) both}
+@keyframes kzpanel{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 .kz-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;color:#fff;font-weight:800;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
 .kz-head button{background:none;border:0;color:#fff;font-size:1.3rem;cursor:pointer;line-height:1}
 .kz-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--surface2,#faf5ff)}
@@ -43,11 +45,12 @@ const CSS = `
 .kz-form input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid var(--line,#d8b4fe);font:inherit;color:var(--ink,#0f1b3d);background:var(--surface2,#fff)}
 .kz-form button{border:0;border-radius:999px;padding:0 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
 .kz-form button:disabled{opacity:.5;cursor:default}
-.kz-hi{position:fixed;z-index:2600;max-width:min(230px,calc(100vw - 24px));display:flex;flex-direction:column;gap:2px;font-size:.88rem;padding:9px 28px 9px 14px;border-radius:16px;background:var(--surface,#fff) !important;box-shadow:0 10px 30px #0005;cursor:pointer;animation:kzpop .35s ease-out}
+.kz-hi{position:fixed;z-index:2600;max-width:min(230px,calc(100vw - 24px));will-change:transform;display:flex;flex-direction:column;gap:2px;font-size:.88rem;padding:9px 28px 9px 14px;border-radius:16px;background:var(--surface,#fff) !important;box-shadow:0 10px 30px #0005;cursor:pointer;animation:kzpop .35s ease-out}
 .kz-hi b{color:var(--ink,#1e1b4b) !important;font-weight:800}
 .kz-hi span{color:var(--muted2,#374151) !important;font-weight:500;opacity:1 !important}
 .kz-hi button{position:absolute;top:2px;inset-inline-end:6px;width:22px;height:22px;padding:0 !important;border:0 !important;background:transparent !important;box-shadow:none !important;font-size:1.1rem;line-height:1;cursor:pointer;color:var(--muted2,#475569) !important}
 @keyframes kzpop{from{opacity:0;transform:translateY(8px) scale(.95)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.kz-panel,.kz-hi{animation:none !important}}
 .kz-chips{display:flex;flex-wrap:wrap;gap:6px}
 .kz-chips button{border:1px solid var(--line,#d8b4fe);background:var(--surface2,#fff);color:var(--c1,#6d28d9);border-radius:999px;padding:5px 10px;font:inherit;font-size:.85rem;cursor:pointer}
 @media (max-width:700px){.sp-cat{display:block !important;width:96px;height:56px;bottom:12px}}
@@ -125,6 +128,58 @@ function wavePaw() {
   ], { duration: 1500, easing: 'ease-in-out' })
 }
 
+// ---- where the chat sits: it hangs off the cat ------------------------------------------
+// The panel used to be a fixed 440px tall box pinned above the cat, so the moment the cat was dragged
+// up the screen the chat ran off the top of it and the greeting and the header were cut. Now the panel
+// is measured against the cat every time anything moves: it opens on the side of the cat that has room,
+// it never covers the cat, and it is never taller than the space it has.
+const EDGE = 10    // margin kept from the edges of the screen
+const GAP = 10     // space kept between the cat and the chat
+const MIN_H = 240  // under this a chat is unreadable: use the other side of the cat instead
+
+type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
+type Spot = { left: number; top?: number; bottom?: number; width: number }
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
+
+// the cat as it is on screen right now (its rect already accounts for wherever she dragged it)
+function catBox(): Box | null {
+  const el = document.querySelector('.sp-cat') as HTMLElement | null
+  if (!el) return null
+  if (getComputedStyle(el).display === 'none') return null
+  const r = el.getBoundingClientRect()
+  if (!r.width || !r.height) return null
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+}
+
+function panelBox(cat: Box | null, W: number, H: number) {
+  const width = Math.min(340, W - EDGE * 2)
+  const tall = Math.min(460, H - EDGE * 2)
+  if (!cat) return { left: EDGE, top: H - EDGE - tall, width, height: tall, origin: '50% 100%' }
+  const above = cat.top - GAP - EDGE      // room over the cat
+  const below = H - cat.bottom - GAP - EDGE // room under it
+  let up = above >= below                 // the bigger side wins, so the chat is as tall as it can be
+  if (up && above < MIN_H && below > above) up = false
+  else if (!up && below < MIN_H && above > below) up = true
+  const room = Math.max(up ? above : below, 0)
+  // never taller than the room beside the cat, so the panel can never end up on top of it
+  const height = Math.max(96, Math.min(tall, room))
+  const top = clamp(up ? cat.top - GAP - height : cat.bottom + GAP, EDGE, H - height - EDGE)
+  // the panel keeps to the side of the screen the cat is on, so the two read as one thing
+  const mid = cat.left + cat.width / 2
+  const left = clamp(mid < W / 2 ? cat.left : cat.right - width, EDGE, W - width - EDGE)
+  return { left, top, width, height, origin: up ? '50% 100%' : '50% 0%' }
+}
+
+function bubbleBox(cat: Box | null, W: number, H: number): Spot {
+  const width = Math.min(230, W - EDGE * 2)
+  if (!cat) return { left: EDGE, bottom: 96, width }
+  const mid = cat.left + cat.width / 2
+  const left = clamp(mid < W / 2 ? cat.right + 6 : cat.left - width - 6, EDGE, W - width - EDGE)
+  // over the cat, or under it when the cat is near the top: either way it stays on the screen
+  return cat.top < 140 ? { left, top: cat.bottom + 8, width } : { left, bottom: H - cat.top + 6, width }
+}
+
 const deviceLang = (): 'ar' | 'en' => ((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en'
 const TAR = {
   title: 'كنز · مساعد المحل', close: 'قفل', cat: 'مساعد كنز',
@@ -188,14 +243,25 @@ function usePageLoading(): boolean {
   useEffect(() => {
     const started = Date.now()
     let deb = 0
+    let settled = false
     const check = () => {
       const v = Date.now() - started < 25000 && pageIsLoading()   // a stuck spinner must not hide the cat forever
       setBusy((b) => (b === v ? b : v))
+      return v
     }
-    const obs = new MutationObserver(() => { window.clearTimeout(deb); deb = window.setTimeout(check, 150) })
+    // Once the page has shown its content the answer cannot change back, so stop watching: scanning every
+    // element on the page for a loading word on each change is heavy on a long page, and the chat streams text.
+    const run = () => {
+      if (settled) return
+      if (!check()) { settled = true; obs.disconnect(); window.clearTimeout(deb) }
+    }
+    const obs = new MutationObserver(() => {
+      if (settled) return
+      window.clearTimeout(deb); deb = window.setTimeout(run, 150)
+    })
     obs.observe(document.body, { childList: true, subtree: true, characterData: true })
-    const t1 = window.setTimeout(check, 50), t2 = window.setTimeout(check, 700), t3 = window.setTimeout(check, 2500)
-    return () => { obs.disconnect(); window.clearTimeout(deb); window.clearTimeout(t1); window.clearTimeout(t2); window.clearTimeout(t3) }
+    const t1 = window.setTimeout(run, 50), t2 = window.setTimeout(run, 700), t3 = window.setTimeout(run, 2500)
+    return () => { settled = true; obs.disconnect(); window.clearTimeout(deb); window.clearTimeout(t1); window.clearTimeout(t2); window.clearTimeout(t3) }
   }, [])
   return busy
 }
@@ -314,7 +380,6 @@ export function Assistant() {
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)  // the chat opened as a full page instead of the small bubble
   const [hi, setHi] = useState(false)
-  const [pos, setPos] = useState<{ left?: number; right?: number; bottom: number }>({ left: 12, bottom: 96 })
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -328,7 +393,6 @@ export function Assistant() {
   const modeRef = useRef<string | null>(null)
   const [store, setStore] = useState('')
   const [hiKind, setHiKind] = useState<'welcome' | 'back'>('welcome')
-  const [hiPos, setHiPos] = useState<{ left?: number; right?: number; bottom: number }>({ left: 140, bottom: 30 })
   const toggle = useRef<() => void>(() => {})
   toggle.current = () => { setHi(false); setOpen((o) => !o) }
 
@@ -355,33 +419,69 @@ export function Assistant() {
     return () => { window.clearTimeout(t1); window.clearTimeout(t2) }
   }, [loading])
 
-  const lastPos = useRef('')
+  const panelEl = useRef<HTMLDivElement>(null)
+  const hiEl = useRef<HTMLDivElement>(null)
+  const fullRef = useRef(false)
+  fullRef.current = full
+  const lastSpot = useRef('')
+
+  // Put the panel and the bubble where the cat is, right now. The styles are written straight onto the
+  // elements instead of going through React, so the chat can follow the cat without re-rendering the
+  // component (and the open conversation) for every pixel.
   function place() {
-    const el = document.querySelector('.sp-cat') as HTMLElement | null
-    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
-    let key: string, p: typeof pos, h: typeof hiPos, nc = false
-    if (!el || getComputedStyle(el).display === 'none') { nc = true; p = { left: 12, bottom: 76 }; h = { left: 12, bottom: 24 } }
-    else {
-      // offset* ignores the cat's wave/tilt, so the bubble does not jitter while it waves
-      const L = el.offsetLeft, R = L + el.offsetWidth, Tp = el.offsetTop, B = Tp + el.offsetHeight
-      const bottom = Math.max(70, H - Tp + 6), hb = Math.max(74, H - B + 14)  // 74 keeps the bubble above the language pill
-      const pw = Math.min(340, W - 16), bw = Math.min(230, W - 24)            // how wide the panel and the bubble can be here
-      const fit = (x: number, w: number) => Math.min(Math.max(8, x), Math.max(8, W - w - 8))
-      if (L + el.offsetWidth / 2 < W / 2) { p = { left: fit(L, pw), bottom }; h = { left: fit(R + 4, bw), bottom: hb } }
-      else { p = { right: fit(W - R, pw), bottom }; h = { right: fit(W - L + 4, bw), bottom: hb } }
+    const W = window.innerWidth, H = window.innerHeight
+    const cat = catBox()
+    const key = W + 'x' + H + ':' + (cat ? [cat.left, cat.top, cat.right, cat.bottom].map(Math.round).join(',') : 'none')
+      + (fullRef.current ? ':full' : '') + (panelEl.current ? ':p' : '') + (hiEl.current ? ':h' : '')
+    if (key === lastSpot.current) return
+    lastSpot.current = key
+    const p = panelEl.current
+    if (p && !fullRef.current) {
+      const b = panelBox(cat, W, H)
+      p.style.left = b.left + 'px'; p.style.top = b.top + 'px'
+      p.style.width = b.width + 'px'; p.style.height = b.height + 'px'
+      p.style.right = 'auto'; p.style.bottom = 'auto'
+      p.style.transformOrigin = b.origin
     }
-    key = JSON.stringify([nc, p, h])
-    if (key === lastPos.current) return
-    lastPos.current = key; setPos(p); setHiPos(h)
+    const h = hiEl.current
+    if (h) {
+      const s = bubbleBox(cat, W, H)
+      // Written as important because an older phone rule in App.css pinned the bubble to a corner; the
+      // bubble has to follow the cat now. The logical insets are cleared first: a logical property beats
+      // a physical one when it comes later in the block, so the physical values have to be written last.
+      h.style.setProperty('inset-inline-start', 'auto', 'important')
+      h.style.setProperty('inset-inline-end', 'auto', 'important')
+      h.style.setProperty('left', s.left + 'px', 'important')
+      h.style.setProperty('right', 'auto', 'important')
+      h.style.setProperty('top', s.bottom != null ? 'auto' : (s.top ?? 0) + 'px', 'important')
+      h.style.setProperty('bottom', s.bottom != null ? s.bottom + 'px' : 'auto', 'important')
+    }
   }
 
-  // keep the bubble and the panel glued to the cat while they are on screen (language toggle, resize, layout change)
-  useEffect(() => {
-    if ((!hi && !open) || full) return
+  // before the panel's first paint, so it never flashes in the wrong corner
+  useLayoutEffect(() => { lastSpot.current = ''; place() }, [open, full, LANG])
+
+  // keep the bubble and the panel glued to the cat while they are on screen: the cat being dropped
+  // somewhere new, a resize, a rotation, or the phone keyboard opening and closing under the input
+  useLayoutEffect(() => {
+    if (!hi && !open) return
     place()
-    const t = setInterval(place, 120)
-    window.addEventListener('resize', place)
-    return () => { clearInterval(t); window.removeEventListener('resize', place) }
+    const tick = () => place()
+    const t = window.setInterval(tick, 300)   // safety net: writes nothing unless something moved
+    window.addEventListener('resize', tick)
+    window.addEventListener('orientationchange', tick)
+    window.addEventListener('kz-cat-moved', tick)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', tick)
+    vv?.addEventListener('scroll', tick)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('resize', tick)
+      window.removeEventListener('orientationchange', tick)
+      window.removeEventListener('kz-cat-moved', tick)
+      vv?.removeEventListener('resize', tick)
+      vv?.removeEventListener('scroll', tick)
+    }
   }, [hi, open, LANG, full])
 
   useEffect(() => {
@@ -491,8 +591,8 @@ export function Assistant() {
   return <div data-i18n-skip>
     <style>{CSS}</style>
     {pub && <KenzFooter lang={LANG} />}
-    {hi && !open && <div className="kz-hi" onClick={() => { setHi(false); setOpen(true) }} style={{ left: hiPos.left, right: hiPos.right, bottom: hiPos.bottom, direction: LANG === 'ar' ? 'rtl' : 'ltr' }}><b>{hiKind === 'back' ? T.back1 : T.hi1}</b><span>{hiKind === 'back' ? T.back2(store) : T.hi2}</span><button aria-label={T.close} onClick={(e) => { e.stopPropagation(); setHi(false) }}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
-    {open && <div className={'kz-panel' + (full ? ' kz-full' : '')} style={full ? { direction: LANG === 'ar' ? 'rtl' : 'ltr' } : { left: pos.left, right: pos.right, bottom: pos.bottom, direction: LANG === 'ar' ? 'rtl' : 'ltr' }}>
+    {hi && !open && <div ref={hiEl} className="kz-hi" onClick={() => { setHi(false); setOpen(true) }} style={{ direction: LANG === 'ar' ? 'rtl' : 'ltr' }}><b>{hiKind === 'back' ? T.back1 : T.hi1}</b><span>{hiKind === 'back' ? T.back2(store) : T.hi2}</span><button aria-label={T.close} onClick={(e) => { e.stopPropagation(); setHi(false) }}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>}
+    {open && <div ref={panelEl} className={'kz-panel' + (full ? ' kz-full' : '')} style={{ direction: LANG === 'ar' ? 'rtl' : 'ltr' }}>
       <div className="kz-head"><span>{T.title}</span>
         <span className="kz-btns">
           <button className="kz-exp" onClick={() => setFull((f) => !f)} aria-label={full ? T.shrink : T.expand} title={full ? T.shrink : T.expand}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={full ? T.iconIn : T.iconOut} /></svg></button>

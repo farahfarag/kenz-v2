@@ -1326,14 +1326,11 @@ html[data-mode="light"] .kpi>.ic,html[data-mode="light"] .xp-kpi>.xp-ic{box-shad
     padding:0 18px;font-size:1rem;line-height:1.2;text-align:center}
 }
 /* KENZ-MOBILE-FIX: the cat's greeting bubble belongs in the cat's own corner, just above it, instead of
-   floating over the middle of the card behind it. `!important` beats the position the assistant writes
-   inline; the two sizes match the two sizes of the cat. */
+   floating over the middle of the card behind it. The two sizes match the two sizes of the cat.
+   KENZ-FIX-6: its place is set by the assistant now, against wherever the cat actually is, so this
+   rule no longer pins it to a corner (that pinned it in one spot even after the cat was moved). */
 @media(max-width:640px){
-  .kz-hi{left:auto!important;inset-inline-start:8px!important;bottom:78px!important;
-    max-width:min(240px,calc(100vw - 32px));padding-block:9px!important;padding-inline:14px 30px!important}
-}
-@media(max-width:420px){
-  .kz-hi{bottom:70px!important}
+  .kz-hi{max-width:min(240px,calc(100vw - 32px));padding-block:9px!important;padding-inline:14px 30px!important}
 }
 
 /* KENZ-MOBILE-FIX-2: the account email is one long word. On a phone it ran past the edge of the card and
