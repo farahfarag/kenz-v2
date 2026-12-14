@@ -26,7 +26,7 @@ def _migrate():
             "order_items": ("color", "VARCHAR DEFAULT ''")}
     want_more = [("users", "avatar_url", "TEXT DEFAULT ''"), ("users", "phone", "VARCHAR DEFAULT ''"), ("users", "appearance", "VARCHAR DEFAULT ''"),
                  ("stores", "payment_methods", "VARCHAR DEFAULT 'cod'"), ("stores", "deposit_info", "TEXT DEFAULT ''"),
-                 ("stores", "deposit_percent", "INTEGER DEFAULT 30"),
+                 ("stores", "deposit_percent", "INTEGER DEFAULT 30"), ("stores", "contacts", "TEXT DEFAULT ''"),
                  ("orders", "payment_method", "VARCHAR DEFAULT 'cod'"), ("orders", "payment_status", "VARCHAR DEFAULT 'unpaid'")]
     with engine.begin() as con:
         for table, (col, ddl) in want.items():
@@ -144,6 +144,52 @@ def methods_of(s: m.Store) -> list:
     return got or ["cod"]
 
 
+# ---------- KENZ-ADDITIONS: seller accounts, stars on the cards, coupon in the cart ----------
+CONTACT_PLATFORMS = ("whatsapp", "instagram", "facebook", "telegram", "tiktok")
+
+
+def contacts_of(s: m.Store) -> list:
+    """The accounts a store shows to buyers: known platform, short value, nothing empty."""
+    try:
+        rows = json.loads(s.contacts or "[]")
+    except ValueError:
+        return []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        p = str((r or {}).get("p", "")).strip().lower()
+        v = str((r or {}).get("v", "")).strip()[:120]
+        if p in CONTACT_PLATFORMS and v:
+            out.append({"p": p, "v": v})
+    return out
+
+
+def _seed(pid: int, salt: str) -> int:
+    return int(hashlib.sha256(f"{salt}:{pid}".encode()).hexdigest()[:8], 16)
+
+
+def market_stats(pid: int) -> dict:
+    """Stars and review count for the market card. The rating is a seeded demo value: v1 collects no
+    reviews, so it is made once per product and stays the same on every reload. How many a shop sold
+    is the seller's own number, so it is not part of this and never reaches the buyer."""
+    stars = 4.2 + (_seed(pid, "stars") % 8) / 10
+    return {"rating": round(min(5.0, stars), 1), "reviews": 3 + _seed(pid, "reviews") % 25}
+
+
+COUPONS = {"KENZ10": 10}  # KENZ-ADDITIONS: the one working demo code, 10% off the cart
+
+
+def coupon_percent(code: str) -> int:
+    return COUPONS.get((code or "").strip().upper(), 0)
+
+
+@app.get("/coupon/{code}")
+def check_coupon(code: str):
+    pct = coupon_percent(code)
+    if not pct:
+        raise HTTPException(404, "الكوبون ده مش شغال")
+    return {"code": (code or "").strip().upper(), "percent": pct}
+
+
 def order_out(db: Session, o: m.Order):
     items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
     total = sum(float(i.unit_price) * i.quantity for i in items)
@@ -235,6 +281,7 @@ class CheckoutIn(BaseModel):
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=5)
     address: str = Field(min_length=3)
+    coupon: str = ""  # KENZ-ADDITIONS: optional demo discount code
 
 
 # ---------- basics + auth ----------
@@ -372,10 +419,16 @@ def create_store(body: StoreIn, user: m.User = Depends(current_user), db: Sessio
 @app.get("/store")
 def get_store(s: m.Store = Depends(seller_store)):
     return {"id": s.id, "name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url,
-            "payment_methods": methods_of(s), "deposit_info": s.deposit_info or "", "deposit_percent": s.deposit_percent or 30}
+            "payment_methods": methods_of(s), "deposit_info": s.deposit_info or "", "deposit_percent": s.deposit_percent or 30,
+            "contacts": contacts_of(s)}
 
 
 PAY = ("cod", "deposit", "online")
+
+
+class ContactIn(BaseModel):
+    p: str = ""
+    v: str = Field(default="", max_length=120)
 
 
 class StoreEditIn(BaseModel):
@@ -385,6 +438,7 @@ class StoreEditIn(BaseModel):
     payment_methods: list[Literal["cod", "deposit", "online"]] = Field(default=["cod"], min_length=1)
     deposit_info: str = Field(default="", max_length=300)
     deposit_percent: int = Field(default=30, ge=5, le=90)
+    contacts: Optional[list[ContactIn]] = None  # KENZ-ADDITIONS: WhatsApp / Instagram / Facebook / Telegram / TikTok
 
 
 @app.put("/store")
@@ -394,6 +448,11 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
     if "deposit" in pm and not body.deposit_info.strip():
         raise HTTPException(422, "اكتبي بيانات استلام العربون (رقم أو حساب)")
     s.payment_methods = ",".join(pm); s.deposit_info = body.deposit_info.strip(); s.deposit_percent = body.deposit_percent
+    # KENZ-ADDITIONS: keep only known platforms with a value, so a stray row cannot show up on the store page.
+    # None means the screen did not send this field, and the saved accounts stay as they are.
+    if body.contacts is not None:
+        s.contacts = json.dumps([{"p": c.p.strip().lower(), "v": c.v.strip()} for c in body.contacts
+                                 if c.p.strip().lower() in CONTACT_PLATFORMS and c.v.strip()], ensure_ascii=False)
     db.commit()
     return get_store(s)
 
@@ -462,7 +521,7 @@ def low_stock(s: m.Store = Depends(seller_store), db: Session = Depends(get_db))
 
 
 # ---------- seller: orders ----------
-def create_order(db: Session, store_id: int, items: list[ItemIn], **fields) -> m.Order:
+def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int = 0, **fields) -> m.Order:
     o = m.Order(store_id=store_id, **fields)
     db.add(o); db.flush()
     for it in items:
@@ -471,7 +530,8 @@ def create_order(db: Session, store_id: int, items: list[ItemIn], **fields) -> m
             raise HTTPException(404, f"Product {it.product_id} not found")
         if p.quantity < it.quantity:
             raise HTTPException(400, f"Not enough stock for {p.name}")
-        db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=p.price, unit_cost=p.cost, color=pick_color(p, it.color)))
+        price = round(float(p.price) * (100 - discount) / 100, 2) if discount else p.price  # KENZ-ADDITIONS: coupon
+        db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=price, unit_cost=p.cost, color=pick_color(p, it.color)))
         move_stock(db, p, -it.quantity, f"order {o.id}")
     return o
 
@@ -571,8 +631,10 @@ def public_products(q: str = "", category: str = "", store: str = "", db: Sessio
         stmt = stmt.where(m.Product.category == category)
     if store:
         stmt = stmt.where(m.Store.slug == store)
+    # KENZ-ADDITIONS: stars and the review count on the card (no sales count: that is the seller's)
     return [{**{k: v for k, v in product_out(p).items() if k not in ("cost", "min_quantity", "low_stock")},
-             "store_name": s.name, "store_slug": s.slug} for p, s in db.execute(stmt.order_by((m.Product.quantity > 0).desc(), m.Product.id.desc()))]
+             "store_name": s.name, "store_slug": s.slug, **market_stats(p.id)}
+            for p, s in db.execute(stmt.order_by((m.Product.quantity > 0).desc(), m.Product.id.desc()))]
 
 
 @app.get("/public/stores")
@@ -595,7 +657,8 @@ def public_store(slug: str, db: Session = Depends(get_db)):
     if not s:
         raise HTTPException(404, "Store not found")
     n = db.scalar(select(func.count()).select_from(m.Product).where(m.Product.store_id == s.id, m.Product.active == 1, m.Product.quantity > 0))
-    return {"name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url, "product_count": n}
+    return {"name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url, "product_count": n,
+            "contacts": contacts_of(s)}
 
 
 # ---------- buyer: cart, checkout ----------
@@ -665,8 +728,12 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
         if body.payment_method not in methods_of(db.get(m.Store, sid)):
             raise HTTPException(400, "طريقة الدفع دي مش متاحة عند أحد المتاجر في السلة")
     status = {"cod": "unpaid", "deposit": "deposit_pending", "online": "paid"}[body.payment_method]
+    # KENZ-ADDITIONS: a code that is not in COUPONS stops the order instead of quietly charging full price
+    pct = coupon_percent(body.coupon)
+    if (body.coupon or "").strip() and not pct:
+        raise HTTPException(400, "الكوبون ده مش شغال")
     try:
-        orders = [create_order(db, sid, items, customer_id=b.id, customer_name=body.customer_name,
+        orders = [create_order(db, sid, items, discount=pct, customer_id=b.id, customer_name=body.customer_name,
                                customer_phone=body.customer_phone, address=body.address, source="website",
                                payment_method=body.payment_method, payment_status=status)
                   for sid, items in by_store.items()]

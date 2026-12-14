@@ -1,3 +1,4 @@
+import './kenz-header.css'
 // Themes for Kenz: the default purple-pink, Ocean, and the warm beige one, each in light and dark.
 // The choice is remembered in the browser, so the site opens the way she left it.
 import { useEffect, useState, type ReactNode } from 'react'
@@ -114,3 +115,24 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
 /** An older main.tsx calls initTheme() before it renders. The theme is already applied when this file
  * loads, so this only keeps that call working instead of crashing the page. */
 export function initTheme() { apply() }
+
+/* KENZ-HEADER: the two switches that sit in every header. They call the same setLang / setMode the
+ * Settings page uses, so the app still has one language and one theme, not a second pair. */
+export function HeaderTools() {
+  const lang = useLang()
+  const { mode } = useTheme()
+  const ar = lang !== 'en'
+  const dark = mode === 'dark' || (mode === 'auto' && deviceDark())
+  const langLabel = ar ? 'Switch to English' : 'التبديل إلى العربية'
+  const modeLabel = dark ? (ar ? 'الوضع الفاتح' : 'Light mode') : (ar ? 'الوضع الغامق' : 'Dark mode')
+  return <div className="kz-htools" data-i18n-skip>
+    <button type="button" className="kz-hlang" onClick={() => setLang(ar ? 'en' : 'ar')} title={langLabel} aria-label={langLabel}>
+      {ar ? 'English' : 'العربية'}
+    </button>
+    <button type="button" className="kz-hmode" onClick={() => setMode(dark ? 'light' : 'dark')} title={modeLabel} aria-label={modeLabel} aria-pressed={dark}>
+      {dark
+        ? <Icon name="sun" size={17} />
+        : <svg className="kzic" viewBox="0 0 24 24" width={17} height={17} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M20.6 14.4A8.7 8.7 0 0 1 9.6 3.4a8.7 8.7 0 1 0 11 11z" /></svg>}
+    </button>
+  </div>
+}

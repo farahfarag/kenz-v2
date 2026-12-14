@@ -75,3 +75,8 @@ desktop.ini
 .kenz-backup*/
 .assistant-backup*/
 .google-backup*/
+
+_kenz_header_backup_*/
+set-whatsapp-env.ps1
+test-whatsapp.ps1
+undo-additions.ps1

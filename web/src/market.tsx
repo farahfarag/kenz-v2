@@ -1,14 +1,15 @@
 import { confetti, flyToCart } from './fx'
+import './kenz-addons.css'  // KENZ-ADDITIONS
 import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
 import { successCheck } from './fx'
 import { egp, STATUS, PAYM, PAYS, type OrderT } from './shared'
-import { Icon, LangPill, ThemeSettings } from './theme'
+import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
 import { Empty, catAr, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
 import { Profile, type MeT } from './profile'
 
-type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string }
+type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
 type Cart = { items: { id: number; product_id: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; payment?: { options: string[]; stores: { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number }[] } }
 type View = 'shop' | 'cart' | 'orders' | 'settings'
 const CAT_ICON: Record<string, string> = { 'ملابس': 'shirt', 'إكسسوارات': 'ring', 'شنط': 'bag' }
@@ -19,6 +20,46 @@ const LOW = 5
 const StockBadge = ({ q }: { q: number }) => q <= 0 ? <span className="stock-badge out">خلص</span> : q <= LOW ? <span className="stock-badge low">{`فاضل ${q}`}</span> : null
 
 const imgOf = (p: P, color?: string) => p.colors?.find((c) => c.name === color)?.image_url || p.image_url || p.colors?.find((c) => c.image_url)?.image_url || ''
+
+// KENZ-ADDITIONS: stars on the card (no sales count - that is the seller's number), and the seller's own accounts on the store page.
+const CONTACT_LABEL: Record<string, string> = { whatsapp: 'واتساب', instagram: 'إنستجرام', facebook: 'فيسبوك', telegram: 'تيليجرام', tiktok: 'تيك توك' }
+type ContactT = { p: string; v: string }
+
+// KENZ-ADDITIONS-3: the real app marks, drawn inline so a demo needs no internet.
+const BRAND: Record<string, { d: string; c: string }> = {
+  whatsapp: { c: '#25D366', d: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z' },
+  instagram: { c: '#E1306C', d: 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077' },
+  facebook: { c: '#1877F2', d: 'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z' },
+  telegram: { c: '#229ED9', d: 'M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z' },
+  tiktok: { c: '#111111', d: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z' },
+}
+const Brand = ({ p, size = 17, color }: { p: string; size?: number; color?: string }) => {
+  const b = BRAND[p]
+  if (!b) return null
+  return <svg className="kz-ico" viewBox="0 0 24 24" width={size} height={size} fill={color ?? b.c} aria-hidden="true" focusable="false"><path d={b.d} /></svg>
+}
+
+function contactHref(p: string, v: string, msg = '') {
+  const val = (v || '').trim()
+  if (!val) return ''
+  if (p === 'whatsapp') {
+    let d = val.replace(/\D/g, '')
+    if (d.startsWith('00')) d = d.slice(2)
+    else if (d.startsWith('0')) d = '20' + d.slice(1)   // 0101... → 20101... (an Egyptian number)
+    return 'https://wa.me/' + d + (msg ? '?text=' + encodeURIComponent(msg) : '')
+  }
+  const user = val.replace(/^https?:\/\/(www\.)?/i, '').replace(/^@/, '').replace(/\/+$/, '')
+  if (p === 'instagram') return 'https://instagram.com/' + user.replace(/^instagram\.com\//i, '')
+  if (p === 'facebook') return 'https://facebook.com/' + user.replace(/^(facebook|fb)\.com\//i, '')
+  if (p === 'telegram') return 'https://t.me/' + user.replace(/^(t\.me|telegram\.me)\//i, '')
+  if (p === 'tiktok') return 'https://tiktok.com/@' + user.replace(/^tiktok\.com\/@?/i, '')
+  return ''
+}
+
+const Stars = ({ v, n }: { v: number; n?: number }) => {
+  const val = Math.max(0, Math.min(5, Number(v) || 0))
+  return <span className="kz-rate"><span className="kz-stars" aria-hidden="true"><span className="kz-bg">★★★★★</span><span className="kz-fg" style={{ width: `${(val / 5) * 100}%` }}>★★★★★</span></span><b>{val.toFixed(1)}</b>{n ? <span className="kz-cnt">({n})</span> : null}</span>
+}
 
 function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: string) => void }) {
   // the row is always there, even with one colour: that is what keeps every card the same height
@@ -38,7 +79,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
   const [store, setStore] = useState(initialStore)
-  type StoreHit = { name: string; slug: string; description: string; logo_url: string; product_count: number }
+  type StoreHit = { name: string; slug: string; description: string; logo_url: string; product_count: number; contacts?: ContactT[] }
   const [info, setInfo] = useState<StoreHit | null>(null)
   const [stores, setStores] = useState<StoreHit[]>([])
   const [allStores, setAllStores] = useState<StoreHit[]>([])
@@ -49,6 +90,12 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const [stock, setStock] = useState<Record<number, number>>({})
   const [liveOk, setLiveOk] = useState(true)
   const [sel, setSel] = useState<P | null>(null)
+  // KENZ-ADDITIONS: the seller's accounts, read when a product is opened (the WhatsApp button needs them)
+  const [selInfo, setSelInfo] = useState<{ name: string; contacts?: ContactT[] } | null>(null)
+  useEffect(() => {
+    if (!sel) { setSelInfo(null); return }
+    api<{ name: string; contacts?: ContactT[] }>(`/public/stores/${sel.store_slug}`).then(setSelInfo).catch(() => setSelInfo(null))
+  }, [sel?.store_slug])
   const [cart, setCart] = useState<Cart>({ items: [], total: 0 })
   const [msg, setMsg] = useState('')
   const [need, setNeed] = useState(false)
@@ -120,6 +167,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
             <Thumb p={p} color={colorOf(p)} />
             <div className="pname">{niceName(p.name)}</div>
           </div>
+          <div className="kz-meta"><Stars v={p.rating} n={p.reviews} /></div>
           <button className="pstore" onClick={() => setStore(p.store_slug)}>{p.store_name}</button>
           <Swatches p={p} value={colorOf(p)} onPick={(n) => setPick({ ...pick, [p.id]: n })} />
           <div className="pfoot">
@@ -138,7 +186,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         <svg className="msearch-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" /></svg>
         <input className="msearch" placeholder="دوري على منتج أو متجر..." value={q} onChange={(e) => { setQ(e.target.value); setView('shop') }} />
       </div>
-      <div className="macts">
+      <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
         <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => setView('settings')}><Icon name="gear" size={18} /></button>
         <button type="button" className="mact sq cartbtn" title="السلة" aria-label="السلة" onClick={() => (buyer ? setView('cart') : setNeed(true))}><Icon name="cart" size={18} />{count > 0 && <b className="bubble">{count}</b>}</button>
@@ -177,7 +225,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       <div>
         {info ? <div className="store-head">
           {info.logo_url ? <img className="logo-prev" src={info.logo_url} alt="" loading="lazy" decoding="async" /> : <div className="logo-prev"><Icon name="shop" size={30} /></div>}
-          <div style={{ flex: 1 }}><h2>{info.name}</h2><p>{info.description || 'متجر على Kenz'}</p><p>{info.product_count} منتج متاح</p></div>
+          <div style={{ flex: 1 }}><h2>{info.name}</h2><p>{info.description || 'متجر على Kenz'}</p><p>{info.product_count} منتج متاح</p>
+            {info.contacts?.length ? <div className="kz-socials">{info.contacts.map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}</div> : null}
+          </div>
           <button onClick={() => setStore('')}>← كل المتاجر</button>
         </div> : (searching || browse === 'stores') ? null : <div className="hero">
           <div className="hero-copy">
@@ -235,7 +285,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     {view === 'cart' && <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />}
     {view === 'orders' && <MyOrders />}
     {view === 'settings' && <div className="mbody single page">{me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}</div>}
-    {sel && <div className="modal" onClick={() => setSel(null)}><div className="sheet dlg" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
+    {sel && <div className="modal" onClick={() => setSel(null)}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
       <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => setSel(null)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div className="dlg-scroll">
         <Thumb p={sel} color={colorOf(sel)} /><h2 className="dlg-t">{sel.name}</h2>
@@ -243,6 +293,12 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         <div className="muted">{catAr(sel.category)} · <button className="link small" onClick={() => { setStore(sel.store_slug); setSel(null) }}>{sel.store_name}</button></div>
         <div className="dlg-price">{egp(sel.price)}</div>
         <div className="muted">{qOf(sel) > 0 ? `${t('متاح')}: ${qOf(sel)} ${t('قطعة')}` : t('خلص')}</div>
+        {selInfo?.contacts?.some((c) => c.p === 'whatsapp') ? <div className="kz-cta-row">
+          {selInfo.contacts.filter((c) => c.p === 'whatsapp').map((c) => <a key="wa" className="kz-cta-wa" href={contactHref('whatsapp', c.v, `أهلاً 👋 بخصوص "${sel.name}" (${Math.round(sel.price)} ج) من ${sel.store_name} على Kenz — لسه متاح؟`)} target="_blank" rel="noreferrer" title="واتساب" aria-label="اسألي البائعة على واتساب"><Brand p="whatsapp" size={19} color="#ffffff" />اسألي البائعة على واتساب</a>)}
+        </div> : null}
+        {selInfo?.contacts?.some((c) => c.p !== 'whatsapp') ? <div className="kz-socials">
+          {selInfo.contacts.filter((c) => c.p !== 'whatsapp').map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}
+        </div> : null}
       </div>
       <div className="dlg-foot">
         <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget)}>{qOf(sel) <= 0 ? t('خلص') : t('أضيفي للسلة')}</button>
@@ -258,6 +314,23 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [pm, setPm] = useState('cod')
   const [card, setCard] = useState({ num: '', exp: '', cvc: '' })
   const [paying, setPaying] = useState(false)
+  // KENZ-ADDITIONS: one demo coupon. The server owns the percent and applies it at checkout,
+  // so what the cart shows and what the order records are the same number.
+  const [cp, setCp] = useState('')
+  const [cpInfo, setCpInfo] = useState<{ code: string; percent: number } | null>(null)
+  const [cpErr, setCpErr] = useState('')
+  const [cpBusy, setCpBusy] = useState(false)
+  const disc = cpInfo ? Math.round((cart.total * cpInfo.percent) / 100) : 0
+  const net = Math.max(0, cart.total - disc)
+  async function applyCp() {
+    const code = cp.trim()
+    setCpErr('')
+    if (!code) { setCpInfo(null); return }
+    setCpBusy(true)
+    try { setCpInfo(await api<{ code: string; percent: number }>(`/coupon/${encodeURIComponent(code)}`)) }
+    catch (x) { setCpInfo(null); setCpErr((x as Error).message || 'الكوبون ده مش شغال') }
+    setCpBusy(false)
+  }
   const opts = cart.payment?.options?.length ? cart.payment.options : ['cod']
   useEffect(() => { if (!opts.includes(pm)) setPm(opts[0]) }, [opts.join(',')])
   async function rm(id: number) { setCart(await api<Cart>(`/cart/${id}`, 'DELETE')) }
@@ -266,7 +339,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتبي بيانات الكارت كاملة (ده دفع تجريبي)'); return }
     try {
       if (pm === 'online') { setPaying(true); await new Promise((r) => setTimeout(r, 1600)) }  // demo only: card data never leaves this page
-      await api('/checkout', 'POST', { ...f, payment_method: pm }); setPaying(false)
+      await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '' }); setPaying(false)
       successCheck(pm === 'online' ? 'تم الدفع وتأكيد طلبك' : 'تم تأكيد طلبك'); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
@@ -275,7 +348,15 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       action={<button className="primary" onClick={onShop}>روحي للسوق</button>} />}
     {cart.items.map((i) => <div key={i.id} className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={i.image_url} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
-      <div className="row"><h3>الإجمالي</h3><b className="big sm">{egp(cart.total)}</b></div>
+      <div className="kz-cp">
+        <input placeholder="كود الخصم (مثال: KENZ10)" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
+        <button type="button" className="btn-sm" onClick={applyCp} disabled={cpBusy}>{cpBusy ? '...' : 'تطبيقي'}</button>
+      </div>
+      {cpErr && <div className="err">{cpErr}</div>}
+      {cpInfo && <div className="ok-inline">كوبون {cpInfo.code}: خصم {cpInfo.percent}%</div>}
+      {cpInfo && <div className="row kz-disc"><span className="muted">قبل الخصم</span><b>{egp(cart.total)}</b></div>}
+      {cpInfo && <div className="row kz-disc"><span className="muted">خصم {cpInfo.percent}%</span><b className="kz-minus">−{egp(disc)}</b></div>}
+      <div className="row"><h3>الإجمالي</h3><b className="big sm">{egp(net)}</b></div>
       <label>الاسم<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
       <label>التليفون<input required dir="ltr" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} /></label>
       <label>العنوان<input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
@@ -288,7 +369,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying}>{paying ? 'بنعالج الدفع...' : pm === 'online' ? `ادفعي ${egp(cart.total)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying}>{paying ? 'بنعالج الدفع...' : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}
   </div>
 }

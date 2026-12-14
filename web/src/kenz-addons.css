@@ -1,0 +1,39 @@
+/* KENZ-ADDITIONS-3 */
+/* KENZ-ADDITIONS: stars on the market card, seller accounts, WhatsApp button, cart coupon */
+.kz-meta{display:flex;align-items:center;gap:6px;padding-inline:2px;margin:0 0 8px;font-size:.76rem;color:var(--muted2,#64748b);flex-wrap:wrap}
+.kz-rate{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.kz-stars{position:relative;display:inline-block;line-height:1;letter-spacing:.5px;direction:ltr;font-size:.82rem}
+.kz-stars .kz-bg{color:#ded3ef}
+.kz-stars .kz-fg{position:absolute;left:0;top:0;overflow:hidden;white-space:nowrap;color:#f59e0b}
+.kz-rate b{font-size:.78rem;color:var(--ink,#0f1b3d);font-weight:800}
+.kz-cnt{color:var(--muted2,#64748b)}
+.kz-cta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.kz-cta-wa{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#25d366;color:#06301c;border-radius:99px;
+  padding:10px 18px;font-weight:800;font-size:.9rem;text-decoration:none;box-shadow:0 4px 12px #25d36640}
+.kz-cta-wa:hover{background:#1ebe5b}
+.kz-social{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;
+  border:1px solid var(--line,#e9d5ff);background:var(--surface,#fff);border-radius:50%;text-decoration:none;
+  box-shadow:0 1px 4px #7c3aed1a;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.kz-social:hover{border-color:var(--c1,#7c3aed);transform:translateY(-2px);box-shadow:0 6px 14px #7c3aed26}
+.kz-social:focus-visible{outline:2px solid var(--c1,#7c3aed);outline-offset:2px}
+.kz-ico{display:block;flex:0 0 auto}
+/* the product sheet keeps one width whether or not the seller has accounts to show */
+.sheet.dlg.kz-prod{min-width:min(340px,92vw)}
+.kz-socials{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.kz-cp{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+.kz-cp input{flex:1;min-width:0}
+.kz-disc{margin-top:2px}
+.kz-minus{color:#16a34a}
+.kz-ct-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:8px}
+form.card label.kz-ct,label.kz-ct{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line,#e9d5ff);border-radius:12px;
+  padding:8px 10px;background:var(--surface,#fff);margin:0}
+label.kz-ct.on{border-color:var(--c1,#7c3aed);box-shadow:0 0 0 2px #7c3aed24}
+label.kz-ct b{font-size:.82rem}
+label.kz-ct input{border:0;background:none;padding:2px 0;margin:0;font:inherit;font-size:.85rem;box-shadow:none}
+label.kz-ct input:focus{outline:none}
+html[data-mode=dark] .kz-meta,html[data-mode=dark] .kz-cnt{color:#b9b0c9}
+html[data-mode=dark] .kz-rate b{color:#f2eef8}
+html[data-mode=dark] .kz-stars .kz-bg{color:#4b3f66}
+html[data-mode=dark] .kz-social{background:#201a30;color:#c4b5fd;border-color:#3d3358}
+html[data-mode=dark] label.kz-ct{background:#201a30;border-color:#3d3358}
+@media (max-width:520px){.kz-cta-wa,.kz-social{width:100%;justify-content:center}}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
-import { Icon } from './theme'
+import './kenz-addons.css'  // KENZ-ADDITIONS
+import { HeaderTools, Icon } from './theme'
 import { Empty, catAr } from './ui'
 import { api, auth, type Product } from './api'
 import { Count, egp, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
@@ -143,7 +144,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <button className="nav out" onClick={onLogout}>خروج</button>
     </aside>
     <main>
-      <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {me?.name || auth.name} · {store.name}</div></div><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div>
+      <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {me?.name || auth.name} · {store.name}</div></div><div className="kz-top-end"><HeaderTools /><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div></div>
       <div key={page} className="page"><Sus>
         {isLocked(page)
           ? <LockedPage feature={ALL_TABS.find((x) => x[0] === page)![3]!} onGo={goUpgrade} />
@@ -253,10 +254,25 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
   </>
 }
 
+// KENZ-ADDITIONS: what a store can show buyers to reach it on
+const CONTACT_FIELDS: { k: string; label: string; ph: string }[] = [
+  { k: 'whatsapp', label: 'واتساب', ph: '01xxxxxxxxx' },
+  { k: 'instagram', label: 'إنستجرام', ph: 'اسم المستخدم بدون @' },
+  { k: 'facebook', label: 'فيسبوك', ph: 'اسم الصفحة' },
+  { k: 'telegram', label: 'تيليجرام', ph: 'اسم المستخدم' },
+  { k: 'tiktok', label: 'تيك توك', ph: 'اسم المستخدم' },
+]
+
 function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: any) => void; preview: () => void }) {
   const [f, setF] = useState({ name: store.name as string, description: (store.description ?? '') as string, logo_url: (store.logo_url ?? '') as string,
     payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number })
   const togglePay = (k: string) => setF((x) => ({ ...x, payment_methods: x.payment_methods.includes(k) ? x.payment_methods.filter((m) => m !== k) : [...x.payment_methods, k] }))
+  // KENZ-ADDITIONS: the accounts buyers can reach her on, one box per platform, empty = hidden
+  const [ct, setCt] = useState<Record<string, string>>(() => {
+    const m: Record<string, string> = {}
+    for (const c of ((store.contacts ?? []) as { p: string; v: string }[])) m[c.p] = c.v
+    return m
+  })
   const [msg, setMsg] = useState('')
   const pickLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return
@@ -265,7 +281,7 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   async function save(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
     if (f.payment_methods.length === 0) { setMsg('اختاري طريقة دفع واحدة على الأقل'); return }
-    try { onSaved(await api('/store', 'PUT', f)); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
+    try { onSaved(await api('/store', 'PUT', { ...f, contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
   }
   return <section>
     <div className="bar"><h3 className="bar-t">متجري</h3>
@@ -299,6 +315,16 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
         {f.payment_methods.length === 0 && <div className="err">اختاري طريقة دفع واحدة على الأقل</div>}
+      </div>
+      <div className="card">
+        <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
+        <p className="muted">اللي تكتبيه هنا بيظهر للمشترية في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبيه فاضي لو مش عايزة تظهره.</p>
+        <div className="kz-ct-list">
+          {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
+            <b>{x.label}</b>
+            <input dir="ltr" placeholder={x.ph} value={ct[x.k] ?? ''} onChange={(e) => setCt((old) => ({ ...old, [x.k]: e.target.value }))} />
+          </label>)}
+        </div>
       </div>
       <div className="store-save">
         {msg && <div className={msg.startsWith('اتحفظ') ? 'ok' : 'err'}>{msg}</div>}
@@ -518,7 +544,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
 
 function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => void }) {
   return <div className="landing" dir="rtl"><div className="blobs" aria-hidden="true"><i className="blob b1" /><i className="blob b2" /><i className="blob b3" /></div>
-    <header className="lhead"><div className="logo dark"><Icon name="cart" size={20} /> Kenz</div><div><button className="link" onClick={onMarket}>السوق</button> <button className="primary" onClick={onStart}>دخول</button></div></header>
+    <header className="lhead"><div className="logo dark"><Icon name="cart" size={20} /> Kenz</div><div><HeaderTools /> <button className="link" onClick={onMarket}>السوق</button> <button className="primary" onClick={onStart}>دخول</button></div></header>
     <section className="hero">
       <div className="hero-text">
         <h1><span className="hl-1">مشروعك،</span> <span className="hl-2">في إيدك.</span></h1>

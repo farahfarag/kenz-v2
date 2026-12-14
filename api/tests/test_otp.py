@@ -4,6 +4,10 @@ os.environ.pop("SMTP_USER", None); os.environ.pop("SMTP_PASS", None)
 from fastapi.testclient import TestClient
 from main import app
 
+# tests must never send a real WhatsApp message, even when api/.env has the real settings
+for _k in ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_TEMPLATE", "WHATSAPP_LANG", "WHATSAPP_PROVIDER", "TWILIO_SID", "TWILIO_TOKEN", "TWILIO_FROM", "TWILIO_CONTENT_SID"):
+    os.environ.pop(_k, None)
+
 c = TestClient(app)
 
 

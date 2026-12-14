@@ -1,0 +1,27 @@
+/* KENZ-HEADER: the language pill and the light/dark button that sit in every header.
+   They only restyle the two buttons; the language and the theme still come from Settings. */
+.kz-htools{display:inline-flex;align-items:center;gap:8px;flex:none}
+.kz-hlang{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 15px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-size:.82rem;font-weight:700;
+  line-height:1;cursor:pointer;transition:background .2s,color .2s,border-color .2s,box-shadow .2s,transform .15s}
+.kz-hlang:hover{background:linear-gradient(90deg,var(--c1),var(--c2))!important;border-color:transparent!important;color:#fff!important;
+  box-shadow:0 6px 16px #7c3aed45;transform:translateY(-1px)}
+.kz-hlang:active{transform:translateY(0) scale(.97)}
+.kz-hlang:focus-visible{outline:none;box-shadow:0 0 0 3px #7c3aed33}
+.kz-hmode{display:inline-grid;place-items:center;width:38px;height:38px;padding:0;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink);cursor:pointer;
+  transition:background .2s,color .2s,border-color .2s,box-shadow .2s,transform .15s}
+.kz-hmode:hover{background:linear-gradient(135deg,var(--c1),var(--c2))!important;border-color:transparent!important;color:#fff!important;
+  box-shadow:0 6px 16px #7c3aed45;transform:translateY(-1px)}
+.kz-hmode:active{transform:translateY(0) scale(.96)}
+.kz-hmode:focus-visible{outline:none;box-shadow:0 0 0 3px #7c3aed33}
+.kz-hmode svg{display:block;margin:0}
+.kz-top-end{display:flex;align-items:center;gap:10px;flex:none}
+.lhead>div:last-child{display:flex;align-items:center;gap:8px}
+@media(max-width:600px){
+  .kz-htools{gap:6px}
+  .kz-hlang{height:34px;padding:0 11px;font-size:.75rem}
+  .kz-hmode{width:34px;height:34px;border-radius:10px}
+  .kz-hmode svg{width:15px;height:15px}
+}
+@media(prefers-reduced-motion:reduce){.kz-hlang,.kz-hmode{transition:none}.kz-hlang:hover,.kz-hmode:hover{transform:none}}

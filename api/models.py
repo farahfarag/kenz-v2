@@ -29,6 +29,7 @@ class Store(Base):
     deposit_info: Mapped[str] = mapped_column(Text, default="")  # where/how the buyer sends the deposit
     deposit_percent: Mapped[int] = mapped_column(Integer, default=30)
     plan: Mapped[str] = mapped_column(String, default="free")  # KENZ-TEAM: free | pro | business
+    contacts: Mapped[str] = mapped_column(Text, default="")  # KENZ-ADDITIONS: JSON [{"p":"whatsapp","v":"010..."}]
 
 
 class Product(Base):

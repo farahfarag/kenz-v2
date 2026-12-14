@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, auth, NetError } from './api'
 import { Icon } from './theme'
 
-type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string }
+type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string; via?: string; wa_failed?: boolean }
 
 import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
 export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
@@ -85,7 +85,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
       </form>}
       {(step === 'code' || step === 'check') && <div>
         <h2>اكتبي الكود</h2>
-        <p className="otp-sub">{info?.demo && info.channel === 'email' ? 'مفيش إعداد إيميل لسه، ده كود تجريبي' : info?.channel === 'email' ? 'بعتنا كود من ٦ أرقام على' : 'كود الموبايل (تجريبي) لـ'} <b dir="ltr">{ident}</b></p>
+        <p className="otp-sub">{info?.demo ? (info?.channel === 'email' ? 'مفيش إعداد إيميل لسه، ده كود تجريبي' : info?.wa_failed ? 'واتساب مابعتش الكود، ده كود احتياطي لـ' : 'مفيش إعداد واتساب لسه، ده كود تجريبي لـ') : (info?.channel === 'email' ? 'بعتنا كود من ٦ أرقام على' : 'بعتنا كود من ٦ أرقام على واتساب رقم')} <b dir="ltr">{ident}</b></p>
         {info?.demo && <div className="otp-demo">وضع تجريبي · الكود: <b dir="ltr">{info.demo_code}</b></div>}
         {info?.is_new && <div className="otp-new">
           <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
