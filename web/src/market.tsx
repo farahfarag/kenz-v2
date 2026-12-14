@@ -2,6 +2,7 @@ import { confetti, flyToCart } from './fx'
 import './kenz-addons.css'  // KENZ-ADDITIONS
 import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
+import { useBackState, navBackTag } from './nav'
 import { successCheck } from './fx'
 import { egp, STATUS, PAYM, PAYS, type OrderT } from './shared'
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
@@ -75,10 +76,10 @@ function Thumb({ p, color }: { p: P; color?: string }) {
 
 export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string }) {
   const buyer = !!auth.token  // sellers can also shop with the same account
-  const [view, setView] = useState<View>('shop')
+  const [view, setView] = useBackState<View>('shop')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
-  const [store, setStore] = useState(initialStore)
+  const [store, setStore] = useBackState(initialStore)
   type StoreHit = { name: string; slug: string; description: string; logo_url: string; product_count: number; contacts?: ContactT[] }
   const [info, setInfo] = useState<StoreHit | null>(null)
   const [stores, setStores] = useState<StoreHit[]>([])
@@ -89,7 +90,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const [all, setAll] = useState<P[]>([])
   const [stock, setStock] = useState<Record<number, number>>({})
   const [liveOk, setLiveOk] = useState(true)
-  const [sel, setSel] = useState<P | null>(null)
+  const [sel, setSel, setSelNow] = useBackState<P | null>(null, 'sel')
+  // closing a product is going back one screen, not opening a new one
+  const closeSel = () => { if (!navBackTag('sel')) setSelNow(null) }
   // KENZ-ADDITIONS: the seller's accounts, read when a product is opened (the WhatsApp button needs them)
   const [selInfo, setSelInfo] = useState<{ name: string; contacts?: ContactT[] } | null>(null)
   useEffect(() => {
@@ -150,7 +153,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const cats = [...new Set(all.map((p) => p.category).filter(Boolean))]
   async function add(p: P, el?: HTMLElement) {
     if (!buyer) { setNeed(true); return }
-    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: 1, color: colorOf(p) })); setMsg(`✓ اتضاف "${p.name}"${colorOf(p) ? ` (${colorOf(p)})` : ''} للسلة`); setSel(null); sync(); if (el) { const im = el.closest('.pcard')?.querySelector('img') as HTMLImageElement | null; const r = el.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top, 18); flyToCart(el, im?.src) } } catch (x) { setMsg((x as Error).message); sync() }
+    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: 1, color: colorOf(p) })); setMsg(`✓ اتضاف "${p.name}"${colorOf(p) ? ` (${colorOf(p)})` : ''} للسلة`); closeSel(); sync(); if (el) { const im = el.closest('.pcard')?.querySelector('img') as HTMLImageElement | null; const r = el.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top, 18); flyToCart(el, im?.src) } } catch (x) { setMsg((x as Error).message); sync() }
     setTimeout(() => setMsg(''), 2500)
   }
   useBodyLock(!!sel || need || menu)   // the menu is a drawer too: nothing behind it scrolls
@@ -285,12 +288,12 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     {view === 'cart' && <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />}
     {view === 'orders' && <MyOrders />}
     {view === 'settings' && <div className="mbody single page">{me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}</div>}
-    {sel && <div className="modal" onClick={() => setSel(null)}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
-      <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => setSel(null)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+    {sel && <div className="modal" onClick={() => closeSel()}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
+      <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => closeSel()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div className="dlg-scroll">
         <Thumb p={sel} color={colorOf(sel)} /><h2 className="dlg-t">{sel.name}</h2>
         <Swatches p={sel} value={colorOf(sel)} onPick={(n) => setPick({ ...pick, [sel.id]: n })} />
-        <div className="muted">{catAr(sel.category)} · <button className="link small" onClick={() => { setStore(sel.store_slug); setSel(null) }}>{sel.store_name}</button></div>
+        <div className="muted">{catAr(sel.category)} · <button className="link small" onClick={() => { closeSel(); setStore(sel.store_slug) }}>{sel.store_name}</button></div>
         <div className="dlg-price">{egp(sel.price)}</div>
         <div className="muted">{qOf(sel) > 0 ? `${t('متاح')}: ${qOf(sel)} ${t('قطعة')}` : t('خلص')}</div>
         {selInfo?.contacts?.some((c) => c.p === 'whatsapp') ? <div className="kz-cta-row">
@@ -302,7 +305,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       </div>
       <div className="dlg-foot">
         <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget)}>{qOf(sel) <= 0 ? t('خلص') : t('أضيفي للسلة')}</button>
-        <button type="button" onClick={() => setSel(null)}>{t('إغلاق')}</button>
+        <button type="button" onClick={() => closeSel()}>{t('إغلاق')}</button>
       </div>
     </div></div>}
   </div>

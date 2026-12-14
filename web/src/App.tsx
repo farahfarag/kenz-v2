@@ -4,6 +4,7 @@ import './kenz-addons.css'  // KENZ-ADDITIONS
 import { HeaderTools, Icon } from './theme'
 import { Empty, catAr } from './ui'
 import { api, auth, type Product } from './api'
+import { useBackState, navReset } from './nav'
 import { Count, egp, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
@@ -30,12 +31,12 @@ const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback=
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
-  const [view, setView] = useState<'landing' | 'login' | 'market'>('landing')
+  const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>('landing')
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
   const [checked, setChecked] = useState(!auth.token)
-  const out = () => { auth.clear(); setLoggedIn(false); setView('landing') }
+  const out = () => { auth.clear(); navReset(); setLoggedIn(false); setViewNow('landing') }
   useEffect(() => {
     if (!loggedIn || !auth.token) { setChecked(true); return }
     let live = true
@@ -45,7 +46,7 @@ export default function App() {
   }, [loggedIn])
   if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
   if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} /></Sus>
-  if (!loggedIn) return <Login onDone={() => { setChecked(false); setLoggedIn(true) }} />
+  if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} />
   if (!checked) return <div className="kz-boot" aria-busy="true"><span /></div>
   if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} /></Sus>
   return <Seller onLogout={out} />
@@ -96,8 +97,8 @@ function Login({ onDone }: { onDone: () => void }) {
 
 function Seller({ onLogout }: { onLogout: () => void }) {
   const [store, setStore] = useState<any>(undefined) // undefined = loading, null = none
-  const [page, setPage] = useState<Page>('dashboard')
-  const [peek, setPeek] = useState(false)
+  const [page, setPage, setPageNow] = useBackState<Page>('dashboard')
+  const [peek, setPeek] = useBackState(false)
   const [peekStore, setPeekStore] = useState('')
   const [me, setMe] = useState<MeT | null>(null)
   const [navOpen, setNavOpen] = useState(false)
@@ -111,7 +112,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   // one tap from a locked thing to the subscription, and the card she lands on says "you are here"
   const goUpgrade = () => { setPage('profile'); setFlash(true); window.setTimeout(() => setFlash(false), 2600) }
   // a person on orders only does not land on a screen that will refuse them
-  useEffect(() => { if (who && !may(page, who.caps)) setPage(who.caps.includes('money') ? 'dashboard' : 'orders') }, [who])
+  useEffect(() => { if (who && !may(page, who.caps)) setPageNow(who.caps.includes('money') ? 'dashboard' : 'orders') }, [who])
   useEffect(() => { document.body.style.overflow = navOpen ? 'hidden' : ''; return () => { document.body.style.overflow = '' } }, [navOpen])
   if (store === undefined) return <Shell onLogout={onLogout}><p>بيحمل...</p></Shell>
   if (store === null) return <Shell onLogout={onLogout}><Onboarding onDone={setStore} /></Shell>
@@ -335,19 +336,36 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
 }
 
 /** What a seller sees once, right after signing up: choose the plan, pay if it costs something,
- *  then name the store. The plan rides along to the store this creates. */
+ *  then fill the store the way she wants buyers to see it: name, link, logo, description, how
+ *  buyers pay her, and the accounts they can reach her on. */
 function Onboarding({ onDone }: { onDone: (s: any) => void }) {
   const [step, setStep] = useState<'plan' | 'store'>('plan')
   const [plan, setPlan] = useState<PlanId>('free')
   const [method, setMethod] = useState<string | null>(null)
-  const [f, setF] = useState({ name: '', slug: '', description: '' })
+  const [f, setF] = useState({ name: '', slug: '', description: '', logo_url: '', payment_methods: ['cod'] as string[], deposit_info: '', deposit_percent: 30 })
+  const [ct, setCt] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const togglePay = (k: string) => setF((x) => ({ ...x, payment_methods: x.payment_methods.includes(k) ? x.payment_methods.filter((m) => m !== k) : [...x.payment_methods, k] }))
+  const pickLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return
+    setF((x) => ({ ...x, logo_url: '' })); const data = await resizeImage(file); setF((x) => ({ ...x, logo_url: data }))
+  }
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(''); setBusy(true)
+    e.preventDefault(); setErr('')
+    if (f.payment_methods.length === 0) { setErr('اختاري طريقة دفع واحدة على الأقل'); return }
+    if (f.payment_methods.includes('deposit') && !f.deposit_info.trim()) { setErr('اكتبي بيانات استلام العربون (رقم أو حساب)'); return }
+    setBusy(true)
     try {
-      await api('/store', 'POST', f)
+      await api('/store', 'POST', { name: f.name, slug: f.slug, description: f.description, logo_url: f.logo_url })
+      // the rest of the store is saved the same way the settings page saves it: the store exists
+      // either way, so a slip here never costs her the signup
+      try {
+        await api('/store', 'PUT', { name: f.name, description: f.description, logo_url: f.logo_url, payment_methods: f.payment_methods,
+          deposit_info: f.deposit_info, deposit_percent: f.deposit_percent,
+          contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })
+      } catch { /* the store is made either way; the details can be fixed in the settings */ }
       if (plan !== 'free') {
         try { await api('/plan', 'POST', { plan, method }) }
         catch { /* the store is made either way; the plan can be set from the settings */ }
@@ -363,15 +381,50 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
 
   return <div className="kz-flow">
     <div className="kz-steps"><span className="done">1 الباقة</span><span className="on">2 بيانات المتجر</span></div>
-    <form onSubmit={submit} className="card">
-      <h2>اعملي متجرك</h2>
-      <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ج في الشهر` : ' · مجاناً'}
-        <button type="button" className="link kz-change" onClick={() => setStep('plan')}>تغيير الباقة</button></p>
-      <label>اسم المتجر<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-      <label>الرابط (حروف إنجليزي صغيرة وأرقام وشرطة)<input required dir="ltr" pattern="[a-z0-9\-]{2,}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value })} /></label>
-      <label>وصف قصير<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+    <form onSubmit={submit} className="store-2">
+      <div className="card">
+        <h2>اعملي متجرك</h2>
+        <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ج في الشهر` : ' · مجاناً'}
+          <button type="button" className="link kz-change" onClick={() => setStep('plan')}>تغيير الباقة</button></p>
+        <div className="imgpick">
+          {f.logo_url ? <img className="logo-prev" src={f.logo_url} alt="" /> : <div className="logo-prev ph"><Icon name="shop" size={30} /></div>}
+          <div className="imgpick-txt">
+            <b>لوجو المتجر</b>
+            <span className="muted">صورة مربعة بخلفية سادة بتطلع أحلى.</span>
+            <div className="acts">
+              <label className="btn">اختاري صورة<input type="file" accept="image/*" hidden onChange={pickLogo} /></label>
+              {f.logo_url && <button type="button" className="btn-sm" onClick={() => setF({ ...f, logo_url: '' })}>مسح اللوجو</button>}
+            </div>
+          </div>
+        </div>
+        <label>اسم المتجر<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label>الرابط (حروف إنجليزي صغيرة وأرقام وشرطة)<input required dir="ltr" pattern="[a-z0-9\-]{2,}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value })} /></label>
+        <label>وصف المتجر (بيظهر للمشترين)<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+      </div>
+      <div className="card">
+        <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
+        <div className="pay-tiles">
+          {(['cod', 'deposit', 'online'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
+            <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
+        </div>
+        {f.payment_methods.includes('deposit') && <>
+          <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
+          <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
+        </>}
+        {f.payment_methods.length === 0 && <div className="err">اختاري طريقة دفع واحدة على الأقل</div>}
+      </div>
+      <div className="card">
+        <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
+        <p className="muted">اللي تكتبيه هنا بيظهر للمشترية في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبيه فاضي لو مش عايزة تظهره.</p>
+        <div className="kz-ct-list">
+          {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
+            <b>{x.label}</b>
+            <input dir="ltr" placeholder={x.ph} value={ct[x.k] ?? ''} onChange={(e) => setCt((old) => ({ ...old, [x.k]: e.target.value }))} />
+          </label>)}
+        </div>
+      </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={busy}>{busy ? '...' : 'إنشاء المتجر'}</button>
+      <div className="store-save"><button className="primary" disabled={busy}>{busy ? '...' : 'إنشاء المتجر'}</button></div>
     </form>
   </div>
 }

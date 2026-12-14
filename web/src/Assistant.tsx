@@ -322,6 +322,9 @@ export function Assistant() {
   const [gotText, setGotText] = useState(false) // the answer has started to arrive
   const end = useRef<HTMLDivElement>(null)
   const greeted = useRef(false)
+  // KENZ-HELLO-ONCE: one hello per visit, kept in the tab session so a page change cannot bring it back
+  const seenHi = () => { try { return !!sessionStorage.getItem('kz_hi_seen') } catch { return false } }
+  const markHi = () => { try { sessionStorage.setItem('kz_hi_seen', '1') } catch { /* private mode */ } }
   const modeRef = useRef<string | null>(null)
   const [store, setStore] = useState('')
   const [hiKind, setHiKind] = useState<'welcome' | 'back'>('welcome')
@@ -342,7 +345,11 @@ export function Assistant() {
   useEffect(() => {
     if (loading || greeted.current) return
     if (!document.querySelector('.sp-cat')) return
+    // KENZ-HELLO-ONCE: the welcome is for the first entry into the site. Moving between pages,
+    // switching language or reloading inside the same visit must not greet her again.
+    try { if (sessionStorage.getItem('kz_hi_seen')) { greeted.current = true; return } } catch { /* private mode */ }
     greeted.current = true
+    try { sessionStorage.setItem('kz_hi_seen', '1') } catch { /* private mode */ }
     const t1 = window.setTimeout(() => { place(); setHi(true); wavePaw() }, 400)
     const t2 = window.setTimeout(() => setHi(false), 15400)
     return () => { window.clearTimeout(t1); window.clearTimeout(t2) }
@@ -399,13 +406,13 @@ export function Assistant() {
       if (el) {
         el.style.pointerEvents = 'auto'; el.style.cursor = 'pointer'; el.title = T.cat
         if (!el.dataset.kz) { el.dataset.kz = '1'; el.addEventListener('click', () => toggle.current()) }
-        if (!greeted.current && !loadingRef.current) {  // the moment the page has loaded: welcome bubble + a short wave
-          greeted.current = true
+        if (!greeted.current && !loadingRef.current && !seenHi()) {  // the moment the page has loaded: welcome bubble + a short wave
+          greeted.current = true; markHi()
           setTimeout(() => { place(); setHi(true) }, 400); setTimeout(() => setHi(false), 15000)
           wavePaw()
         }
-      } else if (!greeted.current && document.readyState === 'complete' && Date.now() - t0 > 2500) {
-        greeted.current = true; setTimeout(() => { place(); setHi(true) }, 0); setTimeout(() => setHi(false), 15000)  // no cat on the page: the greeting bubble is the way in
+      } else if (!greeted.current && document.readyState === 'complete' && Date.now() - t0 > 2500 && !seenHi()) {
+        greeted.current = true; markHi(); setTimeout(() => { place(); setHi(true) }, 0); setTimeout(() => setHi(false), 15000)  // no cat on the page: the greeting bubble is the way in
       }
     }, 300)
     return () => clearInterval(t)

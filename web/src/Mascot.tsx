@@ -102,5 +102,80 @@ export function Mascot() {
       removeEventListener('order-confirmed', celebrate)
     }
   }, [])
+  // KENZ-CAT-MOVE: she can drag the cat anywhere on the screen and it stays there, so it never
+  // sits on a button or a line of text again. A tap still opens the assistant; a drag never does.
+  useEffect(() => {
+    const el = root.current!
+    const KEY = 'kz_cat_pos'
+    // the cat rises once, when the site opens. Later page loads hide and show it again, which would
+    // replay that rise every time and read as a fresh hello: freeze it after the first one.
+    const svg = el.querySelector('svg')
+    if (svg) {
+      const freeze = () => { svg.style.animation = 'none'; svg.style.transform = 'none' }
+      svg.addEventListener('animationend', freeze, { once: true })
+      setTimeout(freeze, 2600)
+    }
+    el.style.touchAction = 'none'
+    const clamp = (x: number, y: number) => {
+      const w = el.offsetWidth || 96, h = el.offsetHeight || 56
+      const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
+      return { x: Math.min(Math.max(4, x), Math.max(4, W - w - 4)), y: Math.min(Math.max(4, y), Math.max(4, H - h - 4)) }
+    }
+    const put = (x: number, y: number) => {
+      const p = clamp(x, y)
+      el.style.insetInlineStart = 'auto'; el.style.insetInlineEnd = 'auto'
+      el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.bottom = 'auto'
+      return p
+    }
+    try {
+      const saved = localStorage.getItem(KEY)
+      if (saved) { const p = JSON.parse(saved); if (typeof p.x === 'number' && typeof p.y === 'number') put(p.x, p.y) }
+    } catch { /* a broken saved spot just means the corner */ }
+    let sx = 0, sy = 0, ox = 0, oy = 0, down = false, moved = false
+    const onDown = (e: PointerEvent) => {
+      if (e.button > 0) return
+      const r = el.getBoundingClientRect()
+      down = true; moved = false; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top
+      try { el.setPointerCapture(e.pointerId) } catch { /* older browser */ }
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!down) return
+      const dx = e.clientX - sx, dy = e.clientY - sy
+      if (!moved && Math.hypot(dx, dy) < 8) return
+      moved = true
+      el.style.cursor = 'grabbing'
+      put(ox + dx, oy + dy)
+    }
+    const onUp = () => {
+      if (!down) return
+      down = false
+      el.style.cursor = ''
+      if (!moved) return
+      const r = el.getBoundingClientRect()
+      const p = put(r.left, r.top)
+      try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* private mode: the spot just does not stick */ }
+      // the finger that dragged must not also open the chat
+      const kill = (ev: Event) => { ev.stopPropagation(); ev.preventDefault() }
+      window.addEventListener('click', kill, true)
+      setTimeout(() => window.removeEventListener('click', kill, true), 400)
+    }
+    const onResize = () => {
+      try { if (!localStorage.getItem(KEY)) return } catch { return }
+      const r = el.getBoundingClientRect(); put(r.left, r.top)
+    }
+    el.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('resize', onResize)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+
   return <div ref={root} className="sp-cat" aria-hidden="true" data-i18n-skip dangerouslySetInnerHTML={{ __html: SVG }} />
 }
