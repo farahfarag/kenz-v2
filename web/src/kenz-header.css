@@ -25,3 +25,48 @@
   .kz-hmode svg{width:15px;height:15px}
 }
 @media(prefers-reduced-motion:reduce){.kz-hlang,.kz-hmode{transition:none}.kz-hlang:hover,.kz-hmode:hover{transform:none}}
+
+/* KENZ-MOBILE-FIX: the public header reads in one order from the right: the Kenz logo, then the market
+   link, then the two switches (English / light-dark), then the login button at the far end. The order is
+   set with flex `order`, so the buttons keep their place in the page for a screen reader. Same order on a
+   laptop and on a phone. */
+.lhead>div:last-child{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.lhead>div:last-child>.kz-htools{order:2}
+.lhead>div:last-child>.link{order:1}
+.lhead>div:last-child>.primary{order:3}
+/* the seller app's sidebar logo is told to fill the width on a phone; the header logo must never do that */
+.lhead>.logo{width:auto;flex:0 0 auto;margin:0}
+/* A phone is 390px wide: the five things in the header have to share it without pushing past the page
+   margin, which is what made the row look squeezed and out of line. */
+@media(max-width:600px){
+  .lhead{gap:8px;flex-wrap:nowrap}
+  .lhead>div:last-child{gap:6px}
+  .lhead .logo{font-size:1rem;padding-inline:2px;flex:none;gap:6px}
+  .lhead .logo .kzic{width:17px;height:17px}
+  .kz-htools{gap:6px}
+  .kz-hlang{height:32px;padding:0 9px;font-size:.72rem}
+  .kz-hmode{width:32px;height:32px;border-radius:10px}
+  .kz-hmode svg{width:15px;height:15px}
+  .lhead .link{padding:7px 6px;font-size:.85rem;white-space:nowrap}
+  .lhead .primary{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 13px;font-size:.88rem;white-space:nowrap}
+}
+@media(max-width:360px){
+  .lhead{gap:6px}
+  .lhead>div:last-child{gap:5px}
+  .lhead .logo{font-size:.95rem}
+  .kz-hlang{font-size:.68rem;padding:0 7px}
+  .kz-hmode{width:30px;height:30px}
+  .lhead .link{font-size:.8rem;padding:7px 4px}
+  .lhead .primary{font-size:.82rem;padding:0 10px;height:32px}
+}
+/* the smallest phones (320px): the name alone carries the brand, so the cart icon steps aside */
+@media(max-width:340px){
+  .lhead{gap:5px}
+  .lhead>div:last-child{gap:5px}
+  .lhead .logo{font-size:.9rem;padding:0}
+  .lhead>.logo .kzic{display:none}
+  .kz-hlang{font-size:.66rem;padding:0 6px;height:30px}
+  .kz-hmode{width:30px;height:30px}
+  .lhead .link{font-size:.78rem;padding:6px 3px}
+  .lhead .primary{font-size:.8rem;padding:0 9px;height:30px}
+}

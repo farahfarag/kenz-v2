@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { EXTRA, RULES } from './i18n_extra'
+import { EXTRA2, RULES2 } from './i18n_en2'
 
 export type Lang = 'ar' | 'en'
 const KEY = 'sp_lang'
@@ -241,6 +242,8 @@ const EN: Record<string, string> = {
 }
 
 Object.assign(EN, EXTRA)
+Object.assign(EN, EXTRA2)
+RULES.push(...RULES2)
 
 /* ---------- live translation of everything on the page ----------
    Arabic stays the source text in the code. In English mode every text node and the

@@ -1317,3 +1317,32 @@ html[data-mode="light"] .kpi>.ic,html[data-mode="light"] .xp-kpi>.xp-ic{box-shad
   padding:11px 12px;border-radius:10px;display:flex;align-items:center;gap:10px;font:inherit;cursor:pointer}
 .mdrawer .nav:hover{background:var(--soft)}
 @media (prefers-reduced-motion:reduce){.mdrawer{transition:none}}
+
+/* KENZ-MOBILE-FIX: on a phone the two hero buttons were two different sizes on two lines, one shifted
+   from the other. They are now one width and one height, stacked, with the same gap. */
+@media(max-width:600px){
+  .cta{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+  .cta>.big-btn{display:inline-flex;align-items:center;justify-content:center;width:100%;height:50px;margin:0;
+    padding:0 18px;font-size:1rem;line-height:1.2;text-align:center}
+}
+/* KENZ-MOBILE-FIX: the cat's greeting bubble belongs in the cat's own corner, just above it, instead of
+   floating over the middle of the card behind it. `!important` beats the position the assistant writes
+   inline; the two sizes match the two sizes of the cat. */
+@media(max-width:640px){
+  .kz-hi{left:auto!important;inset-inline-start:8px!important;bottom:78px!important;
+    max-width:min(240px,calc(100vw - 32px));padding-block:9px!important;padding-inline:14px 30px!important}
+}
+@media(max-width:420px){
+  .kz-hi{bottom:70px!important}
+}
+
+/* KENZ-MOBILE-FIX-2: the account email is one long word. On a phone it ran past the edge of the card and
+   was cut off, so the column may shrink now, the address is a touch smaller so it fits on one line, and
+   a longer address breaks onto a second line instead of disappearing. */
+.prof-head>div{min-width:0}
+.prof-head .muted{overflow-wrap:anywhere;word-break:break-word}
+@media(max-width:600px){
+  .prof-head{gap:14px}
+  .prof-head .muted{line-height:1.55}
+  .prof-head .muted[dir=ltr]{font-size:.78rem;letter-spacing:-.005em}
+}
