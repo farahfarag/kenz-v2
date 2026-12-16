@@ -400,7 +400,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying || sh.length !== 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}
   </div>
 }
