@@ -345,6 +345,13 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [cpInfo, setCpInfo] = useState<{ code: string; percent: number } | null>(null)
   const [cpErr, setCpErr] = useState('')
   const [cpBusy, setCpBusy] = useState(false)
+  const [have,setHave]=useState<Record<number,number>>({});const lh=()=>api<{id:number;quantity:number}[]>('/public/products')
+  .then((rs)=>{const n:Record<number,number>={};rs.forEach((r)=>{n[r.id]=r.quantity});setHave(n)}).catch(()=>setHave({}))
+  const ck=cart.items.map((i)=>i.product_id+':'+i.quantity).join(',');useEffect(()=>{lh()},[ck])
+  const av=(i:{product_id:number;quantity:number})=>(have[i.product_id]===undefined?i.quantity:have[i.product_id])
+  const sh=cart.items.filter((i)=>i.quantity>av(i))
+  async function tr(i:{id:number;product_id:number;color?:string;quantity:number}){const t=Math.min(i.quantity,av(i))
+    setCart(await api<Cart>(`/cart/${i.id}`,'DELETE'));if(t>0)setCart(await api<Cart>('/cart','POST',{product_id:i.product_id,quantity:t,color:i.color||''}));lh()}
   const disc = cpInfo ? Math.round((cart.total * cpInfo.percent) / 100) : 0
   const net = Math.max(0, cart.total - disc)
   async function applyCp() {
@@ -367,6 +374,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   async function order(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتبي بيانات الكارت كاملة (ده دفع تجريبي)'); return }
+    if (sh.length) { setErr(`الكمية مش متاحة: ${sh.map((i) => `${i.name} — المتاح ${av(i)} وفي سلتك ${i.quantity}`).join(' · ')}`); return }
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
       if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
@@ -377,7 +385,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   return <div className="mbody single page"><h2>السلة</h2>
     {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختاري حاجة تعجبك من السوق، وارجعي هنا تكمّلي الطلب."
       action={<button className="primary" onClick={onShop}>روحي للسوق</button>} />}
-    {cart.items.map((i) => <div key={i.id} className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={i.image_url} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>)}
+    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={i.image_url} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّلي الكمية أو امسحيها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّلي لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحيها</button></span></div>}</div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
       <div className="kz-cp">
         <input placeholder="كود الخصم (مثال: KENZ10)" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
@@ -400,7 +408,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying || sh.length !== 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}
   </div>
 }
