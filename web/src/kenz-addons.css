@@ -37,3 +37,18 @@ html[data-mode=dark] .kz-stars .kz-bg{color:#4b3f66}
 html[data-mode=dark] .kz-social{background:#201a30;color:#c4b5fd;border-color:#3d3358}
 html[data-mode=dark] label.kz-ct{background:#201a30;border-color:#3d3358}
 @media (max-width:520px){.kz-cta-wa,.kz-social{width:100%;justify-content:center}}
+
+/* KENZ-FIX-8: the market groups products by category, so one category sits in one place */
+.kz-grp{margin:0 0 22px}
+.kz-grp:last-child{margin-bottom:0}
+.kz-grp-h{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 2px}
+.kz-grp-h h4{margin:0;font-size:.95rem;font-weight:800;color:var(--ink,#0f1b3d);display:inline-flex;align-items:center;gap:8px;letter-spacing:-.01em}
+.kz-grp-h .cnt{font-size:.72rem;font-weight:800;color:var(--c1,#7c3aed);background:var(--soft,#f3ecff);border-radius:999px;padding:1px 9px}
+html[data-mode=dark] .kz-grp-h h4{color:#f2eef8}
+@media(max-width:700px){.kz-grp{margin:0 0 16px}.kz-grp-h h4{font-size:.88rem}}
+
+/* KENZ-FIX-10: every button answers the finger on the press, before any request comes back */
+button:active:not(:disabled),a.btn:active,label.btn:active,.xp-chip:active,.nav:active,.nav2:active,.mact:active,.pstore:active,.dot:active,.scard:active,.kpi.click:active,.card.click:active{transform:scale(.94)!important;filter:brightness(.93)}
+button:disabled{opacity:.62;cursor:default}
+.kz-tap{animation:kz-tap .18s ease}
+@keyframes kz-tap{0%{transform:scale(1)}45%{transform:scale(.94)}100%{transform:scale(1)}}

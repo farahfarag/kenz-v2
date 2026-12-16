@@ -17,8 +17,13 @@ const CAT_ICON: Record<string, string> = { 'ملابس': 'shirt', 'إكسسوا�
 
 const niceName = (n: string) => (/^[\x20-\x7e]+$/.test(n) ? n.replace(/\b[a-z]/g, (m) => m.toUpperCase()) : n)
 
-const LOW = 5
-const StockBadge = ({ q }: { q: number }) => q <= 0 ? <span className="stock-badge out">خلص</span> : q <= LOW ? <span className="stock-badge low">{`فاضل ${q}`}</span> : null
+// KENZ-FIX-8/9: no "N left" number on the card. One mark at a single piece left, and "sold out"
+// only when it is gone, in the language of the screen.
+const StockBadge = ({ q }: { q: number }) => {
+  const lang = useLang()
+  if (q === 1) return <span className="stock-badge low">{lang === 'en' ? 'Last piece' : 'آخر قطعة'}</span>
+  return q <= 0 ? <span className="stock-badge out">{t('خلص')}</span> : null
+}
 
 const imgOf = (p: P, color?: string) => p.colors?.find((c) => c.name === color)?.image_url || p.image_url || p.colors?.find((c) => c.image_url)?.image_url || ''
 
@@ -57,10 +62,7 @@ function contactHref(p: string, v: string, msg = '') {
   return ''
 }
 
-const Stars = ({ v, n }: { v: number; n?: number }) => {
-  const val = Math.max(0, Math.min(5, Number(v) || 0))
-  return <span className="kz-rate"><span className="kz-stars" aria-hidden="true"><span className="kz-bg">★★★★★</span><span className="kz-fg" style={{ width: `${(val / 5) * 100}%` }}>★★★★★</span></span><b>{val.toFixed(1)}</b>{n ? <span className="kz-cnt">({n})</span> : null}</span>
-}
+// KENZ-FIX-8: the stars were demo numbers, not real reviews, so they are gone from the card.
 
 function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: string) => void }) {
   // the row is always there, even with one colour: that is what keeps every card the same height
@@ -75,6 +77,7 @@ function Thumb({ p, color }: { p: P; color?: string }) {
 }
 
 export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string }) {
+  useLang()   // KENZ-FIX-9: the labels here follow the language switch without a reload
   const buyer = !!auth.token  // sellers can also shop with the same account
   const [view, setView] = useBackState<View>('shop')
   const [q, setQ] = useState('')
@@ -116,7 +119,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   // your own cart. So it moves when you add, when you take something out, and when someone else
   // takes the last piece. If the live endpoint does not answer, the card falls back to the quantity
   // in the product list, which is fetched again on the same beat, so a stale number never sticks.
-  const listUrl = () => `/public/products?q=${encodeURIComponent(q)}&category=${encodeURIComponent(cat)}&store=${store}`
+  const listUrl = () => `/public/products?q=${encodeURIComponent(q)}&store=${store}`
   const listUrlRef = useRef(listUrl())
   useEffect(() => { listUrlRef.current = listUrl() })
   const sync = () => {
@@ -134,7 +137,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   }, [])
   const qOf = (p: P) => (stock[p.id] === undefined ? p.quantity : stock[p.id])
   useEffect(() => {
-    const t = setTimeout(() => api<P[]>(`/public/products?q=${encodeURIComponent(q)}&category=${encodeURIComponent(cat)}&store=${store}`).then(setItems), 200)
+    const t = setTimeout(() => api<P[]>(`/public/products?q=${encodeURIComponent(q)}&store=${store}`).then(setItems), 200)
     return () => clearTimeout(t)
   }, [q, cat, store])
   // KENZ-STORE-SEARCH: the box finds stores by name too, not only products. One query, two groups.
@@ -150,11 +153,29 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   useEffect(loadCart, [buyer])
   const cartSig = cart.items.map((i) => i.product_id + ':' + i.quantity).join(',')
   useEffect(() => { if (buyer) sync() }, [cartSig])
-  const cats = [...new Set(all.map((p) => p.category).filter(Boolean))]
+  // KENZ-FIX-8: one category, one place. The key ignores case and stray spaces, so "Casual" and
+  // " Casual " (two stores, two spellings) count as the same category here and in the grid below.
+  const catKey = (p: P) => (p.category || '').trim().toLowerCase()
+  const shown = cat ? items.filter((p) => catKey(p) === cat) : items
+  const cats = (() => { const m = new Map<string, string>(); all.forEach((p) => { const k = catKey(p); if (k && !m.has(k)) m.set(k, (p.category || '').trim()) }); return [...m.entries()] })()
   async function add(p: P, el?: HTMLElement) {
     if (!buyer) { setNeed(true); return }
-    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: 1, color: colorOf(p) })); setMsg(`✓ اتضاف "${p.name}"${colorOf(p) ? ` (${colorOf(p)})` : ''} للسلة`); closeSel(); sync(); if (el) { const im = el.closest('.pcard')?.querySelector('img') as HTMLImageElement | null; const r = el.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top, 18); flyToCart(el, im?.src) } } catch (x) { setMsg((x as Error).message); sync() }
+    // KENZ-FIX-8: the click is answered on the spot. The picture starts flying, the cart count moves and
+    // the toast shows before the server is asked; its answer (or its error) replaces the guess a moment later.
+    const color = colorOf(p)
+    const line = { id: -Date.now(), product_id: p.id, name: p.name, color, image_url: imgOf(p, color), price: p.price, quantity: 1, line_total: p.price }
+    setCart((c) => ({ ...c, items: [...c.items, line], total: c.total + p.price }))
+    setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''} للسلة`)
+    if (el) {
+      const im = (el.closest('.pcard') ?? el.closest('.sheet'))?.querySelector('img') as HTMLImageElement | null
+      const r = el.getBoundingClientRect()
+      confetti(r.left + r.width / 2, r.top, 18)
+      flyToCart(el, im?.src)
+    }
+    closeSel()
     setTimeout(() => setMsg(''), 2500)
+    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: 1, color })); sync() }
+    catch (x) { setMsg((x as Error).message); loadCart(); sync() }
   }
   useBodyLock(!!sel || need || menu)   // the menu is a drawer too: nothing behind it scrolls
   const count = cart.items.reduce((a, i) => a + i.quantity, 0)
@@ -164,20 +185,21 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     <span className="scard-t"><b>{st.name}</b><span>{st.product_count} منتج متاح</span></span>
   </button>
   const storeGrid = (list: StoreHit[]) => <div className="sgrid">{list.map(storeCard)}</div>
-  const cards = <div className="pgrid">{items.map((p, i) => <div key={p.id} className={'pcard' + (qOf(p) <= 0 ? ' soldout' : '')} style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
+  const cardOf = (p: P, i: number) => <div key={p.id} className={'pcard' + (qOf(p) <= 0 ? ' soldout' : '')} style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
           <StockBadge q={qOf(p)} />
           <div onClick={() => setSel(p)} className="clickable">
             <Thumb p={p} color={colorOf(p)} />
             <div className="pname">{niceName(p.name)}</div>
           </div>
-          <div className="kz-meta"><Stars v={p.rating} n={p.reviews} /></div>
           <button className="pstore" onClick={() => setStore(p.store_slug)}>{p.store_name}</button>
           <Swatches p={p} value={colorOf(p)} onPick={(n) => setPick({ ...pick, [p.id]: n })} />
           <div className="pfoot">
             <span className="price">{Math.round(p.price).toLocaleString('en-US')}<small>ج</small></span>
-            <button className="primary btn-add" disabled={qOf(p) <= 0} onClick={(e) => add(p, e.currentTarget)}>{qOf(p) <= 0 ? 'خلص' : 'أضيفي للسلة'}</button>
+            <button className="primary btn-add" disabled={qOf(p) <= 0} onClick={(e) => add(p, e.currentTarget)}>{qOf(p) <= 0 ? t('خلص') : 'أضيفي للسلة'}</button>
           </div>
-        </div>)}</div>
+        </div>
+  // KENZ-FIX-9: one continuous grid of every product, the way it was before the category sections.
+  const cards = <div className="pgrid">{shown.map((p, i) => cardOf(p, i))}</div>
   return <div className="market" dir="rtl">
     <header className="mhead">
       <button className="mburger" aria-label="القائمة" aria-expanded={menu} onClick={() => setMenu(true)}>
@@ -222,7 +244,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       <aside className="cats"><h3>التصنيفات</h3>
         <button className={!cat && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(''); setBrowse('products'); setStore('') }}>الكل<span>{all.length}</span></button>
         <button className={browse === 'stores' ? 'nav2 on' : 'nav2'} onClick={() => { setBrowse('stores'); setCat(''); setQ(''); setStore('') }}>متاجر<span>{allStores.length}</span></button>
-        {cats.map((c) => <button key={c} className={cat === c && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(c); setBrowse('products') }}>{catAr(c)}<span>{all.filter((p) => p.category === c).length}</span></button>)}
+        {cats.map(([key, label]) => <button key={key} className={cat === key && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(key); setBrowse('products') }}>{catAr(label)}<span>{all.filter((p) => catKey(p) === key).length}</span></button>)}
         {store && <button className="nav2" onClick={() => setStore('')}>✕ إلغاء فلتر المتجر</button>}
       </aside>
       <div>
@@ -264,8 +286,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
                 <p>جرّبي اسم تاني، أو بصّي على المنتجات تحت.</p>
               </div>
             : storeGrid(stores)}
-          <div className="sec-head"><h3>منتجات<span className="cnt">{items.length}</span></h3></div>
-          {items.length === 0
+          <div className="sec-head"><h3>منتجات<span className="cnt">{shown.length}</span></h3></div>
+          {shown.length === 0
             ? <div className="xp-empty sm">
                 <span className="xp-ring"><Icon name="bag" size={24} /></span>
                 <b>مفيش منتج بالاسم ده</b>
@@ -274,8 +296,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
               </div>
             : cards}
         </> : <>
-          <div className="sec-head"><h3>{store ? 'منتجات المتجر' : 'منتجات مميزة'}<span className="cnt">{items.length}</span></h3></div>
-          {items.length === 0 && <div className="xp-empty">
+          <div className="sec-head"><h3>{store ? 'منتجات المتجر' : 'منتجات مميزة'}<span className="cnt">{shown.length}</span></h3></div>
+          {shown.length === 0 && <div className="xp-empty">
             <span className="xp-ring"><Icon name="bag" size={26} /></span>
             <b>مفيش منتجات مطابقة</b>
             <p>جرّبي كلمة تانية أو اختاري تصنيف مختلف.</p>
@@ -336,12 +358,18 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   }
   const opts = cart.payment?.options?.length ? cart.payment.options : ['cod']
   useEffect(() => { if (!opts.includes(pm)) setPm(opts[0]) }, [opts.join(',')])
-  async function rm(id: number) { setCart(await api<Cart>(`/cart/${id}`, 'DELETE')) }
+  // KENZ-FIX-10: the line leaves the cart on the press, and comes back only if the server refuses.
+  async function rm(id: number) {
+    const before = cart
+    setCart({ ...cart, items: cart.items.filter((i) => i.id !== id), total: Math.max(0, cart.total - (cart.items.find((i) => i.id === id)?.line_total ?? 0)) })
+    try { setCart(await api<Cart>(`/cart/${id}`, 'DELETE')) } catch (x) { setErr((x as Error).message); setCart(before) }
+  }
   async function order(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتبي بيانات الكارت كاملة (ده دفع تجريبي)'); return }
     try {
-      if (pm === 'online') { setPaying(true); await new Promise((r) => setTimeout(r, 1600)) }  // demo only: card data never leaves this page
+      setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
+      if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
       await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '' }); setPaying(false)
       successCheck(pm === 'online' ? 'تم الدفع وتأكيد طلبك' : 'تم تأكيد طلبك'); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
@@ -372,7 +400,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying}>{paying ? 'بنعالج الدفع...' : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}
   </div>
 }

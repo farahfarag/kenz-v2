@@ -64,13 +64,16 @@ function Login({ onDone }: { onDone: () => void }) {
   const [useCode, setUseCode] = useState(true)
   const [f, setF] = useState({ name: '', email: auth.lastEmail, password: '', role: 'seller' })
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)   // KENZ-FIX-10: the button says it is working
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
+    if (busy) return
+    setBusy(true)
     try {
       const d = await api(mode === 'login' ? '/auth/login' : '/auth/register', 'POST', mode === 'login' ? { email: f.email, password: f.password } : f)
       auth.save(d); localStorage.setItem('last_email', f.email); onDone()
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   if (useCode) return <OtpLogin onDone={onDone} onBack={() => setUseCode(false)} />
   return <div className="wrap narrow" dir="rtl">
@@ -85,7 +88,7 @@ function Login({ onDone }: { onDone: () => void }) {
       <label>الإيميل<input type="email" name="email" autoComplete="username" required value={f.email} onChange={set('email')} dir="ltr" /></label>
       <label>كلمة السر<input type="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={f.password} onChange={set('password')} dir="ltr" /></label>
       {err && <div className="err">{err}</div>}
-      <button className="primary">{mode === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
+      <button className="primary" disabled={busy}>{busy ? '...' : mode === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
       <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr('') }}>
         {mode === 'login' ? 'معنديش حساب' : 'عندي حساب'}
       </button>
@@ -436,26 +439,44 @@ function Products() {
   const [form, setForm] = useState<typeof empty & { id?: number }>(empty)
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)   // KENZ-FIX-10: saving shows it is working
   const load = () => api<Product[]>('/products').then(setItems)
   useEffect(() => { load() }, [])
   const num = (v: string) => (v === '' ? 0 : Number(v))
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr('')
+    if (busy) return
     const body = { name: form.name, category: form.category, price: num(form.price), cost: num(form.cost), quantity: num(form.quantity), min_quantity: num(form.min_quantity), image_url: form.image_url.trim(), colors: form.colors.filter((c) => c.name.trim()) }
+    setBusy(true)
     try {
       if (form.id) await api(`/products/${form.id}`, 'PUT', body); else await api('/products', 'POST', body)
       setForm(empty); setOpen(false); load()
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   function edit(p: Product) {
     setForm({ id: p.id, name: p.name, category: p.category, price: String(p.price), cost: String(p.cost), quantity: String(p.quantity), min_quantity: String(p.min_quantity), image_url: p.image_url, colors: p.colors ?? [] })
     setOpen(true)
   }
+  // KENZ-FIX-10: the row answers the press at once and the server confirms a moment later, so a press
+  // never looks dead and never needs a second one. A real error puts the row back from the server.
+  function bumped(p: Product, change: number): Product {
+    const quantity = Math.max(0, p.quantity + change)
+    return { ...p, quantity, low_stock: quantity <= p.min_quantity }
+  }
   async function del(p: Product) {
-    if (confirm(t(`تمسحي "${p.name}"؟`))) { await api(`/products/${p.id}`, 'DELETE'); load() }
+    if (!confirm(t(`تمسحي "${p.name}"؟`))) return
+    const before = items
+    setErr('')
+    setItems((list) => list.filter((x) => x.id !== p.id))
+    try { await api(`/products/${p.id}`, 'DELETE') } catch (x) { setErr((x as Error).message); setItems(before) }
   }
   async function stock(p: Product, change: number) {
-    try { await api(`/products/${p.id}/stock`, 'POST', { change, reason: 'manual' }); load() } catch (x) { setErr((x as Error).message) }
+    setErr('')
+    setItems((list) => list.map((x) => (x.id === p.id ? bumped(x, change) : x)))
+    try {
+      const fresh = await api<Product>(`/products/${p.id}/stock`, 'POST', { change, reason: 'manual' })
+      if (fresh && typeof fresh.quantity === 'number') setItems((list) => list.map((x) => (x.id === p.id ? { ...x, ...fresh } : x)))
+    } catch (x) { setErr((x as Error).message); load() }
   }
   const lowCount = items.filter((p) => p.low_stock).length
   const f = (k: Exclude<keyof typeof empty, 'colors'>) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
@@ -497,7 +518,7 @@ function Products() {
         <label>حد التنبيه<input type="number" min="0" value={form.min_quantity} onChange={f('min_quantity')} /></label>
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary">{form.id ? 'حفظ التعديل' : 'إضافة'}</button>
+      <button className="primary" disabled={busy}>{busy ? '...' : form.id ? 'حفظ التعديل' : 'إضافة'}</button>
     </form>}
     {lowCount > 0 && <div className="notice"><span className="notice-i"><Icon name="warn" size={16} /></span><b>{lowCount} منتج كميته قليلة</b><span className="muted">المخزون قرب يخلص، من الأفضل تزوّدي الكمية</span></div>}
     {items.length === 0
@@ -534,6 +555,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [filter, setFilter] = useState('')
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)   // KENZ-FIX-10: registering an order shows it is working
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   useEffect(() => { load() }, [filter])
@@ -541,10 +563,12 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const pname = (id: number) => products.find((p) => p.id === id)?.name ?? `منتج ${id}`
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
+    if (busy) return
+    setBusy(true)
     try {
       await api('/orders/manual', 'POST', { customer_name: f.customer_name, customer_phone: f.customer_phone, address: f.address, source: f.source, items: [{ product_id: Number(f.product_id), quantity: Number(f.quantity) }] })
       setOpen(false); setF({ ...f, customer_name: '', customer_phone: '', address: '', quantity: '1' }); successCheck('تم تسجيل الطلب'); load()
-    } catch (x) { setErr((x as Error).message) }
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function setPay(o: OrderT, status: string) {
     try { await api(`/orders/${o.id}/payment`, 'PATCH', { status }); load() } catch (x) { setErr((x as Error).message) }
@@ -566,7 +590,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
         <label>الكمية<input type="number" min="1" required value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></label>
       </div>
       {err && <div className="err">{err}</div>}
-      <button className="primary">تسجيل الطلب</button>
+      <button className="primary" disabled={busy}>{busy ? '...' : 'تسجيل الطلب'}</button>
     </form>}
     {!open && err && <div className="err">{err}</div>}
     {orders.length === 0
