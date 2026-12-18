@@ -114,6 +114,7 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
         '</div></div>'
     )
     alt.attach(MIMEText(html, "html", "utf-8"))
+    if os.environ.get("RESEND_API_KEY"): __import__("urllib.request").request.urlopen(__import__("urllib.request").request.Request("https://api.resend.com/emails", data=__import__("json").dumps({"from": "Kenz <onboarding@resend.dev>", "to": [to], "subject": msg["Subject"], "html": html}).encode(), headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"], "Content-Type": "application/json"}), timeout=20).read(); return
     host, port, secure = "smtp.gmail.com", 465, True
     try:
         host, port, secure = smtp_cfg()  # KENZ-MAIL: SMTP_HOST/PORT/SECURE still work if they are set
