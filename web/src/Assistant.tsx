@@ -26,7 +26,9 @@ export const FOOTER_HANDLE: Record<'instagram' | 'facebook' | 'tiktok', string> 
 // click it and a chat panel opens above it. Everyone sees the welcome (also on the landing page, logged out).
 // Store numbers come from POST /assistant/chat and only for a logged-in seller; guests and buyers never reach it.
 const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-type Msg = { role: 'user' | 'assistant'; text: string; bad?: boolean }
+type Msg = { role: 'user' | 'assistant'; text: string; bad?: boolean; order?: OrdNote }
+// KENZ-ORDER-STATUS: one order card inside the chat, drawn from the customer's own order
+type OrdNote = { id: number; store: string; status: string; total: number; at: string }
 
 const CSS = `
 .kz-panel,.kz-panel *{color-scheme:inherit}
@@ -41,6 +43,22 @@ const CSS = `
 .kz-b.user{align-self:flex-end;background:var(--c1,#7c3aed);color:#fff}
 .kz-b.assistant{align-self:flex-start;background:var(--surface,#fff);color:var(--ink,#0f1b3d);border:1px solid var(--line,#e9d5ff)}
 .kz-b.bad{background:#fee2e2;border-color:#fecaca;color:#991b1b}
+.kz-ord{align-self:flex-start;max-width:88%;padding:9px 12px;border-radius:14px;background:var(--surface,#fff);
+  border:1px solid var(--line,#e9d5ff);box-shadow:0 1px 4px #7c3aed1a;font-size:.85rem}
+.kz-ord-h{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:800}
+.kz-ord-h b{font-size:.86rem}
+.kz-st{font-size:.71rem;font-weight:800;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.kz-st.new{background:#e0e7ff;color:#3730a3}
+.kz-st.shipped{background:#dbeafe;color:#1d4ed8}
+.kz-st.delivered{background:#dcfce7;color:#166534}
+.kz-st.canceled{background:#fee2e2;color:#991b1b}
+.kz-ord-s{color:var(--muted,#64748b);font-size:.78rem;margin-top:2px}
+.kz-ord-f{display:flex;justify-content:space-between;gap:10px;margin-top:6px;padding-top:6px;font-size:.74rem;color:var(--muted,#64748b);border-top:1px dashed var(--line,#e9d5ff)}
+html[data-mode=dark] .kz-ord{background:#241d33;border-color:#3d3358}
+html[data-mode=dark] .kz-st.new{background:#312e81;color:#c7d2fe}
+html[data-mode=dark] .kz-st.shipped{background:#1e3a8a;color:#bfdbfe}
+html[data-mode=dark] .kz-st.delivered{background:#14532d;color:#bbf7d0}
+html[data-mode=dark] .kz-st.canceled{background:#4c1d1d;color:#fecaca}
 .kz-form{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line,#e9d5ff);background:var(--surface,#fff)}
 .kz-form input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid var(--line,#d8b4fe);font:inherit;color:var(--ink,#0f1b3d);background:var(--surface2,#fff)}
 .kz-form button{border:0;border-radius:999px;padding:0 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
@@ -199,6 +217,11 @@ const TAR = {
   e503: 'المساعد لسه مش متفعل. محتاج GEMINI_API_KEY في ملف api\\.env وإعادة تشغيل السيرفر',
   e429: 'الأسئلة كترت على المفتاح المجاني. جرّب تاني بعد دقيقة', eAny: 'حصل خطأ. جرّب تاني بعد شوية',
   eNet: 'مش قادر أوصل للسيرفر. اتأكد إن شاشة الباك إند شغالة',
+  // KENZ-ORDER-STATUS: the order card the cat puts in the chat when an order's status changes
+  ordTitle: (id: number) => `طلب #${id}`,
+  ordStatus: { new: 'جديد، بيتجهز', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' } as Record<string, string>,
+  ordUpdated: 'آخر تحديث', ordTotal: 'الإجمالي',
+  ordN: (n: number) => (n === 1 ? 'في تحديث جديد على طلبك:' : `في ${n} تحديثات جديدة على طلباتك:`),
 }
 const TEN = {
   title: 'Kenz · Store assistant', close: 'Close', cat: 'Ask Kenz',
@@ -218,6 +241,10 @@ const TEN = {
   e503: "The assistant isn't set up yet. It needs GEMINI_API_KEY in api\\.env and a server restart.",
   e429: 'Too many questions on the free key. Wait a minute and try again.', eAny: 'The assistant is unavailable right now. Try again shortly.',
   eNet: "Can't reach the server. Make sure the backend window is running.",
+  ordTitle: (id: number) => `Order #${id}`,
+  ordStatus: { new: 'New, being prepared', shipped: 'Shipped', delivered: 'Delivered', canceled: 'Canceled' } as Record<string, string>,
+  ordUpdated: 'Updated', ordTotal: 'Total',
+  ordN: (n: number) => (n === 1 ? 'One of your orders was updated:' : `${n} of your orders were updated:`),
 }
 
 // The page counts as loading while it shows only a bare loading word ("يحمل..." / "بيحمل..." / "Loading...").
@@ -367,6 +394,17 @@ function KenzFooter({ lang }: { lang: 'ar' | 'en' }) {
   )
 }
 
+// KENZ-ORDER-STATUS: a short date for the order card. The server writes UTC without a zone,
+// so it is marked as UTC before it is shown in the reader's own time.
+function ordWhen(iso: string, lang: 'ar' | 'en'): string {
+  if (!iso) return ''
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  if (isNaN(d.getTime())) return ''
+  try {
+    return d.toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' })
+  } catch { return d.toISOString().slice(0, 10) }
+}
+
 export function Assistant() {
   const appLang = useLang()  // re-renders this component the moment the toggle changes
   // Follow whatever the app is showing, including before anyone has used the toggle, so the two can never disagree.
@@ -397,6 +435,44 @@ export function Assistant() {
   toggle.current = () => { setHi(false); setOpen((o) => !o) }
 
   useEffect(() => { setMsgs([]) }, [LANG])
+
+  // KENZ-ORDER-STATUS: the cat tells the customer, inside this chat, when one of their orders changed
+  // status. The last status seen is kept per account on this device, so an update is announced once.
+  // The question "فين طلبي" itself is answered by the server from the live order.
+  useEffect(() => {
+    if (mode !== 'buyer' || !auth.token) return
+    let stop = false
+    let key = ''
+    const headers = { Authorization: `Bearer ${auth.token}` }
+    const check = async () => {
+      try {
+        if (!key) {
+          const me = await fetch(BASE + '/me', { headers }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as { id?: number }
+          key = 'kz_ord_seen_' + (me && me.id ? me.id : 'me')
+        }
+        const rows = await fetch(BASE + '/my-orders', { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        if (stop || !Array.isArray(rows)) return
+        let seen: Record<string, string> = {}
+        try { seen = JSON.parse(localStorage.getItem(key) || '{}') || {} } catch { seen = {} }
+        const first = !Object.keys(seen).length   // the first look at this account only records what is there now
+        const next: Record<string, string> = {}
+        const fresh: OrdNote[] = []
+        for (const o of rows as any[]) {
+          next[String(o.id)] = o.status
+          if (seen[String(o.id)] && seen[String(o.id)] !== o.status) {
+            fresh.push({ id: o.id, store: o.store_name || '', status: o.status, total: Number(o.total) || 0, at: o.status_updated_at || o.created_at || '' })
+          }
+        }
+        try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* private mode */ }
+        if (first || !fresh.length) return
+        setMsgs((m) => [...m, { role: 'assistant' as const, text: T.ordN(fresh.length) },
+          ...fresh.map((f) => ({ role: 'assistant' as const, text: '', order: f }))])
+      } catch { /* offline or signed out: the next tick tries again */ }
+    }
+    check()
+    const timer = window.setInterval(check, 20000)
+    return () => { stop = true; window.clearInterval(timer) }
+  }, [mode, LANG])
 
   // the page's loading word controls the class that hides the cat, so the rule works even before this renders
   useEffect(() => {
@@ -606,7 +682,13 @@ export function Assistant() {
           {mode === 'buyer' && <div className="kz-chips">{T.startersBuyer.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>}
           {mode === 'guest' && <div className="kz-chips">{T.startersGuest.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}<button onClick={goLogin}>{T.login}</button></div>}
         </>}
-        {msgs.map((m, i) => <div key={i} className={'kz-b ' + m.role + (m.bad ? ' bad' : '')} dir="auto">{m.text}</div>)}
+        {msgs.map((m, i) => m.order
+          ? <div key={i} className="kz-ord" dir={LANG === 'ar' ? 'rtl' : 'ltr'}>
+              <div className="kz-ord-h"><b>{T.ordTitle(m.order.id)}</b><span className={'kz-st ' + m.order.status}>{T.ordStatus[m.order.status] || m.order.status}</span></div>
+              {m.order.store && <div className="kz-ord-s">{m.order.store}</div>}
+              <div className="kz-ord-f"><span>{T.ordTotal} {Math.round(m.order.total).toLocaleString('en-US')}{LANG === 'ar' ? ' ج' : ' EGP'}</span><span>{T.ordUpdated} {ordWhen(m.order.at, LANG)}</span></div>
+            </div>
+          : <div key={i} className={'kz-b ' + m.role + (m.bad ? ' bad' : '')} dir="auto">{m.text}</div>)}
         {busy && !gotText && <div className="kz-b assistant" dir="auto">{slow ? T.stillThinking : T.thinking}</div>}
         <div ref={end} />
       </div>

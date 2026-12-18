@@ -23,19 +23,20 @@ export const egp = (n: number) => `${Math.round(n).toLocaleString('en-US')} ج`
 export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
 export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }
 
-export type OrderT = { payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; id: number; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
+export type OrderT = { payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
 
 export type ColorT = { name: string; hex: string; image_url: string }
 
-/** Shrinks a picked photo to max 480px JPEG and returns it as a data URL (stored with the product). */
-export function resizeImage(file: File): Promise<string> {
+/** Shrinks a picked photo to max 480px JPEG and returns it as a data URL (stored with the product).
+ *  A transfer receipt keeps its size a little bigger, so the amount and the date stay readable. */
+export function resizeImage(file: File, max = 480, quality = 0.75): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image(); const url = URL.createObjectURL(file)
     img.onload = () => {
-      const k = Math.min(1, 480 / Math.max(img.width, img.height))
+      const k = Math.min(1, max / Math.max(img.width, img.height))
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.75))
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', quality))
     }
     img.src = url
   })

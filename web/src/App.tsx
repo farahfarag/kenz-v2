@@ -19,6 +19,7 @@ import { PlanStep, planName, PRICES, planAllows, planFor, LockChip, LockedPage, 
 import { OtpLogin } from './otp'
 import { t } from './i18n'
 import { successCheck } from './fx'
+import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
 
 type Page = 'profile' | 'products' | 'orders' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team'
 
@@ -31,7 +32,9 @@ const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback=
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
-  const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>('landing')
+  // KENZ-QR: a printed store link (?store=slug) lands straight on that store in the market, not on the landing page
+  const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>(
+    new URLSearchParams(location.search).get('store') ? 'market' : 'landing')
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
@@ -216,6 +219,10 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
           <div><b>—</b><span>صافي الربح <LockChip feature="reports" /></span></div>
         </div>}
     </div>
+    <div className="two kz-two">
+      <WeeklyCard />
+      <IntelligenceCard allowed={money} onUpgrade={onGo} />
+    </div>
     <div className="two">
       {money
         ? <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>
@@ -330,6 +337,7 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
           </label>)}
         </div>
       </div>
+      <StoreLinkCard slug={store.slug} name={f.name || store.name} />
       <div className="store-save">
         {msg && <div className={msg.startsWith('اتحفظ') ? 'ok' : 'err'}>{msg}</div>}
         <button className="primary">حفظ التغييرات</button>
@@ -556,6 +564,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)   // KENZ-FIX-10: registering an order shows it is working
+  const [zoom, setZoom] = useState('')      // KENZ-PROOF: the transfer receipt opened full size
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   useEffect(() => { load() }, [filter])
@@ -600,7 +609,12 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
         <div className="tbl-h"><span>الطلب</span><span>العميلة</span><span>المصدر</span><span>الإجمالي</span><span>الحالة</span><span>الدفع</span><span>إجراءات</span></div>
         {orders.map((o) => <div key={o.id} className="tbl-r">
           <span className="num">#{o.id}</span>
-          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color ? ` (${i.color})` : ''} × ${i.quantity}`).join('، ')}</span></div>
+          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color ? ` (${i.color})` : ''} × ${i.quantity}`).join('، ')}</span>
+            {o.note && <span className="kz-ord-note" title={o.note}><b>{t('ملاحظات')}:</b> {o.note}</span>}
+            {o.payment_proof && <button type="button" className="kz-proof-pill" onClick={() => setZoom(o.payment_proof!)} title={t('صورة التحويل')}>
+              <img src={o.payment_proof} alt="" /><span>{t('صورة التحويل')}</span>
+            </button>}
+          </div>
           <span className="muted">{SOURCE[o.source]}</span>
           <span className="num">{egp(o.total)}</span>
           <span><span className={'badge ' + o.status}>{STATUS[o.status]}</span></span>
@@ -613,9 +627,14 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
             {o.status === 'new' && <button className="btn-sm" onClick={() => setStatus(o, 'shipped')}>اتشحن</button>}
             {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm" onClick={() => setStatus(o, 'delivered')}>اتسلم</button>}
             {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm danger" onClick={() => setStatus(o, 'canceled')}>إلغاء</button>}
+            <button className="btn-sm" onClick={() => window.open(`${location.origin}/invoice.html?order=${o.id}`, '_blank')} title={t('فاتورة للعميلة (PDF)')}>{t('فاتورة')}</button>
           </div>
         </div>)}
       </div>}
+    {zoom && <div className="kz-zoom" role="dialog" aria-modal="true" onClick={() => setZoom('')}>
+      <img src={zoom} alt={t('صورة التحويل')} onClick={(e) => e.stopPropagation()} />
+      <button type="button" className="kz-zoom-x" onClick={() => setZoom('')}>{t('إغلاق')}</button>
+    </div>}
   </section>
 }
 

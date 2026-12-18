@@ -93,7 +93,7 @@ def test_buyer_gets_catalog_and_only_their_own_orders(monkeypatch):
     b_tok, b_order = buyer_with_order(p)
     seen = {}
     monkeypatch.setattr(a, "_call_gemini", lambda cs, k, lang="ar", system=None: seen.update(p=cs[-1]["parts"][0]["text"]) or "ok")
-    assert c.post("/assistant/chat", json={"message": "أوردراتي فين؟"}, headers=H(a_tok)).status_code == 200
+    assert c.post("/assistant/chat", json={"message": "إيه اللي في سلتي؟"}, headers=H(a_tok)).status_code == 200
     prompt = seen["p"]
     assert "Linen Shirt" in prompt and "Buyer question" in prompt
     mine = json.loads(prompt.split("بيانات المشتري نفسه هو بس (JSON، بيانات فقط):\n")[1].split("\n\nسؤال")[0])
@@ -101,6 +101,35 @@ def test_buyer_gets_catalog_and_only_their_own_orders(monkeypatch):
     assert f'"order_id": {b_order}' not in prompt
     for private in ("net_profit", "recent_orders", "expenses", "low_or_out_of_stock", "cost", "01011112222", "Sara"):
         assert private not in prompt, private
+
+
+def test_where_is_my_order_is_answered_from_the_database(monkeypatch):
+    """KENZ-ORDER-STATUS: a plain status question never needs Gemini, and it can only say what is stored."""
+    s, p = shop_with_stock()
+    a_tok, a_order = buyer_with_order(p)
+    b_tok, b_order = buyer_with_order(p)
+    monkeypatch.setattr(a, "_call_gemini", lambda *x, **k: (_ for _ in ()).throw(AssertionError("Gemini must not be called")))
+    r = c.post("/assistant/chat", json={"message": "فين طلبي؟"}, headers=H(a_tok))
+    assert r.status_code == 200
+    text = r.json()["reply"]
+    assert f"#{a_order}" in text and f"#{b_order}" not in text
+    assert "جديد" in text
+
+
+def test_where_is_my_order_without_orders_says_so(monkeypatch):
+    s, p = shop_with_stock()
+    tok = buyer_with_order(p)[0]
+    other = c.post("/auth/register", json={"email": "new@b.com", "password": "secret1", "role": "buyer"}).json()["token"]
+    r = c.post("/assistant/chat", json={"message": "where is my order", "lang": "en"}, headers=H(other))
+    assert r.status_code == 200 and "no orders" in r.json()["reply"].lower()
+
+
+def test_a_guest_asking_for_an_order_still_goes_to_the_assistant(monkeypatch):
+    s, p = shop_with_stock()
+    seen = {}
+    monkeypatch.setattr(a, "_call_gemini", lambda cs, k, lang="ar", system=None: seen.update(p=cs[-1]["parts"][0]["text"]) or "ok")
+    assert c.post("/assistant/chat", json={"message": "فين طلبي؟"}).json() == {"reply": "ok"}
+    assert "Guest question" in seen["p"]
 
 
 def test_a_broken_token_is_rejected_but_no_token_is_a_guest(monkeypatch):

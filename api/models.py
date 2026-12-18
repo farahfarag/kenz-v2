@@ -69,6 +69,12 @@ class Order(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     payment_method: Mapped[str] = mapped_column(String, default="cod")  # cod|deposit|online
     payment_status: Mapped[str] = mapped_column(String, default="unpaid")  # unpaid|deposit_pending|deposit_received|paid
+    # KENZ-PROOF: the transfer receipt the buyer uploads with a deposit order (small JPEG data URL)
+    payment_proof: Mapped[str] = mapped_column(Text, default="")
+    # KENZ-ORDER-STATUS: when the status last changed, so the customer's cat can say when
+    status_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # KENZ-NOTE: what the customer wrote in the optional notes box at checkout
+    note: Mapped[str] = mapped_column(Text, default="")
 
 
 class OrderItem(Base):

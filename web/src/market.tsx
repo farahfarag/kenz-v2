@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
 import { useBackState, navBackTag } from './nav'
 import { successCheck } from './fx'
-import { egp, STATUS, PAYM, PAYS, type OrderT } from './shared'
+import { egp, resizeImage, STATUS, PAYM, PAYS, type OrderT } from './shared'
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
 import { Empty, catAr, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
@@ -82,7 +82,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const [view, setView] = useBackState<View>('shop')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
-  const [store, setStore] = useBackState(initialStore)
+  // KENZ-QR: the store's printed link opens the market already filtered to that store
+  const [store, setStore] = useBackState(initialStore || new URLSearchParams(location.search).get('store') || '')
   type StoreHit = { name: string; slug: string; description: string; logo_url: string; product_count: number; contacts?: ContactT[] }
   const [info, setInfo] = useState<StoreHit | null>(null)
   const [stores, setStores] = useState<StoreHit[]>([])
@@ -337,6 +338,9 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '' })
   const [err, setErr] = useState('')
   const [pm, setPm] = useState('cod')
+  const [proof, setProof] = useState('')          // KENZ-PROOF: the transfer receipt, as a small JPEG data URL
+  const [proofBusy, setProofBusy] = useState(false)
+  const [note, setNote] = useState('')            // KENZ-NOTE: an optional note for the seller, next to the confirm button
   const [card, setCard] = useState({ num: '', exp: '', cvc: '' })
   const [paying, setPaying] = useState(false)
   // KENZ-ADDITIONS: one demo coupon. The server owns the percent and applies it at checkout,
@@ -365,6 +369,15 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   }
   const opts = cart.payment?.options?.length ? cart.payment.options : ['cod']
   useEffect(() => { if (!opts.includes(pm)) setPm(opts[0]) }, [opts.join(',')])
+  // KENZ-PROOF: the buyer's transfer receipt, read here and sent with the order (deposit only)
+  async function pickProof(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setProofBusy(true); setErr('')
+    try { setProof(await resizeImage(file, 1000, 0.8)) } catch { setErr('الصورة مش مقروءة، جرّبي صورة تانية') }
+    setProofBusy(false)
+  }
   // KENZ-FIX-10: the line leaves the cart on the press, and comes back only if the server refuses.
   async function rm(id: number) {
     const before = cart
@@ -378,7 +391,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
       if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
-      await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '' }); setPaying(false)
+      await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '', proof_image: pm === 'deposit' ? proof : '', note }); setPaying(false)
       successCheck(pm === 'online' ? 'تم الدفع وتأكيد طلبك' : 'تم تأكيد طلبك'); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
@@ -403,10 +416,26 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         {opts.map((k) => <label key={k} className={'check payopt' + (pm === k ? ' on' : '')}><input type="radio" name="pm" checked={pm === k} onChange={() => setPm(k)} />{PAYM[k]}</label>)}
         {opts.length === 1 && cart.payment && cart.payment.stores.length > 1 && <div className="muted">دي الطريقة المتاحة عند كل المتاجر اللي في سلتك</div>}
         {pm === 'deposit' && cart.payment?.stores.map((s) => <div key={s.store_id} className="note">{`عربون ${s.deposit_percent}% لمتجر ${s.name}:`} <b dir="ltr">{s.deposit_info}</b><div className="muted">ابعتي العربون وبعدين البائعة هتأكد استلامه.</div></div>)}
+        {pm === 'deposit' && <div className="kz-proof">
+          <b>{t('صورة التحويل (اختياري)')}</b>
+          <div className="muted">{t('لو حوّلتِ العربون، ارفعي صورة التحويل عشان البائعة تشوفها مع الطلب.')}</div>
+          {proof
+            ? <div className="kz-proof-prev">
+                <img src={proof} alt={t('صورة التحويل')} />
+                <div className="kz-proof-acts">
+                  <label className="btn-sm kz-proof-pick"><input type="file" accept="image/*" onChange={pickProof} />{proofBusy ? '...' : t('تغيير الصورة')}</label>
+                  <button type="button" className="btn-sm danger" onClick={() => setProof('')}>{t('امسحي الصورة')}</button>
+                </div>
+              </div>
+            : <label className="btn-sm kz-proof-pick"><input type="file" accept="image/*" onChange={pickProof} />{proofBusy ? '...' : t('ارفعي صورة التحويل')}</label>}
+        </div>}
         {pm === 'online' && <div className="demo-card"><div className="muted">دفع تجريبي: مفيش فلوس بتتخصم والبيانات متتبعتش لأي مكان.</div>
           <input dir="ltr" inputMode="numeric" placeholder="4242 4242 4242 4242" maxLength={19} value={card.num} onChange={(e) => setCard({ ...card, num: e.target.value.replace(/[^\d ]/g, '') })} />
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
+      <label className="kz-note"><span>{t('ملاحظات (اختياري)')}</span>
+        <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحبي تقوليها للبائعة: المقاس، وقت التسليم، لون تاني...')} />
+      </label>
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}

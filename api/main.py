@@ -27,7 +27,9 @@ def _migrate():
     want_more = [("users", "avatar_url", "TEXT DEFAULT ''"), ("users", "phone", "VARCHAR DEFAULT ''"), ("users", "appearance", "VARCHAR DEFAULT ''"),
                  ("stores", "payment_methods", "VARCHAR DEFAULT 'cod'"), ("stores", "deposit_info", "TEXT DEFAULT ''"),
                  ("stores", "deposit_percent", "INTEGER DEFAULT 30"), ("stores", "contacts", "TEXT DEFAULT ''"),
-                 ("orders", "payment_method", "VARCHAR DEFAULT 'cod'"), ("orders", "payment_status", "VARCHAR DEFAULT 'unpaid'")]
+                 ("orders", "payment_method", "VARCHAR DEFAULT 'cod'"), ("orders", "payment_status", "VARCHAR DEFAULT 'unpaid'"),
+                 ("orders", "payment_proof", "TEXT DEFAULT ''"), ("orders", "status_updated_at", "TIMESTAMP"),
+                 ("orders", "note", "TEXT DEFAULT ''")]
     with engine.begin() as con:
         for table, (col, ddl) in want.items():
             if col not in [c["name"] for c in insp.get_columns(table)]:
@@ -190,18 +192,27 @@ def check_coupon(code: str):
     return {"code": (code or "").strip().upper(), "percent": pct}
 
 
-def order_out(db: Session, o: m.Order):
+def order_out(db: Session, o: m.Order, proof: bool = False):
+    """One order as the API shows it. proof=True adds the receipt image itself (the seller's own list);
+    everywhere else only has_proof is sent, so a list of orders stays small."""
     items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
     total = sum(float(i.unit_price) * i.quantity for i in items)
     st = db.get(m.Store, o.store_id)
     pm = o.payment_method or "cod"
-    return {"payment_method": pm, "payment_status": o.payment_status or "unpaid",
-            "deposit_due": round(total * (st.deposit_percent or 30) / 100) if pm == "deposit" and st else 0,
-            "deposit_info": (st.deposit_info or "") if pm == "deposit" and st else "",
-            "id": o.id, "store_id": o.store_id, "customer_name": o.customer_name, "customer_phone": o.customer_phone,
-            "address": o.address, "status": o.status, "source": o.source, "created_at": o.created_at.isoformat(),
-            "items": [{"product_id": i.product_id, "quantity": i.quantity, "unit_price": float(i.unit_price), "color": i.color or ""} for i in items],
-            "total": total}
+    out = {"payment_method": pm, "payment_status": o.payment_status or "unpaid",
+           "deposit_due": round(total * (st.deposit_percent or 30) / 100) if pm == "deposit" and st else 0,
+           "deposit_info": (st.deposit_info or "") if pm == "deposit" and st else "",
+           "id": o.id, "store_id": o.store_id, "store_name": st.name if st else "",
+           "customer_name": o.customer_name, "customer_phone": o.customer_phone,
+           "address": o.address, "status": o.status, "source": o.source, "created_at": o.created_at.isoformat(),
+           "status_updated_at": (o.status_updated_at or o.created_at).isoformat(),
+           "note": o.note or "",
+           "has_proof": bool(o.payment_proof),
+           "items": [{"product_id": i.product_id, "quantity": i.quantity, "unit_price": float(i.unit_price), "color": i.color or ""} for i in items],
+           "total": total}
+    if proof:
+        out["payment_proof"] = o.payment_proof or ""
+    return out
 
 
 def move_stock(db: Session, product: m.Product, change: int, reason: str):
@@ -282,6 +293,8 @@ class CheckoutIn(BaseModel):
     customer_phone: str = Field(min_length=5)
     address: str = Field(min_length=3)
     coupon: str = ""  # KENZ-ADDITIONS: optional demo discount code
+    proof_image: str = Field(default="", max_length=1_200_000)  # KENZ-PROOF: transfer receipt (deposit only)
+    note: str = Field(default="", max_length=500)  # KENZ-NOTE: optional note from the customer
 
 
 # ---------- basics + auth ----------
@@ -552,7 +565,7 @@ def seller_orders(status: Optional[str] = None, s: m.Store = Depends(seller_stor
     q = select(m.Order).where(m.Order.store_id == s.id).order_by(m.Order.id.desc())
     if status:
         q = q.where(m.Order.status == status)
-    return [order_out(db, o) for o in db.scalars(q)]
+    return [order_out(db, o, proof=True) for o in db.scalars(q)]
 
 
 class PayStatusIn(BaseModel):
@@ -579,9 +592,38 @@ def set_status(oid: int, body: StatusIn, s: m.Store = Depends(seller_store), db:
     if body.status == "canceled":  # put stock back
         for it in db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)):
             move_stock(db, db.get(m.Product, it.product_id), it.quantity, f"cancel order {o.id}")
+    if o.status != body.status:
+        o.status_updated_at = datetime.utcnow()   # KENZ-ORDER-STATUS: the moment the customer's cat announces
     o.status = body.status
     db.commit()
     return order_out(db, o)
+
+
+# ---------- KENZ-INVOICE: one order as a printable invoice ----------
+@app.get("/orders/{oid}/invoice")
+def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Everything the invoice page prints: the store, the order, and the item names."""
+    o = db.get(m.Order, oid)
+    if not o or o.store_id != s.id:
+        raise HTTPException(404, "Order not found")
+    rows = []
+    total = 0.0
+    for it in db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all():
+        p = db.get(m.Product, it.product_id)
+        line = float(it.unit_price) * it.quantity
+        total += line
+        rows.append({"name": p.name if p else f"#{it.product_id}", "color": it.color or "",
+                     "quantity": it.quantity, "unit_price": float(it.unit_price), "line_total": round(line, 2)})
+    pm = o.payment_method or "cod"
+    return {"store": {"name": s.name, "slug": s.slug, "logo_url": s.logo_url or "", "description": s.description or "",
+                      "contacts": contacts_of(s), "deposit_info": s.deposit_info or "",
+                      "deposit_percent": s.deposit_percent or 30},
+            "order": {"id": o.id, "date": o.created_at.isoformat(), "customer_name": o.customer_name,
+                      "customer_phone": o.customer_phone, "address": o.address, "status": o.status,
+                      "source": o.source, "payment_method": pm, "payment_status": o.payment_status or "unpaid",
+                      "note": o.note or "", "has_proof": bool(o.payment_proof)},
+            "items": rows, "total": round(total, 2),
+            "deposit_due": round(total * (s.deposit_percent or 30) / 100) if pm == "deposit" else 0}
 
 
 # ---------- seller: expenses + profit ----------
@@ -618,6 +660,13 @@ def summary(days: int = 30, s: m.Store = Depends(seller_store), db: Session = De
            for pid, q in sorted(best.items(), key=lambda x: -x[1])[:5]]
     return {"days": days, "sales": sales, "cost_of_goods": cost, "expenses": spent,
             "net_profit": sales - cost - spent, "orders": len({o.id for _, o in rows}), "top_products": top}
+
+
+# ---------- KENZ-INTEL: the numbers as answers (the dashboard's Intelligence block) ----------
+@app.get("/summary/intelligence")
+def summary_intelligence(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    import insight
+    return insight.intelligence(db, s)
 
 
 # ---------- public marketplace ----------
@@ -732,10 +781,18 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     pct = coupon_percent(body.coupon)
     if (body.coupon or "").strip() and not pct:
         raise HTTPException(400, "الكوبون ده مش شغال")
+    # KENZ-PROOF: the transfer receipt the buyer attached. It belongs to a deposit (a transfer of money),
+    # so it is kept only for that method; cash on delivery has nothing to transfer.
+    proof = (body.proof_image or "").strip()
+    if proof and not proof.startswith("data:image/"):
+        raise HTTPException(422, "الصورة مش مقروءة. ارفعيها تاني")
+    if body.payment_method != "deposit":
+        proof = ""
     try:
         orders = [create_order(db, sid, items, discount=pct, customer_id=b.id, customer_name=body.customer_name,
                                customer_phone=body.customer_phone, address=body.address, source="website",
-                               payment_method=body.payment_method, payment_status=status)
+                               payment_method=body.payment_method, payment_status=status, payment_proof=proof,
+                               note=(body.note or "").strip()[:500])
                   for sid, items in by_store.items()]
         for c in cart:
             db.delete(c)
