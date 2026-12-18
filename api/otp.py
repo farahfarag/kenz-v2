@@ -123,6 +123,7 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
         conn = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20)
     else:
         conn = smtplib.SMTP(host, port, timeout=20)
+        conn.starttls(context=ssl.create_default_context())
     with conn as s:
         if os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
             s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"].replace(" ", ""))
