@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import './kenz-addons.css'  // KENZ-ADDITIONS
+import { CatLoader } from './CatLoader'
 import { HeaderTools, Icon } from './theme'
 import { Empty, catAr } from './ui'
 import { api, auth, type Product } from './api'
 import { useBackState, navReset } from './nav'
-import { Count, egp, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -28,7 +29,7 @@ const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'produc
 const ALL_CAPS = ['products', 'orders', 'expenses', 'money', 'settings', 'people']
 const may = (p: string, caps: string[]) => !PAGE_CAP[p] || caps.includes(PAGE_CAP[p])
 
-const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="kz-boot" aria-busy="true"><span /></div>}>{children}</Suspense>
+const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="kz-boot" aria-busy="true"><CatLoader size={92} /></div>}>{children}</Suspense>
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
@@ -50,7 +51,7 @@ export default function App() {
   if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
   if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} /></Sus>
   if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} />
-  if (!checked) return <div className="kz-boot" aria-busy="true"><span /></div>
+  if (!checked) return <div className="kz-boot" aria-busy="true"><CatLoader size={92} /></div>
   if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} /></Sus>
   return <Seller onLogout={out} />
 }
@@ -178,7 +179,7 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     api<SummaryT>('/summary').then(setSum); api('/summary/daily?days=14').then(setDaily)
     api<OrderT[]>('/orders').then(setAllOrders); api<Product[]>('/inventory/low').then(setLow)
   }, [])
-  if (!sum) return <div className="skel-page" aria-busy="true"><div className="kpis"><div className="skel" /><div className="skel" /><div className="skel" /></div><div className="skel tall" /><div className="skel tall" /></div>
+  if (!sum) return <div className="kz-boot" aria-busy="true"><CatLoader size={88} label={t('بنجهّز لوحة التحكم...')} /></div>
   const margin = sum.sales ? Math.round((sum.net_profit / sum.sales) * 100) : 0
   // the money half of this screen is the PRO plan; the orders half is on every plan
   const money = planAllows(plan, 'reports')
@@ -298,6 +299,7 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
     <div className="bar"><h3 className="bar-t">متجري</h3>
       <div className="acts"><button onClick={preview}>شوفي المتجر زي ما العميلة بتشوفه ←</button></div></div>
     <form onSubmit={save} className="store-2">
+      <StoreLinkCard slug={store.slug} name={f.name || store.name} />
       <div className="card">
         <div className="card-head"><h4 className="card-t">بيانات المتجر</h4></div>
         <div className="imgpick">
@@ -337,7 +339,6 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
           </label>)}
         </div>
       </div>
-      <StoreLinkCard slug={store.slug} name={f.name || store.name} />
       <div className="store-save">
         {msg && <div className={msg.startsWith('اتحفظ') ? 'ok' : 'err'}>{msg}</div>}
         <button className="primary">حفظ التغييرات</button>
@@ -504,7 +505,7 @@ function Products() {
       <label>الاسم<input required value={form.name} onChange={f('name')} /></label>
       <label>التصنيف<input value={form.category} onChange={f('category')} /></label>
       <div className="imgpick">
-        {form.image_url ? <img className="mini" src={form.image_url} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
+        {form.image_url ? <img className="mini" src={imgSrc(form.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
         <label className="btn">اختاري صورة من جهازك<input type="file" accept="image/*" hidden onChange={pickImage} /></label>
         {form.image_url && <button type="button" onClick={() => setForm({ ...form, image_url: '' })}>مسح الصورة</button>}
       </div>
@@ -514,7 +515,7 @@ function Products() {
         {form.colors.map((c, i) => <div key={i} className="crow">
           <input type="color" value={c.hex} onChange={(e) => setColor(i, { hex: e.target.value })} aria-label="اللون" />
           <input placeholder="اسم اللون (مثلاً أحمر)" value={c.name} onChange={(e) => setColor(i, { name: e.target.value })} />
-          {c.image_url ? <img className="mini" src={c.image_url} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
+          {c.image_url ? <img className="mini" src={imgSrc(c.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
           <label className="btn">صورة اللون<input type="file" accept="image/*" hidden onChange={(e) => pickColorImage(i, e)} /></label>
           <button type="button" className="danger" onClick={() => setForm({ ...form, colors: form.colors.filter((_, k) => k !== i) })}>مسح</button>
         </div>)}
@@ -538,12 +539,12 @@ function Products() {
           const src = p.image_url || p.colors?.[0]?.image_url || ''
           return <div key={p.id} className="tbl-r">
             <div className="cell-name">
-              {src ? <img className="mini" src={src} alt="" loading="lazy" decoding="async" /> : <div className="mini ph"><Icon name="camera" size={18} /></div>}
+              {src ? <img className="mini" src={imgSrc(src)} alt="" loading="lazy" decoding="async" /> : <div className="mini ph"><Icon name="camera" size={18} /></div>}
               <div className="cell-txt"><b>{p.name}</b><span>{p.category ? catAr(p.category) : 'بدون تصنيف'}{p.colors?.length ? ` · ${p.colors.length} ألوان` : ''}</span></div>
             </div>
-            <span className="num">{egp(p.price)}</span>
-            <span className="num muted">{egp(p.cost)}</span>
-            <span className="cell-stock">{p.quantity}{p.low_stock && <i className="chip-low">قربت تخلص</i>}</span>
+            <span className="num"><i className="lbl">سعر البيع</i>{egp(p.price)}</span>
+            <span className="num muted"><i className="lbl">التكلفة</i>{egp(p.cost)}</span>
+            <span className="cell-stock"><i className="lbl">المخزون</i>{p.quantity}{p.low_stock && <i className="chip-low">قربت تخلص</i>}</span>
             <div className="acts">
               <button className="btn-sm" onClick={() => stock(p, 1)}>+1</button>
               <button className="btn-sm" onClick={() => stock(p, -1)}>-1</button>

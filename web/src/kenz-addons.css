@@ -113,3 +113,51 @@ html[data-mode=dark] .kz-intel .row.line{border-color:var(--line,#3d3358)}
 .kz-qr svg{width:100%;height:100%;display:block}
 .kz-link-note{font-size:.74rem;margin-top:8px}
 html[data-mode=dark] .kz-link-url{background:#241d33;border-color:#3d3358}
+
+/* KENZ-FIX-2: circles for the social icons, one way to show money everywhere, table cells that do not
+   collide on a phone, and the small share row on the customer's store page. */
+.kz-social{border-radius:50%}
+@media (max-width:520px){
+  .kz-cta-wa{width:100%;justify-content:center}
+  .kz-social{width:40px;height:40px;flex:0 0 40px;padding:0}
+}
+.price,.kpi b,.num,.cell-stock b{unicode-bidi:isolate}
+.tbl-prod .cell-stock{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tbl-prod .cell-stock .chip-low{margin:0;flex:none}
+.kz-share{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.kz-share-b{display:inline-flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:.78rem;font-weight:600;
+  padding:6px 11px;border-radius:999px;border:1px solid var(--line,#ede9fe);background:var(--surface2,#faf5ff);
+  color:var(--c1,#7c3aed);cursor:pointer;line-height:1}
+.kz-share-b:hover{border-color:var(--c1,#7c3aed)}
+.kz-share-qrb{font-weight:800;letter-spacing:.4px;min-width:42px}
+.kz-share-qrb.on{background:var(--c1,#7c3aed);color:#fff;border-color:var(--c1,#7c3aed)}
+.kz-share-box{display:flex;flex-direction:column;gap:6px;align-items:center;width:100%;margin-top:8px;padding:10px;
+  border:1px dashed var(--line,#ede9fe);border-radius:14px;background:#fff}
+.kz-share-box svg{border-radius:8px}
+.kz-share-url{font-size:.7rem;word-break:break-all;color:var(--muted2,#64748b);text-align:center}
+html[data-mode=dark] .kz-share-b{background:#241d33;border-color:#3d3358;color:#c4b5fd}
+html[data-mode=dark] .kz-share-box{background:#fff}
+/* the products table loses its header on a phone, so each number carries its own small label there */
+.tbl-prod .lbl{display:none;font-style:normal;font-weight:600;font-size:.72rem;color:var(--muted2,#64748b);margin-inline-end:5px}
+@media (max-width:700px){
+  .tbl-prod .lbl{display:inline}
+  .tbl-prod .num,.tbl-prod .cell-stock{font-variant-numeric:tabular-nums}
+}
+
+/* KENZ-LOADER: the Kenz cat in a ring that fills with the brand gradient. No image, no library. */
+.kz-loadwrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:6px}
+.kz-loader{position:relative;display:grid;place-items:center;flex:none}
+.kz-loader-ring{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,#7c3aed 0deg,#c084fc 120deg,#e0449a 220deg,#00000000 300deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+          mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+  animation:kzring 1.5s linear infinite}
+.kz-loader-cat{width:64%;height:64%;display:block;position:relative}
+.kz-loader-cat .kz-lid{transform-origin:center;transform:scaleY(0);animation:kzblink 1.5s ease-in-out infinite}
+.kz-loadwrap-t{font-size:.82rem;color:var(--muted2,#64748b);text-align:center}
+html[data-mode=dark] .kz-loadwrap-t{color:#a99cc4}
+@keyframes kzring{to{transform:rotate(360deg)}}
+@keyframes kzblink{0%,62%,100%{transform:scaleY(0)}70%,76%{transform:scaleY(1)}}
+@media (prefers-reduced-motion: reduce){
+  .kz-loader-ring,.kz-loader-cat .kz-lid{animation:none}
+}

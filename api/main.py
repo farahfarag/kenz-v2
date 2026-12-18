@@ -2,8 +2,10 @@ import json, hashlib, hmac, os, secrets
 from datetime import datetime, date, timedelta
 from typing import Literal, Optional
 
+import base64
+
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
@@ -123,6 +125,28 @@ def colors_of(p: m.Product) -> list:
         return []
 
 
+IMG_PATH = "/public/img"
+
+
+def is_data_image(u: str) -> bool:
+    return bool(u) and u.startswith("data:image/")
+
+
+def img_ref(u: str, path: str) -> str:
+    """A picture kept inside the row (a data URL) becomes a short, cacheable link, so a list of products
+    is a few kilobytes instead of a few megabytes. Anything else (an outside URL) passes through."""
+    if not u:
+        return ""
+    if not is_data_image(u):
+        return u
+    return f"{IMG_PATH}/{path}?v={hashlib.md5(u.encode()).hexdigest()[:10]}"
+
+
+def colors_out(p: m.Product) -> list:
+    return [{**c, "image_url": img_ref(c.get("image_url", ""), f"c/{p.id}/{i}")}
+            for i, c in enumerate(colors_of(p))]
+
+
 def pick_color(p: m.Product, color: str) -> str:
     """Product with colors: the color must be one of them (first one if none given)."""
     names = [c["name"] for c in colors_of(p)]
@@ -138,7 +162,8 @@ def pick_color(p: m.Product, color: str) -> str:
 def product_out(p: m.Product):
     return {"id": p.id, "store_id": p.store_id, "name": p.name, "category": p.category, "price": float(p.price),
             "cost": float(p.cost), "quantity": p.quantity, "min_quantity": p.min_quantity,
-            "image_url": p.image_url, "colors": colors_of(p), "low_stock": p.quantity <= p.min_quantity}
+            "image_url": img_ref(p.image_url, f"p/{p.id}"), "colors": colors_out(p),
+            "low_stock": p.quantity <= p.min_quantity}
 
 
 def methods_of(s: m.Store) -> list:
@@ -503,8 +528,19 @@ def own_product(db: Session, s: m.Store, pid: int) -> m.Product:
 def edit_product(pid: int, body: ProductIn, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
     p = own_product(db, s, pid)
     diff = body.quantity - p.quantity
+    # a picture that comes back as one of our own short links means "keep the one already stored"
+    keep_img = p.image_url if body.image_url.startswith(IMG_PATH) else ""
+    kept_cols = {c.get("name"): c.get("image_url", "") for c in colors_of(p)}
     for k, v in product_data(body).items():
         setattr(p, k, v)
+    if keep_img:
+        p.image_url = keep_img
+    if any(c.image_url.startswith(IMG_PATH) for c in body.colors):
+        cols = colors_of(p)
+        for c in cols:
+            if str(c.get("image_url", "")).startswith(IMG_PATH):
+                c["image_url"] = kept_cols.get(c.get("name"), "")
+        p.colors = json.dumps(cols, ensure_ascii=False)
     if diff:
         db.add(m.StockMovement(product_id=p.id, change=diff, reason="edit"))
     db.commit()
@@ -670,6 +706,37 @@ def summary_intelligence(s: m.Store = Depends(seller_store), db: Session = Depen
 
 
 # ---------- public marketplace ----------
+def _img_response(src: str):
+    head, _, b64 = src.partition(",")
+    ctype = (head[5:].split(";")[0] or "image/jpeg").strip()
+    try:
+        raw = base64.b64decode(b64)
+    except Exception:
+        raise HTTPException(404, "Not found")
+    return Response(raw, media_type=ctype,
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+@app.get(IMG_PATH + "/p/{pid}")
+def img_product(pid: int, db: Session = Depends(get_db)):
+    """The product picture as a real image request, so the browser caches it instead of
+    downloading it again inside every list of products."""
+    p = db.get(m.Product, pid)
+    if not p or not is_data_image(p.image_url):
+        raise HTTPException(404, "Not found")
+    return _img_response(p.image_url)
+
+
+@app.get(IMG_PATH + "/c/{pid}/{idx}")
+def img_color(pid: int, idx: int, db: Session = Depends(get_db)):
+    p = db.get(m.Product, pid)
+    cols = colors_of(p) if p else []
+    src = cols[idx].get("image_url", "") if 0 <= idx < len(cols) else ""
+    if not is_data_image(src):
+        raise HTTPException(404, "Not found")
+    return _img_response(src)
+
+
 @app.get("/public/products")
 def public_products(q: str = "", category: str = "", store: str = "", db: Session = Depends(get_db)):
     stmt = select(m.Product, m.Store).join(m.Store, m.Store.id == m.Product.store_id).where(
@@ -744,7 +811,9 @@ def get_cart(b: m.User = Depends(buyer), db: Session = Depends(get_db)):
     items = []
     for c in db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)):
         p = db.get(m.Product, c.product_id)
-        img = next((x.get("image_url") for x in colors_of(p) if x["name"] == c.color), "") or p.image_url
+        cols = colors_of(p)
+        idx = next((i for i, x in enumerate(cols) if x["name"] == c.color and x.get("image_url")), -1)
+        img = img_ref(cols[idx]["image_url"], f"c/{p.id}/{idx}") if idx >= 0 else img_ref(p.image_url, f"p/{p.id}")
         items.append({"id": c.id, "product_id": p.id, "name": p.name, "store_id": p.store_id, "color": c.color or "", "image_url": img,
                       "price": float(p.price), "quantity": c.quantity, "line_total": float(p.price) * c.quantity})
     stores = [db.get(m.Store, sid) for sid in sorted({i["store_id"] for i in items})]

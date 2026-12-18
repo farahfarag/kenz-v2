@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BASE } from './api'
 
 export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
   const [v, setV] = useState(0)
@@ -18,7 +19,11 @@ export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
 }
 
 export type SummaryT = { sales: number; cost_of_goods: number; expenses: number; net_profit: number; orders: number; top_products: { name: string; sold: number }[] }
-export const egp = (n: number) => `${Math.round(n).toLocaleString('en-US')} ج`
+export const egp = (n: number) => `\u2066${Math.round(n).toLocaleString('en-US')} ج\u2069`
+
+/** Pictures the API keeps in the row come back as a short path; the image itself is fetched from the API
+ *  origin, which the browser then caches. Anything else (a data URL, an outside link) is used as it is. */
+export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/public/img/') ? BASE.replace(/\/$/, '') + u : u)
 
 export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
 export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }

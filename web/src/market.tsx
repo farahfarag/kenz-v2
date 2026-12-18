@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
 import { useBackState, navBackTag } from './nav'
 import { successCheck } from './fx'
-import { egp, resizeImage, STATUS, PAYM, PAYS, type OrderT } from './shared'
+import { egp, imgSrc, resizeImage, STATUS, PAYM, PAYS, type OrderT } from './shared'
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
 import { Empty, catAr, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
 import { Profile, type MeT } from './profile'
+import { CatLoader } from './CatLoader'
+import { StoreShare } from './intel'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
 type Cart = { items: { id: number; product_id: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; payment?: { options: string[]; stores: { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number }[] } }
@@ -67,11 +69,11 @@ function contactHref(p: string, v: string, msg = '') {
 function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: string) => void }) {
   // the row is always there, even with one colour: that is what keeps every card the same height
   if (!p.colors?.length) return <div className="sw"><span className="sw-none">لون واحد</span></div>
-  return <div className="sw">{p.colors.map((c) => <button key={c.name} type="button" title={c.name} aria-label={c.name} className={'dot' + (c.name === value ? ' on' : '')} style={{ background: c.hex }} onClick={(e) => { e.stopPropagation(); onPick(c.name) }} />)}<span className="sw-val">{value}</span></div>
+  return <div className="sw">{value ? <span className="sw-val">{value}</span> : null}{p.colors.map((c) => <button key={c.name} type="button" title={c.name} aria-label={c.name} className={'dot' + (c.name === value ? ' on' : '')} style={{ background: c.hex }} onClick={(e) => { e.stopPropagation(); onPick(c.name) }} />)}</div>
 }
 
 function Thumb({ p, color }: { p: P; color?: string }) {
-  const src = imgOf(p, color)
+  const src = imgSrc(imgOf(p, color))
   return src ? <img className="thumb" src={src} alt={p.name} loading="lazy" decoding="async" />
     : <div className="thumb ph"><Icon name={CAT_ICON[p.category] ?? 'bag'} size={40} /></div>
 }
@@ -92,6 +94,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   useEffect(() => { if (store) api<typeof info>(`/public/stores/${store}`).then(setInfo).catch(() => setInfo(null)); else setInfo(null) }, [store])
   const [items, setItems] = useState<P[]>([])
   const [all, setAll] = useState<P[]>([])
+  const [loaded, setLoaded] = useState(false)   // KENZ-LOADER: false until the first product list lands
   const [stock, setStock] = useState<Record<number, number>>({})
   const [liveOk, setLiveOk] = useState(true)
   const [sel, setSel, setSelNow] = useBackState<P | null>(null, 'sel')
@@ -112,7 +115,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   useEffect(() => { if (view === 'settings' && auth.token) api<MeT>('/me').then(setMe).catch(() => setMe(null)) }, [view])
   const colorOf = (p: P) => pick[p.id] ?? p.colors?.[0]?.name ?? ''
   const isSeller = !!auth.token && auth.role === 'seller'
-  useEffect(() => { api<P[]>('/public/products').then(setAll) }, [])
+  useEffect(() => { api<P[]>('/public/products').then((d) => { setAll(d); setLoaded(true) }).catch(() => setLoaded(true)) }, [])
   // KENZ-STORES-TAB: the متاجر entry in the categories needs the whole store list, not a search.
   useEffect(() => { api<StoreHit[]>('/public/stores').then(setAllStores).catch(() => setAllStores([])) }, [])
   // KENZ-LIVE-STOCK: the number on a card is "how many you can still add right now", asked again
@@ -201,6 +204,10 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         </div>
   // KENZ-FIX-9: one continuous grid of every product, the way it was before the category sections.
   const cards = <div className="pgrid">{shown.map((p, i) => cardOf(p, i))}</div>
+  // KENZ-LOADER: the cat until the first list of products arrives (only when there is nothing to show yet)
+  const cardsOrLoader = shown.length === 0 && !loaded
+    ? <div className="kz-boot" aria-busy="true"><CatLoader size={88} label={t('بنجهّز السوق...')} /></div>
+    : cards
   return <div className="market" dir="rtl">
     <header className="mhead">
       <button className="mburger" aria-label="القائمة" aria-expanded={menu} onClick={() => setMenu(true)}>
@@ -253,6 +260,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
           {info.logo_url ? <img className="logo-prev" src={info.logo_url} alt="" loading="lazy" decoding="async" /> : <div className="logo-prev"><Icon name="shop" size={30} /></div>}
           <div style={{ flex: 1 }}><h2>{info.name}</h2><p>{info.description || 'متجر على Kenz'}</p><p>{info.product_count} منتج متاح</p>
             {info.contacts?.length ? <div className="kz-socials">{info.contacts.map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}</div> : null}
+            <StoreShare name={info.name} slug={store} />
           </div>
           <button onClick={() => setStore('')}>← كل المتاجر</button>
         </div> : (searching || browse === 'stores') ? null : <div className="hero">
@@ -266,7 +274,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
             </div>
           </div>
           <div className="hero-art">
-            {all.filter((p) => p.image_url).slice(0, 3).map((p, i) => <img key={p.id} className={'ha ha' + i} src={p.image_url} alt="" loading="lazy" />)}
+            {all.filter((p) => p.image_url).slice(0, 3).map((p, i) => <img key={p.id} className={'ha ha' + i} src={imgSrc(p.image_url)} alt="" loading="lazy" />)}
           </div>
         </div>}
         {browse === 'stores' && !searching ? <>
@@ -304,7 +312,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
             <p>جرّبي كلمة تانية أو اختاري تصنيف مختلف.</p>
             {(cat || q) ? <button className="primary" onClick={() => { setCat(''); setQ('') }}>امسحي الفلتر</button> : null}
           </div>}
-          {cards}
+          {cardsOrLoader}
         </>}
       </div>
     </div>}
@@ -398,10 +406,10 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   return <div className="mbody single page"><h2>السلة</h2>
     {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختاري حاجة تعجبك من السوق، وارجعي هنا تكمّلي الطلب."
       action={<button className="primary" onClick={onShop}>روحي للسوق</button>} />}
-    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={i.image_url} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّلي الكمية أو امسحيها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّلي لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحيها</button></span></div>}</div>)}
+    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّلي الكمية أو امسحيها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّلي لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحيها</button></span></div>}</div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
       <div className="kz-cp">
-        <input placeholder="كود الخصم (مثال: KENZ10)" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
+        <input placeholder="كود الخصم" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
         <button type="button" className="btn-sm" onClick={applyCp} disabled={cpBusy}>{cpBusy ? '...' : 'تطبيقي'}</button>
       </div>
       {cpErr && <div className="err">{cpErr}</div>}

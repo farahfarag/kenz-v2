@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { egp } from './shared'
-import { t } from './i18n'
+import { t, useLang, getLang } from './i18n'
 import { Icon } from './theme'
 import { qrMatrix } from './qr'
 
@@ -21,16 +21,17 @@ type Intel = {
 /** The cat's weekly summary: sales, best product, one tip. Gemini writes it; the server falls back to plain
  *  sentences from the same numbers when the free key is busy, so the card is never empty. */
 export function WeeklyCard() {
+  const lang = useLang()   // the card follows the language switch, and the summary is written in that language
   const [d, setD] = useState<{ text: string; source: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const load = async (refresh = false) => {
     setBusy(true); setErr('')
-    try { setD(await api(`/assistant/weekly${refresh ? '?refresh=1' : ''}`)) }
+    try { setD(await api(`/assistant/weekly?lang=${lang}${refresh ? '&refresh=1' : ''}`)) }
     catch (x) { setErr((x as Error).message) }
     setBusy(false)
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [lang])
   return <div className="card kz-weekly">
     <div className="card-head">
       <h3><Icon name="chat" size={16} /> {t('ملخص الأسبوع من كنز')}</h3>
@@ -46,6 +47,7 @@ export function WeeklyCard() {
 /** The Intelligence block: net profit this month, the product that earns most and the one that loses,
  *  whether expenses went up, and a simple forecast. The server does the arithmetic; nothing here is invented. */
 export function IntelligenceCard({ onUpgrade, allowed }: { onUpgrade: () => void; allowed: boolean }) {
+  useLang()
   const [d, setD] = useState<Intel | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { if (allowed) api<Intel>('/summary/intelligence').then(setD).catch((x) => setErr((x as Error).message)) }, [allowed])
@@ -92,8 +94,52 @@ function downloadQrPng(text: string, name: string) {
   a.click()
 }
 
+/** The QR of any link, drawn in the page: no picture request, no service, works offline. */
+function QrSvg({ text, px }: { text: string; px: number }) {
+  let m: boolean[][] = []
+  try { m = qrMatrix(text) } catch { m = [] }
+  const size = m.length + 8   // four modules of quiet zone on each side, as a scanner expects
+  const path = m.map((row, r) => row.map((on, c) => (on ? `M${c + 4} ${r + 4}h1v1h-1z` : '')).join('')).join('')
+  return <svg viewBox={`0 0 ${size} ${size}`} width={px} height={px} role="img" shapeRendering="crispEdges" aria-label={t('كود QR لصفحة المتجر')}>
+    <rect width={size} height={size} fill="#fff" />
+    <path d={path} fill="#0f1b3d" />
+  </svg>
+}
+
+/** Customer side of the store page: share the store through the phone's own share sheet, copy the link,
+ *  or show the QR. Three small buttons, so it stays out of the way of the products. */
+export function StoreShare({ name, slug }: { name: string; slug: string }) {
+  useLang()
+  const [copied, setCopied] = useState(false)
+  const [qr, setQr] = useState(false)
+  const link = `${location.origin}/?store=${encodeURIComponent(slug)}`
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800) }
+    catch { setCopied(false) }
+  }
+  const share = async () => {
+    const text = getLang() === 'en' ? `Have a look at ${name} on Kenz` : `شوفي متجر ${name} على كنز`
+    const nav = navigator as Navigator & { share?: (d: { title: string; text: string; url: string }) => Promise<void> }
+    if (typeof nav.share === 'function') {
+      try { await nav.share({ title: name, text, url: link }); return }
+      catch (e) { if ((e as Error).name === 'AbortError') return }   // she closed the sheet: not a failure
+    }
+    await copy()   // a desktop browser has no share sheet: the link on the clipboard is the next best thing
+  }
+  return <div className="kz-share">
+    <button type="button" className="kz-share-b" onClick={share}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+      {t('شاركي المتجر')}
+    </button>
+    <button type="button" className="kz-share-b" onClick={copy}>{copied ? t('اتنسخ') : t('انسخي اللينك')}</button>
+    <button type="button" className={'kz-share-b kz-share-qrb' + (qr ? ' on' : '')} onClick={() => setQr((v) => !v)} aria-expanded={qr} aria-label={t('كود QR لصفحة المتجر')}>QR</button>
+    {qr && <div className="kz-share-box"><QrSvg text={link} px={132} /><span className="kz-share-url" dir="ltr">{link}</span></div>}
+  </div>
+}
+
 /** The store's own link, with a QR code she can print and put in the shop. */
 export function StoreLinkCard({ slug, name }: { slug: string; name: string }) {
+  useLang()
   const [copied, setCopied] = useState(false)
   const link = `${location.origin}/?store=${encodeURIComponent(slug)}`
   const box = useRef<HTMLDivElement>(null)

@@ -380,10 +380,12 @@ def weekly_fallback(st: dict, lang: str = "ar") -> str:
         else:
             third = "نصيحة: ضيف منتجات جديدة للسوق عشان الزوار يلاقوا حاجة تشدهم"
     else:
-        first = f"Sales this week: {_egp_text(w['sales'])} EGP from {w['orders']} orders"
+        n_ord = w["orders"]
+        first = f"Sales this week: {_egp_text(w['sales'])} EGP from {n_ord} {'order' if n_ord == 1 else 'orders'}"
         if chg:
             first += f" ({'+' if chg > 0 else '-'}{_egp_text(abs(chg))} EGP vs last week)"
-        second = (f"Best seller: {best['name']} ({best['units']} pieces)" if best
+        n_units = best["units"] if best else 0
+        second = (f"Best seller: {best['name']} ({n_units} {'piece' if n_units == 1 else 'pieces'})" if best
                   else "Nothing sold this week yet")
         if w["low_or_out"]:
             third = "Tip: restock " + w["low_or_out"][0] + " before it runs out"
