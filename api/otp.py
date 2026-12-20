@@ -114,6 +114,39 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
         '</div></div>'
     )
     alt.attach(MIMEText(html, "html", "utf-8"))
+    # KENZ-GMAILAPI: send through the Gmail API when the account's refresh token is set
+    g_refresh = (os.environ.get("GOOGLE_REFRESH_TOKEN") or "").strip()
+    g_client = (os.environ.get("GMAIL_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
+    g_secret = (os.environ.get("GMAIL_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip()
+    if g_refresh and g_client and g_secret:
+        import base64 as _b64g, json as _jsong, urllib.request as _urg
+        from urllib.parse import urlencode as _urlenc
+        _tok = _urg.Request(
+            "https://oauth2.googleapis.com/token",
+            data=_urlenc({
+                "client_id": g_client,
+                "client_secret": g_secret,
+                "refresh_token": g_refresh,
+                "grant_type": "refresh_token",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        _access = _jsong.loads(_urg.urlopen(_tok, timeout=20).read().decode("utf-8"))["access_token"]
+        _sender = (os.environ.get("MAIL_FROM") or user or "").strip()
+        if msg["From"] is not None:
+            del msg["From"]  # Message.__setitem__ appends, so drop the old From before setting the new one
+        if _sender:
+            msg["From"] = "Kenz <" + _sender + ">"
+        # with no address set the From header stays off and Gmail uses the account that owns the token
+        _raw = _b64g.urlsafe_b64encode(msg.as_bytes().replace(b"\n", b"\r\n")).decode("ascii")
+        _send = _urg.Request(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+            data=_jsong.dumps({"raw": _raw}).encode("utf-8"),
+            headers={"Authorization": "Bearer " + _access, "Content-Type": "application/json", "Accept": "application/json"},
+        )
+        _urg.urlopen(_send, timeout=20).read()
+        return
+    # KENZ-GMAILAPI: end
     # KENZ-MAILJET: send through Mailjet's HTTPS API when both keys are set
     mj_pub = (os.environ.get("MJ_APIKEY_PUBLIC") or "").strip()
     mj_priv = (os.environ.get("MJ_APIKEY_PRIVATE") or "").strip()
