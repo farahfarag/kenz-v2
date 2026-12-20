@@ -114,6 +114,31 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
         '</div></div>'
     )
     alt.attach(MIMEText(html, "html", "utf-8"))
+    # KENZ-MAILJET: send through Mailjet's HTTPS API when both keys are set
+    mj_pub = (os.environ.get("MJ_APIKEY_PUBLIC") or "").strip()
+    mj_priv = (os.environ.get("MJ_APIKEY_PRIVATE") or "").strip()
+    if mj_pub and mj_priv:
+        import base64 as _b64, json as _json, urllib.request as _ur
+        _from = (os.environ.get("MAIL_FROM") or user or "").strip()
+        _payload = {"Messages": [{
+            "From": {"Email": _from, "Name": "Kenz"},
+            "To": [{"Email": to}],
+            "Subject": msg["Subject"],
+            "TextPart": plain,
+            "HTMLPart": html,
+        }]}
+        _req = _ur.Request(
+            "https://api.mailjet.com/v3.1/send",
+            data=_json.dumps(_payload).encode("utf-8"),
+            headers={
+                "Authorization": "Basic " + _b64.b64encode((mj_pub + ":" + mj_priv).encode("utf-8")).decode("ascii"),
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        _ur.urlopen(_req, timeout=20).read()
+        return
+    # KENZ-MAILJET: end
     if os.environ.get("RESEND_API_KEY"): __import__("urllib.request").request.urlopen(__import__("urllib.request").request.Request("https://api.resend.com/emails", data=__import__("json").dumps({"from": "Kenz <onboarding@resend.dev>", "to": [to], "subject": msg["Subject"], "html": html}).encode(), headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"], "Content-Type": "application/json"}), timeout=20).read(); return
     host, port, secure = "smtp.gmail.com", 465, True
     try:
