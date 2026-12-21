@@ -35,8 +35,8 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
     if (c.length !== 6 || !who) return
     try { history.replaceState(null, '', location.pathname + location.search) } catch { /* older browsers */ }
     const channel: 'email' | 'phone' = who.includes('@') ? 'email' : 'phone'
-    setIdent(who); setTab(channel); setLeft(60)
-    setInfo({ channel, expires_in: 60, is_new: false, demo: false })
+    setIdent(who); setTab(channel); setLeft(120)
+    setInfo({ channel, expires_in: 120, is_new: false, demo: false })
     setStep('code')
     // KENZ-OTP-TYPE: the code from the link drops into the boxes one digit at a time, so it reads as
     // being typed, and then the same check runs. Reduced motion fills it in one go; a typed code is untouched.
@@ -131,7 +131,10 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
         {err && step === 'code' && <div className="err">{err}</div>}
         <div className="otp-meta"><span>{left > 0 ? <>ينتهي خلال <b>{mm}</b></> : 'الكود انتهى'}</span>
           <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>أرسل كود جديد</button></div>
-        <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>تغيير الإيميل أو الرقم</button>
+        <div className="otp-links">
+          <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>تغيير الإيميل أو الرقم</button>
+          <a className="link" href="https://mail.google.com/mail/u/0/" target="_blank" rel="noreferrer">افتح Gmail</a>
+        </div>
       </div>}
       {step === 'ok' && <div className="otp-ok">
         <svg width="96" height="96" viewBox="0 0 60 60" fill="none" stroke="#16a34a" strokeWidth="4" strokeLinecap="round"><circle cx="30" cy="30" r="26" /><path d="M18 31l8 8 16-17" /></svg>

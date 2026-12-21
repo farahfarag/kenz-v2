@@ -225,3 +225,9 @@ html[data-mode="dark"] .kz-od-src,html[data-mode="dark"] .kz-od-copy,html[data-m
 .kz-ord-row{cursor:pointer}
 .kz-ord-row:focus-visible{outline:2px solid var(--c1,#7c3aed);outline-offset:-2px}
 .kz-ord-addr{color:var(--ink,#0f1b3d)!important;opacity:.72;font-size:.76rem!important}
+
+/* KENZ-OTP-GMAIL: the two small links under the code boxes sit side by side, the same style */
+.otp-card .otp-links{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:8px}
+.otp-card .otp-links>button.link,.otp-card .otp-links>a.link{display:inline-block;margin:0;background:none;border:0;padding:0;
+  font:inherit;font-size:.92rem;font-weight:700;color:var(--c1,#7c3aed);cursor:pointer;text-decoration:none}
+.otp-card .otp-links>a.link:hover,.otp-card .otp-links>button.link:hover{text-decoration:underline}

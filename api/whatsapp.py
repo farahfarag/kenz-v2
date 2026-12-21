@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 
 # free-form text (Twilio without a template: only allowed inside the 24h session window)
-CODE_TEXT = "Your Kenz login code: {code}\nValid for 1 minute. If you did not ask for it, ignore this message."
+CODE_TEXT = "Your Kenz login code: {code}\nValid for 2 minutes. If you did not ask for it, ignore this message."
 
 
 def twilio_cfg() -> tuple[str, str, str, str]:

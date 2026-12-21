@@ -1,5 +1,5 @@
 """Login with a one-time code (email or phone).
-Rules: 6 digits, valid 1 minute, 5 wrong tries lock the identifier for 10 minutes,
+Rules: 6 digits, valid 2 minutes, 5 wrong tries lock the identifier for 10 minutes,
 max 3 code requests per 10 minutes. Codes are stored hashed.
 Email: sent through Gmail SMTP if SMTP_USER/SMTP_PASS are set in api/.env, otherwise DEMO mode.
 Phone: DEMO mode only (no paid SMS): the code is returned to the screen and printed in the backend window."""
@@ -18,7 +18,7 @@ import models as m
 from whatsapp import send_whatsapp_code, whatsapp_ready  # KENZ-WHATSAPP
 
 router = APIRouter()
-TTL = timedelta(minutes=1)
+TTL = timedelta(minutes=2)
 LOCK = timedelta(minutes=10)
 MAX_TRIES = 5
 MAX_REQ = 3
@@ -68,8 +68,8 @@ def smtp_cfg() -> tuple[str, int, bool]:
 
 def _mail_body(code: str) -> str:
     return ("كود الدخول بتاعك في Kenz: " + code + "\n"
-            "الكود صالح دقيقة واحدة. لو مش أنت اللي طلبه، تجاهل الرسالة.\n\n"
-            "Your Kenz login code: " + code + " (valid for 1 minute).")
+            "الكود صالح دقيقتين. لو مش أنت اللي طلبه، تجاهل الرسالة.\n\n"
+            "Your Kenz login code: " + code + " (valid for 2 minutes).")
 
 
 def _mail_html(code: str) -> str:
@@ -82,7 +82,7 @@ def _mail_html(code: str) -> str:
         '<div style="font-size:34px;font-weight:800;letter-spacing:8px;color:#0f1b3d;'
         'background:#f7f1ff;border-radius:14px;padding:14px 0;direction:ltr">' + code + '</div>'
         '<div style="color:#6b7280;font-size:13px;margin-top:18px;line-height:1.7">'
-        'الكود صالح دقيقة واحدة.<br>لو مش أنت اللي طلبه، تجاهل الرسالة.</div>'
+        'الكود صالح دقيقتين.<br>لو مش أنت اللي طلبه، تجاهل الرسالة.</div>'
         '</div></div>')
 
 
@@ -113,8 +113,8 @@ _CODE_HTML = """
     <div style="text-align:center;margin:22px 0 0">
       <a href="@@LINK@@" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:15px 34px;border-radius:999px">ادخل على كنز بالكود</a>
     </div>
-    <div style="text-align:center;font-size:13px;color:#6b6285;line-height:1.9;margin-top:22px">الزرار بيفتح الموقع ويحط الرمز لوحده، مش محتاج تنسخه.<br>الرمز صالح دقيقة واحدة. لو مش أنت اللي طلبه، تجاهل الرسالة.</div>
-    <div style="margin-top:22px;padding-top:16px;border-top:1px solid #f0ebff;text-align:center;font-size:11px;color:#a29bb8;direction:ltr">Your Kenz login code, valid for 1 minute</div>
+    <div style="text-align:center;font-size:13px;color:#6b6285;line-height:1.9;margin-top:22px">الزرار بيفتح الموقع ويحط الرمز لوحده، مش محتاج تنسخه.<br>الرمز صالح دقيقتين. لو مش أنت اللي طلبه، تجاهل الرسالة.</div>
+    <div style="margin-top:22px;padding-top:16px;border-top:1px solid #f0ebff;text-align:center;font-size:11px;color:#a29bb8;direction:ltr">Your Kenz login code, valid for 2 minutes</div>
   </div>
 </div>
 """
@@ -143,10 +143,10 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
     # the code is the first thing in the text part: that is what a mail app reads when it looks
     # for a one-time code to offer a copy button for
     plain = (code + "\n\n"
-             "كود الدخول بتاعك في Kenz. الرمز صالح دقيقة واحدة.\n"
+             "كود الدخول بتاعك في Kenz. الرمز صالح دقيقتين.\n"
              "لو مش أنت اللي طلبه، تجاهل الرسالة.\n"
              "للدخول على طول: " + link + "\n\n"
-             "Your Kenz login code: " + code + " (valid for 1 minute).")
+             "Your Kenz login code: " + code + " (valid for 2 minutes).")
     alt.attach(MIMEText(plain, "plain", "utf-8"))
     html = code_email_html(code, link)
     alt.attach(MIMEText(html, "html", "utf-8"))
@@ -155,48 +155,33 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
     g_client = (os.environ.get("GMAIL_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
     g_secret = (os.environ.get("GMAIL_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip()
     if g_refresh and g_client and g_secret:
-        _step = "start"
-        try:
-            import base64 as _b64g, json as _jsong, urllib.request as _urg
-            from urllib.parse import urlencode as _urlenc
-            _step = "token"
-            _tok = _urg.Request(
-                "https://oauth2.googleapis.com/token",
-                data=_urlenc({
-                    "client_id": g_client,
-                    "client_secret": g_secret,
-                    "refresh_token": g_refresh,
-                    "grant_type": "refresh_token",
-                }).encode("utf-8"),
-                headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
-            )
-            _access = _jsong.loads(_urg.urlopen(_tok, timeout=20).read().decode("utf-8"))["access_token"]
-            _sender = (os.environ.get("MAIL_FROM") or user or "").strip()
-            if msg["From"] is not None:
-                del msg["From"]  # Message.__setitem__ appends, so drop the old From before setting the new one
-            if _sender:
-                msg["From"] = "Kenz <" + _sender + ">"
-            # with no address set the From header stays off and Gmail uses the account that owns the token
-            _step = "send"
-            _raw = _b64g.urlsafe_b64encode(msg.as_bytes().replace(b"\n", b"\r\n")).decode("ascii")
-            _send = _urg.Request(
-                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-                data=_jsong.dumps({"raw": _raw}).encode("utf-8"),
-                headers={"Authorization": "Bearer " + _access, "Content-Type": "application/json", "Accept": "application/json"},
-            )
-            _urg.urlopen(_send, timeout=20).read()
-            return
-        except Exception as _gx:  # KENZ-GMAILAPI: this branch must never break the login code email
-            _det = "step=" + _step + " " + type(_gx).__name__ + ": " + str(_gx)
-            if getattr(_gx, "code", None):
-                _det += " | HTTP " + str(_gx.code)
-                try:
-                    _body = " ".join(_gx.read().decode("utf-8", "replace").split())[:300]
-                except Exception:
-                    _body = ""
-                if _body:
-                    _det += " | " + _body
-            print("GMAILAPI failed, falling back to Mailjet/SMTP:", _det)
+        import base64 as _b64g, json as _jsong, urllib.request as _urg
+        from urllib.parse import urlencode as _urlenc
+        _tok = _urg.Request(
+            "https://oauth2.googleapis.com/token",
+            data=_urlenc({
+                "client_id": g_client,
+                "client_secret": g_secret,
+                "refresh_token": g_refresh,
+                "grant_type": "refresh_token",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        _access = _jsong.loads(_urg.urlopen(_tok, timeout=20).read().decode("utf-8"))["access_token"]
+        _sender = (os.environ.get("MAIL_FROM") or user or "").strip()
+        if msg["From"] is not None:
+            del msg["From"]  # Message.__setitem__ appends, so drop the old From before setting the new one
+        if _sender:
+            msg["From"] = "Kenz <" + _sender + ">"
+        # with no address set the From header stays off and Gmail uses the account that owns the token
+        _raw = _b64g.urlsafe_b64encode(msg.as_bytes().replace(b"\n", b"\r\n")).decode("ascii")
+        _send = _urg.Request(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+            data=_jsong.dumps({"raw": _raw}).encode("utf-8"),
+            headers={"Authorization": "Bearer " + _access, "Content-Type": "application/json", "Accept": "application/json"},
+        )
+        _urg.urlopen(_send, timeout=20).read()
+        return
     # KENZ-GMAILAPI: end
     # KENZ-MAILJET: send through Mailjet's HTTPS API when both keys are set
     mj_pub = (os.environ.get("MJ_APIKEY_PUBLIC") or "").strip()
