@@ -54,7 +54,7 @@ def verify(id_token: str) -> dict:
         with urllib.request.urlopen(url, timeout=10) as r:
             info = json.loads(r.read().decode("utf-8", "replace"))
     except Exception:
-        raise HTTPException(400, "ما قدرناش نتأكد من حساب جوجل. جربي تاني")
+        raise HTTPException(400, "ما قدرناش نتأكد من حساب جوجل. جرّب تاني")
     if str(info.get("aud") or "") != cid:
         raise HTTPException(400, "كود جوجل مش بتاع التطبيق ده")
     if str(info.get("email_verified", "")).lower() not in ("true", "1"):

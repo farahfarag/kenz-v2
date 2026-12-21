@@ -43,7 +43,7 @@ export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; o
     if (nw !== nw2) { setM3('كلمتين السر مش زي بعض'); return }
     try { await api('/me/password', 'POST', { current_password: cur, new_password: nw }); setCur(''); setNw(''); setNw2(''); setM3('اتغيرت كلمة السر') } catch (x) { setM3(errAr((x as Error).message)) }
   }
-  const role = me.role === 'seller' ? 'بائعة (صاحبة متجر)' : 'مشترية'
+  const role = me.role === 'seller' ? 'بائع (صاحب متجر)' : 'مشتري'
   return <section className="profile">
     <div className="card prof-head">
       <Avatar me={{ ...me, avatar_url: photo }} name={name} size={84} />
@@ -58,7 +58,7 @@ export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; o
     <form onSubmit={saveInfo} className="card">
       <h3>معلوماتي</h3>
       <div className="imgpick">
-        <label className="btn"><Icon name="camera" size={16} /> {photo ? 'غيري الصورة' : 'ضيفي صورة'}<input type="file" accept="image/*" hidden onChange={pick} /></label>
+        <label className="btn"><Icon name="camera" size={16} /> {photo ? 'غيّر الصورة' : 'ضيف صورة'}<input type="file" accept="image/*" hidden onChange={pick} /></label>
         {photo && <button type="button" onClick={() => setPhoto('')}>مسح الصورة</button>}
       </div>
       <label>الاسم<input required value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -76,7 +76,7 @@ export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; o
       <h3>تغيير كلمة السر</h3>
       <label>كلمة السر الحالية<input type="password" required dir="ltr" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></label>
       <label>كلمة السر الجديدة (6 حروف على الأقل)<input type="password" required minLength={6} dir="ltr" autoComplete="new-password" value={nw} onChange={(e) => setNw(e.target.value)} /></label>
-      <label>أكدي كلمة السر الجديدة<input type="password" required minLength={6} dir="ltr" autoComplete="new-password" value={nw2} onChange={(e) => setNw2(e.target.value)} /></label>
+      <label>أكد كلمة السر الجديدة<input type="password" required minLength={6} dir="ltr" autoComplete="new-password" value={nw2} onChange={(e) => setNw2(e.target.value)} /></label>
       {m3 && <div className={m3.startsWith('اتغيرت') ? 'ok' : 'err'}>{m3}</div>}
       <button className="primary">تغيير كلمة السر</button>
     </form>

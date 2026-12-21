@@ -199,7 +199,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
           <Swatches p={p} value={colorOf(p)} onPick={(n) => setPick({ ...pick, [p.id]: n })} />
           <div className="pfoot">
             <span className="price">{Math.round(p.price).toLocaleString('en-US')}<small>ج</small></span>
-            <button className="primary btn-add" disabled={qOf(p) <= 0} onClick={(e) => add(p, e.currentTarget)}>{qOf(p) <= 0 ? t('خلص') : 'أضيفي للسلة'}</button>
+            <button className="primary btn-add" disabled={qOf(p) <= 0} onClick={(e) => add(p, e.currentTarget)}>{qOf(p) <= 0 ? t('خلص') : 'أضف للسلة'}</button>
           </div>
         </div>
   // KENZ-FIX-9: one continuous grid of every product, the way it was before the category sections.
@@ -217,7 +217,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       {!liveOk && <span className="liveoff" title="شاشة الباك إند لازم تتقفل وتتفتح تاني عشان التحديث اللحظي يشتغل">تحديث المخزون اللحظي واقف</span>}
       <div className="msearchwrap">
         <svg className="msearch-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" /></svg>
-        <input className="msearch" placeholder="دوري على منتج أو متجر..." value={q} onChange={(e) => { setQ(e.target.value); setView('shop') }} />
+        <input className="msearch" placeholder="دوّر على منتج أو متجر..." value={q} onChange={(e) => { setQ(e.target.value); setView('shop') }} />
       </div>
       <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
@@ -240,8 +240,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     {msg && <div className="toast">{msg}</div>}
     {need && <div className="modal" style={{ zIndex: 1000 }} onClick={() => setNeed(false)}><div className="sheet dlg" role="dialog" aria-modal="true" style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
       <div className="dlg-scroll">
-      <h3>لازم حساب مشترية</h3>
-      <p className="muted">{isSeller ? 'إنتي داخلة كبائعة. اعملي خروج وبعدين سجلي حساب جديد بنوع "مشترية".' : 'سجلي دخول أو اعملي حساب جديد بنوع "مشترية" عشان تضيفي للسلة.'}</p>
+      <h3>لازم حساب مشتري</h3>
+      <p className="muted">{isSeller ? 'أنت داخل كبائع. اعمل خروج وبعدين سجّل حساب جديد بنوع "مشتري".' : 'سجّل دخول أو اعمل حساب جديد بنوع "مشتري" عشان تضيف للسلة.'}</p>
       </div>
       <div className="dlg-foot">
         <button className="primary" onClick={() => { setNeed(false); if (isSeller) onLogout(); else onLogin() }}>{isSeller ? 'خروج' : 'دخول / حساب جديد'}</button>
@@ -265,7 +265,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
           <button onClick={() => setStore('')}>← كل المتاجر</button>
         </div> : (searching || browse === 'stores') ? null : <div className="hero">
           <div className="hero-copy">
-            <h2>اكتشفي منتجات حلوة</h2>
+            <h2>اكتشف منتجات حلوة</h2>
             <p>اشتري من متاجر موثوقة في مكان واحد، والطلب يوصلك لباب البيت.</p>
             <div className="hero-trust">
               <span><Icon name="shop" size={15} /> متاجر موثوقة</span>
@@ -278,7 +278,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
           </div>
         </div>}
         {browse === 'stores' && !searching ? <>
-          <div className="sec-head"><h3>المتاجر<span className="cnt">{allStores.length}</span></h3><span className="sec-note">دوسي على متجر تشوفي منتجاته</span></div>
+          <div className="sec-head"><h3>المتاجر<span className="cnt">{allStores.length}</span></h3><span className="sec-note">دوس على متجر تشوف منتجاته</span></div>
           {allStores.length === 0
             ? <div className="xp-empty">
                 <span className="xp-ring"><Icon name="shop" size={26} /></span>
@@ -292,7 +292,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
             ? <div className="xp-empty sm">
                 <span className="xp-ring"><Icon name="shop" size={24} /></span>
                 <b>مفيش متجر بالاسم ده</b>
-                <p>جرّبي اسم تاني، أو بصّي على المنتجات تحت.</p>
+                <p>جرّب اسم تاني، أو بصّ على المنتجات تحت.</p>
               </div>
             : storeGrid(stores)}
           <div className="sec-head"><h3>منتجات<span className="cnt">{shown.length}</span></h3></div>
@@ -300,7 +300,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
             ? <div className="xp-empty sm">
                 <span className="xp-ring"><Icon name="bag" size={24} /></span>
                 <b>مفيش منتج بالاسم ده</b>
-                <p>{cat ? 'جرّبي تصنيف تاني، أو امسحي الفلتر.' : 'جرّبي كلمة تانية.'}</p>
+                <p>{cat ? 'جرّب تصنيف تاني، أو امسحي الفلتر.' : 'جرّب كلمة تانية.'}</p>
                 <button className="primary" onClick={() => { setCat(''); setQ('') }}>امسحي البحث</button>
               </div>
             : cards}
@@ -309,7 +309,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
           {shown.length === 0 && <div className="xp-empty">
             <span className="xp-ring"><Icon name="bag" size={26} /></span>
             <b>مفيش منتجات مطابقة</b>
-            <p>جرّبي كلمة تانية أو اختاري تصنيف مختلف.</p>
+            <p>جرّب كلمة تانية أو اختر تصنيف مختلف.</p>
             {(cat || q) ? <button className="primary" onClick={() => { setCat(''); setQ('') }}>امسحي الفلتر</button> : null}
           </div>}
           {cardsOrLoader}
@@ -328,14 +328,14 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         <div className="dlg-price">{egp(sel.price)}</div>
         <div className="muted">{qOf(sel) > 0 ? `${t('متاح')}: ${qOf(sel)} ${t('قطعة')}` : t('خلص')}</div>
         {selInfo?.contacts?.some((c) => c.p === 'whatsapp') ? <div className="kz-cta-row">
-          {selInfo.contacts.filter((c) => c.p === 'whatsapp').map((c) => <a key="wa" className="kz-cta-wa" href={contactHref('whatsapp', c.v, `أهلاً 👋 بخصوص "${sel.name}" (${Math.round(sel.price)} ج) من ${sel.store_name} على Kenz — لسه متاح؟`)} target="_blank" rel="noreferrer" title="واتساب" aria-label="اسألي البائعة على واتساب"><Brand p="whatsapp" size={19} color="#ffffff" />اسألي البائعة على واتساب</a>)}
+          {selInfo.contacts.filter((c) => c.p === 'whatsapp').map((c) => <a key="wa" className="kz-cta-wa" href={contactHref('whatsapp', c.v, `أهلاً 👋 بخصوص "${sel.name}" (${Math.round(sel.price)} ج) من ${sel.store_name} على Kenz — لسه متاح؟`)} target="_blank" rel="noreferrer" title="واتساب" aria-label="اسأل البائع على واتساب"><Brand p="whatsapp" size={19} color="#ffffff" />اسأل البائع على واتساب</a>)}
         </div> : null}
         {selInfo?.contacts?.some((c) => c.p !== 'whatsapp') ? <div className="kz-socials">
           {selInfo.contacts.filter((c) => c.p !== 'whatsapp').map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}
         </div> : null}
       </div>
       <div className="dlg-foot">
-        <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget)}>{qOf(sel) <= 0 ? t('خلص') : t('أضيفي للسلة')}</button>
+        <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget)}>{qOf(sel) <= 0 ? t('خلص') : t('أضف للسلة')}</button>
         <button type="button" onClick={() => closeSel()}>{t('إغلاق')}</button>
       </div>
     </div></div>}
@@ -383,7 +383,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     e.target.value = ''
     if (!file) return
     setProofBusy(true); setErr('')
-    try { setProof(await resizeImage(file, 1000, 0.8)) } catch { setErr('الصورة مش مقروءة، جرّبي صورة تانية') }
+    try { setProof(await resizeImage(file, 1000, 0.8)) } catch { setErr('الصورة مش مقروءة، جرّب صورة تانية') }
     setProofBusy(false)
   }
   // KENZ-FIX-10: the line leaves the cart on the press, and comes back only if the server refuses.
@@ -394,7 +394,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   }
   async function order(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتبي بيانات الكارت كاملة (ده دفع تجريبي)'); return }
+    if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتب بيانات الكارت كاملة (ده دفع تجريبي)'); return }
     if (sh.length) { setErr(`الكمية مش متاحة: ${sh.map((i) => `${i.name} — المتاح ${av(i)} وفي سلتك ${i.quantity}`).join(' · ')}`); return }
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
@@ -404,9 +404,9 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
   return <div className="mbody single page"><h2>السلة</h2>
-    {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختاري حاجة تعجبك من السوق، وارجعي هنا تكمّلي الطلب."
-      action={<button className="primary" onClick={onShop}>روحي للسوق</button>} />}
-    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّلي الكمية أو امسحيها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّلي لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحيها</button></span></div>}</div>)}
+    {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجعي هنا تكمّل الطلب."
+      action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
+    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّل الكمية أو امسحها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّل لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحها</button></span></div>}</div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
       <div className="kz-cp">
         <input placeholder="كود الخصم" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
@@ -423,10 +423,10 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       <div className="paybox"><b>طريقة الدفع</b>
         {opts.map((k) => <label key={k} className={'check payopt' + (pm === k ? ' on' : '')}><input type="radio" name="pm" checked={pm === k} onChange={() => setPm(k)} />{PAYM[k]}</label>)}
         {opts.length === 1 && cart.payment && cart.payment.stores.length > 1 && <div className="muted">دي الطريقة المتاحة عند كل المتاجر اللي في سلتك</div>}
-        {pm === 'deposit' && cart.payment?.stores.map((s) => <div key={s.store_id} className="note">{`عربون ${s.deposit_percent}% لمتجر ${s.name}:`} <b dir="ltr">{s.deposit_info}</b><div className="muted">ابعتي العربون وبعدين البائعة هتأكد استلامه.</div></div>)}
+        {pm === 'deposit' && cart.payment?.stores.map((s) => <div key={s.store_id} className="note">{`عربون ${s.deposit_percent}% لمتجر ${s.name}:`} <b dir="ltr">{s.deposit_info}</b><div className="muted">أرسل العربون وبعدين البائع يأكد استلامه.</div></div>)}
         {pm === 'deposit' && <div className="kz-proof">
           <b>{t('صورة التحويل (اختياري)')}</b>
-          <div className="muted">{t('لو حوّلتِ العربون، ارفعي صورة التحويل عشان البائعة تشوفها مع الطلب.')}</div>
+          <div className="muted">{t('لو حوّلت العربون، ارفع صورة التحويل عشان البائع يشوفها مع الطلب.')}</div>
           {proof
             ? <div className="kz-proof-prev">
                 <img src={proof} alt={t('صورة التحويل')} />
@@ -435,17 +435,17 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
                   <button type="button" className="btn-sm danger" onClick={() => setProof('')}>{t('امسحي الصورة')}</button>
                 </div>
               </div>
-            : <label className="btn-sm kz-proof-pick"><input type="file" accept="image/*" onChange={pickProof} />{proofBusy ? '...' : t('ارفعي صورة التحويل')}</label>}
+            : <label className="btn-sm kz-proof-pick"><input type="file" accept="image/*" onChange={pickProof} />{proofBusy ? '...' : t('ارفع صورة التحويل')}</label>}
         </div>}
         {pm === 'online' && <div className="demo-card"><div className="muted">دفع تجريبي: مفيش فلوس بتتخصم والبيانات متتبعتش لأي مكان.</div>
           <input dir="ltr" inputMode="numeric" placeholder="4242 4242 4242 4242" maxLength={19} value={card.num} onChange={(e) => setCard({ ...card, num: e.target.value.replace(/[^\d ]/g, '') })} />
           <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       <label className="kz-note"><span>{t('ملاحظات (اختياري)')}</span>
-        <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحبي تقوليها للبائعة: المقاس، وقت التسليم، لون تاني...')} />
+        <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحب تقولها للبائع: المقاس، وقت التسليم، لون تاني...')} />
       </label>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفعي ${egp(net)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفع ${egp(net)}` : 'تأكيد الطلب'}</button>
     </form>}
   </div>
 }
@@ -456,7 +456,7 @@ function MyOrders() {
   useEffect(() => { api<OrderT[]>('/my-orders').then(setOrders) }, [])
   return <div className="mbody single page orders-page">
     <h2 className="page-t">{t('طلباتي')}</h2>
-    {orders.length === 0 && <Empty icon="list" title={t('لسه مفيش طلبات')} text={t('طلباتك من السوق بتظهر هنا، وتقدري تتابعي حالتها.')} />}
+    {orders.length === 0 && <Empty icon="list" title={t('لسه مفيش طلبات')} text={t('طلباتك من السوق بتظهر هنا، وتقدري تتابع حالتها.')} />}
     {orders.map((o) => <div key={o.id} className="card ord-card">
       <div className="card-head">
         <h3 className="ord-t">{t('طلب')} #{o.id}</h3>
@@ -471,7 +471,7 @@ function MyOrders() {
       {o.payment_method === 'deposit' && o.payment_status === 'deposit_pending' && <div className="payinfo">
         <div className="payinfo-l">{t('العربون المطلوب')}: <b>{egp(o.deposit_due ?? 0)}</b></div>
         <div className="payinfo-v" dir="ltr">{o.deposit_info}</div>
-        <div className="payinfo-h">{t('ابعتـي المبلغ على الرقم ده، وأول ما يوصل الطلب هيتأكد.')}</div>
+        <div className="payinfo-h">{t('ابعت المبلغ على الرقم ده، وأول ما يوصل الطلب هيتأكد.')}</div>
       </div>}
     </div>)}
   </div>

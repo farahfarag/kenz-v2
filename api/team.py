@@ -105,10 +105,10 @@ CAP_AR = {
     "people": "الناس على المتجر",
 }
 BLOCKED_AR = {
-    "products": "تعديل المنتجات مش من صلاحياتك. دي لصاحبة المتجر أو المديرة.",
-    "expenses": "المصاريف دي لصاحبة المتجر والمديرة بس.",
-    "money": "الأرباح والتقارير دي لصاحبة المتجر والمديرة بس.",
-    "settings": "إعدادات المتجر دي لصاحبة المتجر والمديرة بس.",
+    "products": "تعديل المنتجات مش من صلاحياتك. دي لصاحب المتجر أو المدير.",
+    "expenses": "المصاريف دي لصاحب المتجر والمدير بس.",
+    "money": "الأرباح والتقارير دي لصاحب المتجر والمدير بس.",
+    "settings": "إعدادات المتجر دي لصاحب المتجر والمدير بس.",
     "orders": "الطلبات دي مش من صلاحياتك.",
 }
 
@@ -274,7 +274,7 @@ class TeamGuard(BaseHTTPMiddleware):
         if role == "owner":
             return await call_next(request)
         if cap == "owner_only":
-            return _err(403, "دي حاجة صاحبة المتجر بس.")
+            return _err(403, "دي حاجة صاحب المتجر بس.")
         if cap in ("store_read", "products_read"):
             pass
         elif not can(role, cap):
@@ -321,12 +321,12 @@ def _plan(store: m.Store) -> str:
 
 def _need_business(store: m.Store):
     if _plan(store) != "business":
-        raise HTTPException(402, "الناس على المتجر دي في باقة BUSINESS. بدّلي الباقة الأول.")
+        raise HTTPException(402, "الناس على المتجر دي في باقة BUSINESS. بدّل الباقة الأول.")
 
 
 def _people(db: Session, store: m.Store, me_id: int) -> list:
     owner = db.get(m.User, store.owner_id)
-    out = [{"id": 0, "name": (owner.name if owner else "") or "صاحبة المتجر",
+    out = [{"id": 0, "name": (owner.name if owner else "") or "صاحب المتجر",
             "email": owner.email if owner else "", "role": "owner", "status": "active",
             "you": bool(owner and owner.id == me_id)}]
     rows = db.scalars(select(StoreMember).where(StoreMember.store_id == store.id)).all()
@@ -371,8 +371,8 @@ def _send_invite(to: str, store_name: str, role_ar: str) -> bool:
         msg["From"] = os.environ["SMTP_USER"]
         msg["To"] = to
         msg.set_content(
-            f"صاحبة متجر {store_name} على Kenz ضافتك معاها بدور: {role_ar}.\n\n"
-            "ادخلي على Kenz بنفس الإيميل ده، وهتلاقي المتجر بتاعها جاهز عندك.\n"
+            f"صاحب متجر {store_name} على Kenz ضافك معاه بدور: {role_ar}.\n\n"
+            "ادخل على Kenz بنفس الإيميل ده، وهتلاقي المتجر بتاعه جاهز عندك.\n"
             f"الدعوة صالحة {INVITE_TTL_DAYS} أيام.\n\n"
             f"You were invited to the {store_name} store on Kenz as {role_ar}. "
             f"Sign in with this email address and the store opens for you. The invite is valid for {INVITE_TTL_DAYS} days."
@@ -395,11 +395,11 @@ def invite(body: InviteIn, user: m.User = Depends(_current), db: Session = Depen
     if not store:
         raise HTTPException(409, "Create your store first")
     if role != "owner":
-        raise HTTPException(403, "الإضافة والتغيير لصاحبة المتجر بس.")
+        raise HTTPException(403, "الإضافة والتغيير لصاحب المتجر بس.")
     _need_business(store)
     email = body.email.lower()
     if email == (user.email or "").lower():
-        raise HTTPException(422, "ده إيميلك إنتي، إنتي أصلاً صاحبة المتجر.")
+        raise HTTPException(422, "ده إيميلك أنت، أنت أصلاً صاحب المتجر.")
     if db.scalar(select(StoreMember).where(StoreMember.store_id == store.id, func.lower(StoreMember.email) == email)):
         raise HTTPException(409, "الإيميل ده معانا على المتجر بالفعل.")
     other = db.scalar(select(m.User).where(func.lower(m.User.email) == email))
@@ -412,7 +412,7 @@ def invite(body: InviteIn, user: m.User = Depends(_current), db: Session = Depen
     if other and other.role != "seller":
         other.role = "seller"
     db.commit()
-    emailed = _send_invite(email, store.name, "مديرة" if body.role == "manager" else "طلبات بس")
+    emailed = _send_invite(email, store.name, "مدير" if body.role == "manager" else "طلبات بس")
     return {"ok": True, "emailed": emailed, "people": _people(db, store, user.id)}
 
 
@@ -422,7 +422,7 @@ def set_role(mid: int, body: RoleIn, user: m.User = Depends(_current), db: Sessi
     if not store:
         raise HTTPException(409, "Create your store first")
     if role != "owner":
-        raise HTTPException(403, "تغيير الأدوار لصاحبة المتجر بس.")
+        raise HTTPException(403, "تغيير الأدوار لصاحب المتجر بس.")
     _need_business(store)
     row = db.get(StoreMember, mid)
     if not row or row.store_id != store.id:
@@ -438,7 +438,7 @@ def remove_person(mid: int, user: m.User = Depends(_current), db: Session = Depe
     if not store:
         raise HTTPException(409, "Create your store first")
     if role != "owner":
-        raise HTTPException(403, "الشيل لصاحبة المتجر بس.")
+        raise HTTPException(403, "الشيل لصاحب المتجر بس.")
     _need_business(store)
     row = db.get(StoreMember, mid)
     if not row or row.store_id != store.id:
@@ -457,7 +457,7 @@ def remove_person(mid: int, user: m.User = Depends(_current), db: Session = Depe
 def leave(user: m.User = Depends(_current), db: Session = Depends(get_db)):
     store, role, row = store_and_role(db, user)
     if not store or not row:
-        raise HTTPException(404, "إنتي مش على متجر.")
+        raise HTTPException(404, "أنت مش على متجر.")
     db.delete(row)
     if not db.scalar(select(m.Store).where(m.Store.owner_id == user.id)):
         user.role = "buyer"
@@ -490,9 +490,9 @@ def choose_plan(body: PlanChooseIn, user: m.User = Depends(_current), db: Sessio
     if not store:
         raise HTTPException(409, "Create your store first")
     if role != "owner":
-        raise HTTPException(403, "الباقة دي حاجة صاحبة المتجر.")
+        raise HTTPException(403, "الباقة دي حاجة صاحب المتجر.")
     if body.plan != "free" and not body.method:
-        raise HTTPException(422, "اختاري طريقة الدفع الأول.")
+        raise HTTPException(422, "اختر طريقة الدفع الأول.")
     store.plan = body.plan
     if body.plan != "free":
         db.add(PlanPayment(store_id=store.id, plan=body.plan, method=body.method or "",

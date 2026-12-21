@@ -20,6 +20,7 @@ import { PlanStep, planName, PRICES, planAllows, planFor, LockChip, LockedPage, 
 import { OtpLogin } from './otp'
 import { t } from './i18n'
 import { successCheck } from './fx'
+import { OrderDetail } from './orderdetail' // KENZ-ORDER-VIEW
 import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
 
 type Page = 'profile' | 'products' | 'orders' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team'
@@ -35,7 +36,8 @@ export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
   // KENZ-QR: a printed store link (?store=slug) lands straight on that store in the market, not on the landing page
   const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>(
-    new URLSearchParams(location.search).get('store') ? 'market' : 'landing')
+    new URLSearchParams(location.search).get('store') ? 'market'
+      : /[#&]otp=\d{6}/.test(location.hash) ? 'login' : 'landing')  // KENZ-OTP-LINK: the code email's link opens the login screen
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
@@ -87,7 +89,7 @@ function Login({ onDone }: { onDone: () => void }) {
       <h2>{mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب'}</h2>
       {mode === 'register' && <>
         <label>الاسم<input value={f.name} onChange={set('name')} /></label>
-        <label>نوع الحساب<select value={f.role} onChange={set('role')}><option value="seller">بائعة (صاحبة متجر)</option><option value="buyer">مشترية</option></select></label>
+        <label>نوع الحساب<select value={f.role} onChange={set('role')}><option value="seller">بائع (صاحب متجر)</option><option value="buyer">مشتري</option></select></label>
       </>}
       <label>الإيميل<input type="email" name="email" autoComplete="username" required value={f.email} onChange={set('email')} dir="ltr" /></label>
       <label>كلمة السر<input type="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={f.password} onChange={set('password')} dir="ltr" /></label>
@@ -148,7 +150,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
           <span><Icon name={ic} /></span><b className="kz-navlabel">{l}</b>{locked && <LockChip feature={feat!} bare />}
         </button>
       })}</nav>
-      <button className="nav" onClick={() => { setNavOpen(false); setPeekStore(''); setPeek(true) }}><span><Icon name="bag" /></span>شوفي السوق</button>
+      <button className="nav" onClick={() => { setNavOpen(false); setPeekStore(''); setPeek(true) }}><span><Icon name="bag" /></span>شوف السوق</button>
       <button className="nav out" onClick={onLogout}>خروج</button>
     </aside>
     <main>
@@ -229,7 +231,7 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
         ? <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>
           <svg viewBox="0 0 300 100" className="chart"><polyline pathLength="1" className="draw" points={pts} fill="none" stroke="var(--c1)" strokeWidth="2.5" />
             {daily.length > 0 && <polygon points={`0,100 ${pts} 300,100`} fill="var(--c1)" opacity="0.08" />}</svg>
-          {sum.orders === 0 && <p className="muted">لسه مفيش مبيعات. سجلي طلب من صفحة الطلبات.</p>}</div>
+          {sum.orders === 0 && <p className="muted">لسه مفيش مبيعات. سجّل طلب من صفحة الطلبات.</p>}</div>
         : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="المبيعات آخر 14 يوم — متاح في PRO">
           <h3>المبيعات آخر 14 يوم ←</h3>
           <div className="kz-lc-ph"><Icon name="lock" size={15} /> متاح في {planFor('reports')}</div>
@@ -292,12 +294,12 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   }
   async function save(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
-    if (f.payment_methods.length === 0) { setMsg('اختاري طريقة دفع واحدة على الأقل'); return }
+    if (f.payment_methods.length === 0) { setMsg('اختر طريقة دفع واحدة على الأقل'); return }
     try { onSaved(await api('/store', 'PUT', { ...f, contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
   }
   return <section>
     <div className="bar"><h3 className="bar-t">متجري</h3>
-      <div className="acts"><button onClick={preview}>شوفي المتجر زي ما العميلة بتشوفه ←</button></div></div>
+      <div className="acts"><button onClick={preview}>شوف المتجر زي ما العميل بيشوفه ←</button></div></div>
     <form onSubmit={save} className="store-2">
       <StoreLinkCard slug={store.slug} name={f.name || store.name} />
       <div className="card">
@@ -308,7 +310,7 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
             <b>لوجو المتجر</b>
             <span className="muted">صورة مربعة بخلفية سادة بتطلع أحلى.</span>
             <div className="acts">
-              <label className="btn">اختاري صورة<input type="file" accept="image/*" hidden onChange={pickLogo} /></label>
+              <label className="btn">اختر صورة<input type="file" accept="image/*" hidden onChange={pickLogo} /></label>
               {f.logo_url && <button type="button" className="btn-sm" onClick={() => setF({ ...f, logo_url: '' })}>مسح اللوجو</button>}
             </div>
           </div>
@@ -327,11 +329,11 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
           <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
-        {f.payment_methods.length === 0 && <div className="err">اختاري طريقة دفع واحدة على الأقل</div>}
+        {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
-        <p className="muted">اللي تكتبيه هنا بيظهر للمشترية في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبيه فاضي لو مش عايزة تظهره.</p>
+        <p className="muted">اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.</p>
         <div className="kz-ct-list">
           {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
             <b>{x.label}</b>
@@ -366,8 +368,8 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    if (f.payment_methods.length === 0) { setErr('اختاري طريقة دفع واحدة على الأقل'); return }
-    if (f.payment_methods.includes('deposit') && !f.deposit_info.trim()) { setErr('اكتبي بيانات استلام العربون (رقم أو حساب)'); return }
+    if (f.payment_methods.length === 0) { setErr('اختر طريقة دفع واحدة على الأقل'); return }
+    if (f.payment_methods.includes('deposit') && !f.deposit_info.trim()) { setErr('اكتب بيانات استلام العربون (رقم أو حساب)'); return }
     setBusy(true)
     try {
       await api('/store', 'POST', { name: f.name, slug: f.slug, description: f.description, logo_url: f.logo_url })
@@ -395,7 +397,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
     <div className="kz-steps"><span className="done">1 الباقة</span><span className="on">2 بيانات المتجر</span></div>
     <form onSubmit={submit} className="store-2">
       <div className="card">
-        <h2>اعملي متجرك</h2>
+        <h2>اعمل متجرك</h2>
         <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ج في الشهر` : ' · مجاناً'}
           <button type="button" className="link kz-change" onClick={() => setStep('plan')}>تغيير الباقة</button></p>
         <div className="imgpick">
@@ -404,7 +406,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
             <b>لوجو المتجر</b>
             <span className="muted">صورة مربعة بخلفية سادة بتطلع أحلى.</span>
             <div className="acts">
-              <label className="btn">اختاري صورة<input type="file" accept="image/*" hidden onChange={pickLogo} /></label>
+              <label className="btn">اختر صورة<input type="file" accept="image/*" hidden onChange={pickLogo} /></label>
               {f.logo_url && <button type="button" className="btn-sm" onClick={() => setF({ ...f, logo_url: '' })}>مسح اللوجو</button>}
             </div>
           </div>
@@ -423,11 +425,11 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
           <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
-        {f.payment_methods.length === 0 && <div className="err">اختاري طريقة دفع واحدة على الأقل</div>}
+        {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
-        <p className="muted">اللي تكتبيه هنا بيظهر للمشترية في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبيه فاضي لو مش عايزة تظهره.</p>
+        <p className="muted">اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.</p>
         <div className="kz-ct-list">
           {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
             <b>{x.label}</b>
@@ -473,7 +475,7 @@ function Products() {
     return { ...p, quantity, low_stock: quantity <= p.min_quantity }
   }
   async function del(p: Product) {
-    if (!confirm(t(`تمسحي "${p.name}"؟`))) return
+    if (!confirm(t(`تمسح "${p.name}"؟`))) return
     const before = items
     setErr('')
     setItems((list) => list.filter((x) => x.id !== p.id))
@@ -506,12 +508,12 @@ function Products() {
       <label>التصنيف<input value={form.category} onChange={f('category')} /></label>
       <div className="imgpick">
         {form.image_url ? <img className="mini" src={imgSrc(form.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
-        <label className="btn">اختاري صورة من جهازك<input type="file" accept="image/*" hidden onChange={pickImage} /></label>
+        <label className="btn">اختر صورة من جهازك<input type="file" accept="image/*" hidden onChange={pickImage} /></label>
         {form.image_url && <button type="button" onClick={() => setForm({ ...form, image_url: '' })}>مسح الصورة</button>}
       </div>
       <div className="colors">
         <div className="row"><b>الألوان (اختياري)</b><button type="button" onClick={() => setForm({ ...form, colors: [...form.colors, { name: '', hex: ['#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#8b5cf6', '#111827'][form.colors.length % 6], image_url: '' }] })}>+ لون جديد</button></div>
-        {form.colors.length === 0 && <div className="muted">لو المنتج بأكتر من لون، ضيفي كل لون بصورته، والمشترية تختار اللون وتشوف صورته.</div>}
+        {form.colors.length === 0 && <div className="muted">لو المنتج بأكتر من لون، ضيف كل لون بصورته، والمشتري يختار اللون ويشوف صورته.</div>}
         {form.colors.map((c, i) => <div key={i} className="crow">
           <input type="color" value={c.hex} onChange={(e) => setColor(i, { hex: e.target.value })} aria-label="اللون" />
           <input placeholder="اسم اللون (مثلاً أحمر)" value={c.name} onChange={(e) => setColor(i, { name: e.target.value })} />
@@ -529,10 +531,10 @@ function Products() {
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={busy}>{busy ? '...' : form.id ? 'حفظ التعديل' : 'إضافة'}</button>
     </form>}
-    {lowCount > 0 && <div className="notice"><span className="notice-i"><Icon name="warn" size={16} /></span><b>{lowCount} منتج كميته قليلة</b><span className="muted">المخزون قرب يخلص، من الأفضل تزوّدي الكمية</span></div>}
+    {lowCount > 0 && <div className="notice"><span className="notice-i"><Icon name="warn" size={16} /></span><b>{lowCount} منتج كميته قليلة</b><span className="muted">المخزون قرب يخلص، من الأفضل تزوّد الكمية</span></div>}
     {items.length === 0
-      ? <Empty icon="box" title="لسه مفيش منتجات" text="أول منتج بتضيفيه هو اللي هيظهر في السوق لعملائك، ومعه الكمية والسعر."
-          action={<button className="primary" onClick={() => { setForm(empty); setOpen(true) }}>+ ضيفي أول منتج</button>} />
+      ? <Empty icon="box" title="لسه مفيش منتجات" text="أول منتج بتضيفه هو اللي هيظهر في السوق لعملائك، ومعه الكمية والسعر."
+          action={<button className="primary" onClick={() => { setForm(empty); setOpen(true) }}>+ ضيف أول منتج</button>} />
       : <div className="tbl tbl-prod">
         <div className="tbl-h"><span>المنتج</span><span>سعر البيع</span><span>التكلفة</span><span>المخزون</span><span>إجراءات</span></div>
         {items.map((p) => {
@@ -566,6 +568,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)   // KENZ-FIX-10: registering an order shows it is working
   const [zoom, setZoom] = useState('')      // KENZ-PROOF: the transfer receipt opened full size
+  const [detail, setDetail] = useState<OrderT | null>(null)  // KENZ-ORDER-VIEW: the order opened as a window
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   useEffect(() => { load() }, [filter])
@@ -591,12 +594,12 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     <div className="bar"><h3 className="bar-t">الطلبات <span className="cnt">{orders.length}</span></h3>{canCreate && <button className="primary" onClick={() => setOpen(!open)}>{open ? 'إلغاء' : '+ طلب من إنستجرام / واتساب'}</button>}</div>
     <div className="xp-chips" style={{ marginBottom: 'var(--sp-3)' }}>{['', 'new', 'shipped', 'delivered', 'canceled'].map((s) => <button key={s} className={'xp-chip' + (filter === s ? ' on' : '')} onClick={() => setFilter(s)}>{s ? STATUS[s] : 'الكل'}</button>)}</div>
     {open && <form onSubmit={submit} className="card">
-      <label>اسم العميلة<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
+      <label>اسم العميل<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
       <label>التليفون<input value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} dir="ltr" /></label>
       <label>العنوان<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
       <label>جه منين<select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}><option value="instagram">إنستجرام</option><option value="whatsapp">واتساب</option><option value="other">تانية</option></select></label>
       <div className="grid">
-        <label>المنتج<select required value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}><option value="">اختاري</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.quantity})</option>)}</select></label>
+        <label>المنتج<select required value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}><option value="">اختر</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.quantity})</option>)}</select></label>
         <label>الكمية<input type="number" min="1" required value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></label>
       </div>
       {err && <div className="err">{err}</div>}
@@ -604,15 +607,18 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     </form>}
     {!open && err && <div className="err">{err}</div>}
     {orders.length === 0
-      ? <Empty icon="list" title={filter ? `مفيش طلبات ${STATUS[filter]}` : 'لسه مفيش طلبات'} text="الطلبات اللي بتجيلك من السوق، أو اللي بتسجليها بنفسك، بتظهر هنا بكل تفاصيلها."
-          action={canCreate ? <button className="primary" onClick={() => setOpen(true)}>+ سجّلي طلب</button> : undefined} />
+      ? <Empty icon="list" title={filter ? `مفيش طلبات ${STATUS[filter]}` : 'لسه مفيش طلبات'} text="الطلبات اللي بتجيلك من السوق، أو اللي بتسجّلها بنفسك، بتظهر هنا بكل تفاصيلها."
+          action={canCreate ? <button className="primary" onClick={() => setOpen(true)}>+ سجّل طلب</button> : undefined} />
       : <div className="tbl tbl-ord">
-        <div className="tbl-h"><span>الطلب</span><span>العميلة</span><span>المصدر</span><span>الإجمالي</span><span>الحالة</span><span>الدفع</span><span>إجراءات</span></div>
-        {orders.map((o) => <div key={o.id} className="tbl-r">
+        <div className="tbl-h"><span>الطلب</span><span>العميل</span><span>المصدر</span><span>الإجمالي</span><span>الحالة</span><span>الدفع</span><span>إجراءات</span></div>
+        {orders.map((o) => <div key={o.id} className="tbl-r kz-ord-row" role="button" tabIndex={0}
+          onClick={() => setDetail(o)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o) } }}>
           <span className="num">#{o.id}</span>
           <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color ? ` (${i.color})` : ''} × ${i.quantity}`).join('، ')}</span>
+            {o.address && <span className="kz-ord-addr">{o.address}</span>}
             {o.note && <span className="kz-ord-note" title={o.note}><b>{t('ملاحظات')}:</b> {o.note}</span>}
-            {o.payment_proof && <button type="button" className="kz-proof-pill" onClick={() => setZoom(o.payment_proof!)} title={t('صورة التحويل')}>
+            {o.payment_proof && <button type="button" className="kz-proof-pill" onClick={(e) => { e.stopPropagation(); setZoom(o.payment_proof!) }} title={t('صورة التحويل')}>
               <img src={o.payment_proof} alt="" /><span>{t('صورة التحويل')}</span>
             </button>}
           </div>
@@ -620,7 +626,8 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           <span className="num">{egp(o.total)}</span>
           <span><span className={'badge ' + o.status}>{STATUS[o.status]}</span></span>
           <span><span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{PAYS[o.payment_status ?? 'unpaid']}</span></span>
-          <div className="acts">
+          <div className="acts" onClick={(e) => e.stopPropagation()}>
+            <button className="btn-sm" onClick={() => setDetail(o)} title={t('تفاصيل الطلب')}>{t('تفاصيل')}</button>
             {o.status !== 'canceled' && o.payment_status !== 'paid' && <>
               {o.payment_method === 'deposit' && o.payment_status === 'deposit_pending' && <button className="btn-sm" onClick={() => setPay(o, 'deposit_received')}>وصل العربون</button>}
               <button className="btn-sm" onClick={() => setPay(o, 'paid')}>اتدفع</button>
@@ -628,7 +635,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
             {o.status === 'new' && <button className="btn-sm" onClick={() => setStatus(o, 'shipped')}>اتشحن</button>}
             {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm" onClick={() => setStatus(o, 'delivered')}>اتسلم</button>}
             {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm danger" onClick={() => setStatus(o, 'canceled')}>إلغاء</button>}
-            <button className="btn-sm" onClick={() => window.open(`${location.origin}/invoice.html?order=${o.id}`, '_blank')} title={t('فاتورة للعميلة (PDF)')}>{t('فاتورة')}</button>
+            <button className="btn-sm" onClick={() => window.open(`${location.origin}/invoice.html?order=${o.id}`, '_blank')} title={t('فاتورة للعميل (PDF)')}>{t('فاتورة')}</button>
           </div>
         </div>)}
       </div>}
@@ -636,6 +643,11 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
       <img src={zoom} alt={t('صورة التحويل')} onClick={(e) => e.stopPropagation()} />
       <button type="button" className="kz-zoom-x" onClick={() => setZoom('')}>{t('إغلاق')}</button>
     </div>}
+    {detail && <OrderDetail o={detail} pname={pname} onClose={() => setDetail(null)}
+      onPay={(st) => { setDetail(null); setPay(detail, st) }}
+      onStatus={(st) => { setDetail(null); setStatus(detail, st) }}
+      onInvoice={() => window.open(`${location.origin}/invoice.html?order=${detail.id}`, '_blank')}
+      onZoom={(src) => { setDetail(null); setZoom(src) }} />}
   </section>
 }
 
@@ -646,7 +658,7 @@ function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => v
       <div className="hero-text">
         <h1><span className="hl-1">مشروعك،</span> <span className="hl-2">في إيدك.</span></h1>
         <p>أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.</p>
-        <div className="cta"><button className="primary big-btn" onClick={onStart}>ابدأ دلوقتي ←</button> <button className="big-btn ghost" onClick={onMarket}>تصفحي السوق</button></div>
+        <div className="cta"><button className="primary big-btn" onClick={onStart}>ابدأ دلوقتي ←</button> <button className="big-btn ghost" onClick={onMarket}>تصفح السوق</button></div>
       </div>
       <div className="hero-art" aria-hidden="true">
         <div className="mock">
@@ -673,7 +685,7 @@ function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => v
       </div>
     </section>
     <section className="parts">
-      {[['shop', 'Kenz Store', 'إدارة متجرك بسهولة'], ['bag', 'Kenz Market', 'اكتشفي واشتري'], ['chart', 'Kenz Intelligence', 'تابعي أداءك وأرباحك']].map(([i, t, d], n) =>
+      {[['shop', 'Kenz Store', 'إدارة متجرك بسهولة'], ['bag', 'Kenz Market', 'اكتشف واشتري'], ['chart', 'Kenz Intelligence', 'تابع أداءك وأرباحك']].map(([i, t, d], n) =>
         <div key={t} className="part" style={{ animationDelay: `${n * 120}ms` }}><span><Icon name={i} size={24} /></span><b>{t}</b><small>{d}</small></div>)}
     </section>
   </div>

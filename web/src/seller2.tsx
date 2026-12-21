@@ -35,7 +35,7 @@ export function Expenses() {
       <div className="xp-chips">
         {['', ...CATS].map((c) => <button key={c} className={'xp-chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c || 'الكل'}<i>{countOf(c)}</i></button>)}
       </div>
-      <button className="primary xp-add" onClick={() => setOpen((v) => !v)}>{open ? 'إلغاء' : '+ سجّلي مصروف'}</button>
+      <button className="primary xp-add" onClick={() => setOpen((v) => !v)}>{open ? 'إلغاء' : '+ سجّل مصروف'}</button>
     </div>
 
     <div className="xp-kpis">
@@ -57,8 +57,8 @@ export function Expenses() {
       {items.length === 0 && <div className="xp-empty">
         <span className="xp-ring"><Icon name="receipt" size={26} /></span>
         <b>{cat ? `مفيش مصاريف في «${cat}»` : 'لسه مفيش مصاريف متسجّلة'}</b>
-        <p>{cat ? 'جرّبي بند تاني، أو سجّلي مصروف جديد.' : 'سجّلي أول مصروف عشان تعرفي صافي ربحك بالظبط، والتحليلات تطلع صح.'}</p>
-        <button className="primary" onClick={() => { setCat(''); setOpen(true) }}>+ سجّلي أول مصروف</button>
+        <p>{cat ? 'جرّب بند تاني، أو سجّل مصروف جديد.' : 'سجّل أول مصروف عشان تعرف صافي ربحك بالظبط، والتحليلات تطلع صح.'}</p>
+        <button className="primary" onClick={() => { setCat(''); setOpen(true) }}>+ سجّل أول مصروف</button>
       </div>}
       {items.map((e) => <div key={e.id} className="xp-tr">
         <span className="xp-cat"><i style={{ background: HUE[e.category] || '#64748b' }} />{e.category}</span>

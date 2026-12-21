@@ -118,7 +118,7 @@ export function StoreShare({ name, slug }: { name: string; slug: string }) {
     catch { setCopied(false) }
   }
   const share = async () => {
-    const text = getLang() === 'en' ? `Have a look at ${name} on Kenz` : `شوفي متجر ${name} على كنز`
+    const text = getLang() === 'en' ? `Have a look at ${name} on Kenz` : `شوف متجر ${name} على كنز`
     const nav = navigator as Navigator & { share?: (d: { title: string; text: string; url: string }) => Promise<void> }
     if (typeof nav.share === 'function') {
       try { await nav.share({ title: name, text, url: link }); return }
@@ -129,9 +129,9 @@ export function StoreShare({ name, slug }: { name: string; slug: string }) {
   return <div className="kz-share">
     <button type="button" className="kz-share-b" onClick={share}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
-      {t('شاركي المتجر')}
+      {t('شارك المتجر')}
     </button>
-    <button type="button" className="kz-share-b" onClick={copy}>{copied ? t('اتنسخ') : t('انسخي اللينك')}</button>
+    <button type="button" className="kz-share-b" onClick={copy}>{copied ? t('اتنسخ') : t('انسخ اللينك')}</button>
     <button type="button" className={'kz-share-b kz-share-qrb' + (qr ? ' on' : '')} onClick={() => setQr((v) => !v)} aria-expanded={qr} aria-label={t('كود QR لصفحة المتجر')}>QR</button>
     {qr && <div className="kz-share-box"><QrSvg text={link} px={132} /><span className="kz-share-url" dir="ltr">{link}</span></div>}
   </div>
@@ -153,13 +153,13 @@ export function StoreLinkCard({ slug, name }: { slug: string; name: string }) {
   }
   return <div className="card kz-link">
     <div className="card-head"><h4 className="card-t">{t('لينك المتجر والـ QR')}</h4></div>
-    <p className="muted">{t('ده لينك متجرك. اطبعه أو حطيه في المحل، وأي حد يصوّره بكاميرا الموبايل يفتح صفحة متجرك على كنز.')}</p>
+    <p className="muted">{t('ده لينك متجرك. اطبعه أو حطه في المحل، وأي حد يصوّره بكاميرا الموبايل يفتح صفحة متجرك على كنز.')}</p>
     <div className="kz-link-row">
       <div className="kz-link-txt">
         <span className="kz-link-url" dir="ltr">{link}</span>
         <div className="acts">
-          <button type="button" className="btn-sm" onClick={copy}>{copied ? t('اتنسخ') : t('انسخي اللينك')}</button>
-          <button type="button" className="btn-sm" onClick={() => downloadQrPng(link, `kenz-qr-${slug}.png`)}>{t('نزّلي صورة الـ QR')}</button>
+          <button type="button" className="btn-sm" onClick={copy}>{copied ? t('اتنسخ') : t('انسخ اللينك')}</button>
+          <button type="button" className="btn-sm" onClick={() => downloadQrPng(link, `kenz-qr-${slug}.png`)}>{t('نزّل صورة الـ QR')}</button>
         </div>
       </div>
       <div className="kz-qr" ref={box} aria-label={t('كود QR لصفحة المتجر')}>

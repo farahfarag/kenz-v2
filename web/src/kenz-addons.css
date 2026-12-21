@@ -161,3 +161,67 @@ html[data-mode=dark] .kz-loadwrap-t{color:#a99cc4}
 @media (prefers-reduced-motion: reduce){
   .kz-loader-ring,.kz-loader-cat .kz-lid{animation:none}
 }
+
+/* KENZ-ORDER-VIEW: one order opened as a window - customer, address, items, payment, note, actions */
+.kz-od-bg{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:18px;
+  background:rgba(15,27,61,.46);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:kzodfade .16s ease-out}
+.kz-od{width:min(680px,100%);max-height:min(88vh,900px);overflow:auto;display:flex;flex-direction:column;gap:14px;
+  padding:20px 22px 18px;background:var(--surface,#fff);color:var(--ink,#0f1b3d);border:1px solid var(--line,#ede9fe);
+  border-radius:20px;box-shadow:0 24px 70px #0f1b3d40;animation:kzodpop .18s cubic-bezier(.2,.9,.3,1.2)}
+.kz-od-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.kz-od-head h2{margin:0;font-size:1.12rem;font-weight:800}
+.kz-od-no{color:var(--c1,#7c3aed)}
+.kz-od-when{font-size:.78rem;color:var(--muted2,#64748b);margin-top:3px}
+.kz-od-x{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border-radius:11px;cursor:pointer;
+  border:1px solid var(--line,#ede9fe);background:var(--surface2,#faf7ff);color:var(--muted2,#64748b)}
+.kz-od-x:hover{color:var(--ink,#0f1b3d)}
+.kz-od-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kz-od-src{font-size:.76rem;font-weight:700;color:var(--muted2,#64748b);background:var(--surface2,#faf7ff);
+  border:1px solid var(--line,#ede9fe);border-radius:999px;padding:3px 10px}
+.kz-od-sec{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--line,#ede9fe);border-radius:16px;
+  background:var(--surface2,#faf7ff)}
+.kz-od-sec h3{margin:0 0 2px;font-size:.74rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted2,#94a3b8);font-weight:800}
+.kz-od-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;font-size:.9rem}
+.kz-od-row>span{color:var(--muted2,#64748b);flex:0 0 auto}
+.kz-od-row>b{font-weight:700;text-align:end;overflow-wrap:anywhere}
+.kz-od-row a{color:inherit;text-decoration:none;border-bottom:1px dashed currentColor}
+.kz-od-addr{margin-top:4px;background:var(--surface,#fff);border:1px solid var(--line,#ede9fe);border-radius:13px;padding:11px 13px}
+.kz-od-addr-h{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.72rem;font-weight:800;
+  letter-spacing:.03em;text-transform:uppercase;color:var(--muted2,#94a3b8)}
+.kz-od-addr p{margin:7px 0 0;font-size:.95rem;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.kz-od-copy{border:1px solid var(--line,#ede9fe);background:var(--surface2,#faf7ff);color:var(--c1,#7c3aed);
+  font:inherit;font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 10px;cursor:pointer;margin-inline-start:8px}
+.kz-od-proof button{display:flex;align-items:center;gap:10px;border:1px solid var(--line,#ede9fe);background:var(--surface,#fff);
+  border-radius:12px;padding:7px 10px;cursor:pointer;font:inherit;font-size:.8rem;font-weight:700;color:inherit}
+.kz-od-proof img{width:44px;height:44px;object-fit:cover;border-radius:8px}
+.kz-od-tbl{width:100%;border-collapse:collapse;font-size:.88rem;table-layout:fixed}
+.kz-od-tbl th{text-align:start;font-size:.7rem;letter-spacing:.03em;text-transform:uppercase;color:var(--muted2,#94a3b8);
+  padding:0 4px 7px;font-weight:800}
+.kz-od-tbl td{padding:8px 4px;border-top:1px solid var(--line,#ede9fe);overflow-wrap:anywhere}
+.kz-od-tbl th:nth-child(n+2),.kz-od-tbl td:nth-child(n+2){text-align:end;white-space:nowrap}
+.kz-od-tbl th:first-child,.kz-od-tbl td:first-child{width:44%}
+.kz-od-color{color:var(--muted2,#64748b)}
+.kz-od-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;
+  border-top:2px solid var(--line,#ede9fe);font-size:1rem}
+.kz-od-total b{font-size:1.1rem;font-weight:800}
+.kz-od-note{margin:0;font-size:.9rem;line-height:1.75;white-space:pre-wrap}
+.kz-od-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px}
+.kz-od-acts .kz-od-inv{margin-inline-start:auto;border-color:transparent;color:#fff;
+  background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
+html[data-mode="dark"] .kz-od{background:#1c1730;color:#efeaff;border-color:#332b4d}
+html[data-mode="dark"] .kz-od-sec,html[data-mode="dark"] .kz-od-addr,html[data-mode="dark"] .kz-od-x,
+html[data-mode="dark"] .kz-od-src,html[data-mode="dark"] .kz-od-copy,html[data-mode="dark"] .kz-od-proof button{background:#241d33;border-color:#3d3358}
+@keyframes kzodfade{from{opacity:0}to{opacity:1}}
+@keyframes kzodpop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@media (max-width:600px){
+  .kz-od-bg{align-items:flex-end;padding:0}
+  .kz-od{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:16px 16px 20px}
+}
+@media (prefers-reduced-motion:reduce){.kz-od-bg,.kz-od{animation:none}}
+/* KENZ-ORDER-VIEW end */
+
+/* KENZ-ORDER-VIEW: the row opens the window, and the address rides on the row so it is readable there */
+.tbl.tbl-ord{overflow:auto}
+.kz-ord-row{cursor:pointer}
+.kz-ord-row:focus-visible{outline:2px solid var(--c1,#7c3aed);outline-offset:-2px}
+.kz-ord-addr{color:var(--ink,#0f1b3d)!important;opacity:.72;font-size:.76rem!important}

@@ -26,6 +26,36 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
     return () => clearInterval(t)
   }, [step])
 
+  // KENZ-OTP-LINK: the code email carries a link that brings the code here in the address bar, so the
+  // code is filled in and checked on arrival - nothing to copy, nothing to type.
+  useEffect(() => {
+    const h = new URLSearchParams(location.hash.replace(/^#/, ''))
+    const c = (h.get('otp') || '').replace(/\D/g, '').slice(0, 6)
+    const who = (h.get('id') || '').trim()
+    if (c.length !== 6 || !who) return
+    try { history.replaceState(null, '', location.pathname + location.search) } catch { /* older browsers */ }
+    const channel: 'email' | 'phone' = who.includes('@') ? 'email' : 'phone'
+    setIdent(who); setTab(channel); setLeft(60)
+    setInfo({ channel, expires_in: 60, is_new: false, demo: false })
+    setStep('code')
+    // KENZ-OTP-TYPE: the code from the link drops into the boxes one digit at a time, so it reads as
+    // being typed, and then the same check runs. Reduced motion fills it in one go; a typed code is untouched.
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setCode(c); void verify(c, who); return
+    }
+    let n = 0
+    const tick = window.setInterval(() => {
+      n += 1
+      setCode(c.slice(0, n))
+      if (n >= c.length) {
+        window.clearInterval(tick)
+        window.setTimeout(() => void verify(c, who), 90)
+      }
+    }, 60)
+    return () => window.clearInterval(tick)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   async function request(e?: React.FormEvent) {
     e?.preventDefault(); setErr(''); setBusy(true)
     try {
@@ -36,19 +66,20 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
     setBusy(false)
   }
 
-  async function verify(c: string) {
+  async function verify(c: string, who?: string) {
+    const identifier = who ?? ident
     setErr(''); setStep('check'); setPhase('fan')
     const t0 = Date.now()
     setTimeout(() => setPhase('merge'), 420); setTimeout(() => setPhase('one'), 950)
     try {
-      const payload = { identifier: ident, code: c, role: info?.is_new ? role : undefined, name }
+      const payload = { identifier, code: c, role: info?.is_new ? role : undefined, name }
       let d: any
       for (let k = 0; ; k++) {  // the server may be restarting for a second: retry network failures only
         try { d = await api('/auth/otp/verify', 'POST', payload); break }
         catch (x) { if (!(x instanceof NetError) || k >= 3) throw x; await new Promise((r) => setTimeout(r, 1500)) }
       }
       await new Promise((r) => setTimeout(r, Math.max(0, 1500 - (Date.now() - t0))))
-      auth.save(d); if (ident.includes('@')) localStorage.setItem('last_email', ident.trim().toLowerCase())
+      auth.save(d); if (identifier.includes('@')) localStorage.setItem('last_email', identifier.trim().toLowerCase())
       setPhase('idle'); setStep('ok'); setTimeout(onDone, 1400)
     } catch (x) {
       await new Promise((r) => setTimeout(r, Math.max(0, 1100 - (Date.now() - t0))))
@@ -70,7 +101,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
     <div className="card otp-card">
       {step === 'id' && <form onSubmit={request}>
         <h2>دخول / إنشاء حساب</h2>
-        <p className="otp-sub">اختاري إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكيش حساب هيتعمل لك تلقائي</p>
+        <p className="otp-sub">اختر إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكش حساب هيتعمل لك تلقائي</p>
         <div className="otp-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'on' : ''} onClick={() => { setTab('email'); setIdent(auth.lastEmail); setErr('') }}>إيميل</button>
           <button type="button" role="tab" aria-selected={tab === 'phone'} className={tab === 'phone' ? 'on' : ''} onClick={() => { setTab('phone'); setIdent(''); setErr('') }}>رقم</button>
@@ -79,17 +110,17 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
           ? <label>الإيميل<input type="email" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="name@email.com" autoComplete="email" /></label>
           : <label>رقم الموبايل<input type="tel" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel" /></label>}
         {err && <div className="err">{err}</div>}
-        <button className="primary" disabled={busy}>{busy ? '...' : 'ابعتي الكود'}</button>
+        <button className="primary" disabled={busy}>{busy ? '...' : 'أرسل الكود'}</button>
         <GoogleSignIn onDone={onDone} />{/* KENZ-GOOGLE */}
         <button type="button" className="link" onClick={onBack}>الدخول بكلمة السر</button>
       </form>}
       {(step === 'code' || step === 'check') && <div>
-        <h2>اكتبي الكود</h2>
+        <h2>اكتب الكود</h2>
         <p className="otp-sub">{info?.demo ? (info?.channel === 'email' ? 'مفيش إعداد إيميل لسه، ده كود تجريبي' : info?.wa_failed ? 'واتساب مابعتش الكود، ده كود احتياطي لـ' : 'مفيش إعداد واتساب لسه، ده كود تجريبي لـ') : (info?.channel === 'email' ? 'بعتنا كود من ٦ أرقام على' : 'بعتنا كود من ٦ أرقام على واتساب رقم')} <b dir="ltr">{ident}</b></p>
         {info?.demo && <div className="otp-demo">وضع تجريبي · الكود: <b dir="ltr">{info.demo_code}</b></div>}
         {info?.is_new && <div className="otp-new">
           <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
-          <label>نوع الحساب<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">بائعة (صاحبة متجر)</option><option value="buyer">مشترية</option></select></label>
+          <label>نوع الحساب<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">بائع (صاحب متجر)</option><option value="buyer">مشتري</option></select></label>
         </div>}
         <div className={'otp-boxes ph-' + phase} key={shake} data-shake={shake > 0 && !!err} onClick={() => inp.current?.focus()}>
           {phase !== 'one' && [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className={'otp-b' + (code[i] ? ' f' : '') + (i === code.length && step === 'code' ? ' on' : '') + (err && !code ? ' bad' : '')} style={{ ['--i' as any]: i, ['--d' as any]: i - 2.5 }}>{code[i] ?? ''}</div>)}
@@ -99,7 +130,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
         {step === 'check' && <div className="otp-chip"><i /> بنتأكد من الكود...</div>}
         {err && step === 'code' && <div className="err">{err}</div>}
         <div className="otp-meta"><span>{left > 0 ? <>ينتهي خلال <b>{mm}</b></> : 'الكود انتهى'}</span>
-          <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>ابعتي كود جديد</button></div>
+          <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>أرسل كود جديد</button></div>
         <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>تغيير الإيميل أو الرقم</button>
       </div>}
       {step === 'ok' && <div className="otp-ok">

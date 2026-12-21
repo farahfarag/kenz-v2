@@ -11,9 +11,9 @@ export type PlanId = 'free' | 'pro' | 'business'
 export const PRICES: Record<PlanId, number> = { free: 0, pro: 199, business: 399 }
 
 export const PLANS: { id: PlanId; name: string; line: string; feats: string[] }[] = [
-  { id: 'free', name: 'FREE', line: 'تبدأي من غير ما تدفعي حاجة', feats: ['متجر واحد', 'المنتجات والطلبات والمخزون', 'شخص واحد على المتجر'] },
+  { id: 'free', name: 'FREE', line: 'تبدأ من غير ما تدفع حاجة', feats: ['متجر واحد', 'المنتجات والطلبات والمخزون', 'شخص واحد على المتجر'] },
   { id: 'pro', name: 'PRO', line: 'لما المتجر يبدأ يمشي', feats: ['كل حاجة في FREE', 'التقارير والأرباح يوم بيوم', 'تحليلات أعمق للمتجر'] },
-  { id: 'business', name: 'BUSINESS', line: 'أكتر من شخص على المتجر', feats: ['كل حاجة في PRO', 'مديرة تشتغل معاك', 'حد للطلبات بس', 'الصلاحيات متحسبة على السيرفر'] },
+  { id: 'business', name: 'BUSINESS', line: 'أكتر من شخص على المتجر', feats: ['كل حاجة في PRO', 'مدير يشتغل معاك', 'حد للطلبات بس', 'الصلاحيات متحسبة على السيرفر'] },
 ]
 
 export const METHODS: { id: string; ar: string; hint: string }[] = [
@@ -31,7 +31,7 @@ export type Feature = 'reports' | 'team'
 export const FEATURE_PLAN: Record<Feature, PlanId> = { reports: 'pro', team: 'business' }
 export const FEATURE_AR: Record<Feature, { name: string; why: string }> = {
   reports: { name: 'التقارير والأرباح', why: 'الأرباح يوم بيوم، هامش الربح، والتحليلات' },
-  team: { name: 'أكتر من شخص على المتجر', why: 'مديرة تشتغل معاك أو حد للطلبات بس، بصلاحيات متحسبة على السيرفر' },
+  team: { name: 'أكتر من شخص على المتجر', why: 'مدير يشتغل معاك أو حد للطلبات بس، بصلاحيات متحسبة على السيرفر' },
 }
 const RANK: Record<string, number> = { free: 0, pro: 1, business: 2 }
 export const planAllows = (plan: string, f: Feature) => (RANK[plan] ?? 0) >= RANK[FEATURE_PLAN[f]]
@@ -54,7 +54,7 @@ export function LockedPage({ feature, onGo }: { feature: Feature; onGo?: () => v
     <h2>{f.name}</h2>
     <p className="muted">{f.why}</p>
     <p className="muted">الصفحة دي بتتفتح على باقة <b>{planFor(feature)}</b>. باقي المتجر شغال عادي على باقتك الحالية.</p>
-    <button className="primary" onClick={onGo}>افتحيها مع {planFor(feature)}</button>
+    <button className="primary" onClick={onGo}>افتحها مع {planFor(feature)}</button>
   </div>
 }
 
@@ -112,13 +112,13 @@ export function PlanStep({ onDone }: { onDone: (plan: PlanId, method: string | n
   const [paying, setPaying] = useState(false)
   const free = picked === 'free'
   return <div className="card kz-onboard">
-    <h2>اختاري باقتك</h2>
-    <p className="muted">الباقة هي اللي بتحدد المتجر بيشتغل إزاي. تقدري تغيريها في أي وقت من الإعدادات.</p>
+    <h2>اختر باقتك</h2>
+    <p className="muted">الباقة هي اللي بتحدد المتجر بيشتغل إزاي. تقدر تغيرها في أي وقت من الإعدادات.</p>
     <PlanCards value={picked} onPick={(p) => { setPicked(p); setPaying(false) }} />
-    {!picked && <p className="muted kz-hint">اختاري باقة الأول عشان نكمل.</p>}
+    {!picked && <p className="muted kz-hint">اختر باقة الأول عشان نكمل.</p>}
     {picked && !paying && <div className="row kz-payact">
       <button className="primary" onClick={() => (free ? onDone('free', null) : setPaying(true))}>
-        {free ? 'كملي من غير دفع' : `كملي للدفع · ${PRICES[picked]} ج`}
+        {free ? 'كمّل من غير دفع' : `كمّل للدفع · ${PRICES[picked]} ج`}
       </button>
     </div>}
     {picked && paying && <PayStep plan={picked} onPay={(m) => onDone(picked, m)} onBack={() => setPaying(false)} />}
@@ -161,16 +161,16 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
     <div className="kz-subhead">
       <div>
         <h3>الاشتراك</h3>
-        <p className="muted">إنتي على باقة <b>{planName(t.plan)}</b>{PRICES[t.plan] ? ` · ${PRICES[t.plan]} ج في الشهر` : ' · مجاناً'}.</p>
+        <p className="muted">أنت على باقة <b>{planName(t.plan)}</b>{PRICES[t.plan] ? ` · ${PRICES[t.plan]} ج في الشهر` : ' · مجاناً'}.</p>
       </div>
       <span className="kz-chip">{planName(t.plan)}</span>
     </div>
 
     {!t.is_owner
-      ? <p className="muted">الباقة دي صاحبة المتجر بس اللي تغيّرها. إنتي شغالة على المتجر ده بصلاحياتك.</p>
+      ? <p className="muted">الباقة دي صاحب المتجر بس اللي تغيّرها. أنت شغال على المتجر ده بصلاحياتك.</p>
       : <>
         <PlanCards value={picked} onPick={pick} busy={busy} current={t.plan} />
-        {!paying && <p className="muted kz-hint">دوسي على أي باقة تانية لتغيير الاشتراك. التغيير بيسري على المتجر على طول.</p>}
+        {!paying && <p className="muted kz-hint">دوس على أي باقة تانية لتغيير الاشتراك. التغيير بيسري على المتجر على طول.</p>}
         {picked && paying && <PayStep plan={picked} busy={busy} onPay={(m) => commit(picked, m)} onBack={() => { setPaying(false); setPicked(t.plan) }} />}
         {t.last_payment && <p className="muted kz-last">آخر دفعة: {planName(t.last_payment.plan)} · {t.last_payment.amount} ج · {METHOD_AR[t.last_payment.method] ?? t.last_payment.method} · {t.last_payment.at.slice(0, 10)}</p>}
       </>}

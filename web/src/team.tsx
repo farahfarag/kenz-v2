@@ -8,7 +8,7 @@ import { planName } from './plan'
 type Person = { id: number; name: string; email: string; role: string; status: string; you: boolean }
 type TeamT = { plan: string; role: string; is_owner: boolean; can_manage: boolean; people: Person[]; caps: string[] }
 
-const ROLE_AR: Record<string, string> = { owner: 'صاحبة المتجر', manager: 'مديرة', orders: 'طلبات بس' }
+const ROLE_AR: Record<string, string> = { owner: 'صاحب المتجر', manager: 'مدير', orders: 'طلبات بس' }
 const ROLE_WHAT: Record<string, string> = {
   owner: 'كل حاجة، وهي الوحيدة اللي تضيف أو تشيل حد',
   manager: 'تعدل المنتجات والطلبات والمصاريف وإعدادات المتجر',
@@ -67,7 +67,7 @@ export function Team() {
     <div className="card kz-team-head">
       <div>
         <h3>أكتر من شخص على المتجر</h3>
-        <p className="muted">المتجر الكبير مش شخص واحد. حددي كل واحد بيعمل إيه، والصلاحيات بتتنفذ على السيرفر مش على الشاشة بس.</p>
+        <p className="muted">المتجر الكبير مش شخص واحد. حدّد كل واحد بيعمل إيه، والصلاحيات بتتنفذ على السيرفر مش على الشاشة بس.</p>
       </div>
       <span className={'kz-chip' + (business ? '' : ' dim')}>{planName(team.plan)}</span>
     </div>
@@ -82,7 +82,7 @@ export function Team() {
             {team.people.map((p) => <div key={p.role + p.email + p.id} className={'kz-person' + (p.status === 'invited' ? ' invited' : '')}>
               <span className="kz-av">{(p.name || p.email || '؟')[0].toUpperCase()}</span>
               <div className="kz-who">
-                <b>{p.name || p.email.split('@')[0]} {p.you && <span className="kz-you">إنتي</span>}
+                <b>{p.name || p.email.split('@')[0]} {p.you && <span className="kz-you">أنت</span>}
                   {p.status === 'invited' && <span className="kz-pending">دعوة مستنية</span>}</b>
                 <small dir="ltr">{p.email}</small>
                 <small className="muted">{ROLE_WHAT[p.role]}</small>
@@ -91,7 +91,7 @@ export function Team() {
                 ? <div className="kz-tools">
                   <select className={'kz-rolepick ' + p.role} value={p.role} disabled={busy}
                     onChange={(e) => changeRole(p, e.target.value)} aria-label={'دور ' + (p.name || p.email)}>
-                    <option value="manager">مديرة</option>
+                    <option value="manager">مدير</option>
                     <option value="orders">طلبات بس</option>
                   </select>
                   <button type="button" className="kz-del" disabled={busy} onClick={() => remove(p)}>شيلها</button>
@@ -106,8 +106,8 @@ export function Team() {
           <div className="kz-matrix" role="table">
             <div className="kz-mrow kz-mhead" role="row">
               <span role="columnheader" />
-              <span role="columnheader">صاحبة المتجر</span>
-              <span role="columnheader">مديرة</span>
+              <span role="columnheader">صاحب المتجر</span>
+              <span role="columnheader">مدير</span>
               <span role="columnheader">طلبات بس</span>
             </div>
             {CAPS.map(([cap, label]) => <div key={cap} className="kz-mrow" role="row">
@@ -119,12 +119,12 @@ export function Team() {
         </div>
 
         {owner && <form className="card" onSubmit={invite}>
-          <h3>ضيفي حد للمتجر</h3>
+          <h3>ضيف حد للمتجر</h3>
           <div className="grid">
             <label>إيميلها<input type="email" required dir="ltr" autoComplete="off" placeholder="name@example.com"
               value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <label>دورها<select value={role} onChange={(e) => setRolePick(e.target.value)}>
-              <option value="manager">مديرة</option>
+              <option value="manager">مدير</option>
               <option value="orders">طلبات بس</option>
             </select></label>
           </div>
@@ -133,13 +133,13 @@ export function Team() {
         </form>}
     {!owner && <div className="card kz-leave">
       <div>
-        <h3>إنتي على المتجر ده</h3>
-        <p className="muted">دورك: {ROLE_AR[team.role]}. لو خرجتي مش هتشوفي المتجر تاني غير لو صاحبته ضافتك من جديد.</p>
+        <h3>أنت على المتجر ده</h3>
+        <p className="muted">دورك: {ROLE_AR[team.role]}. لو خرجت مش هتشوف المتجر تاني غير لو صاحبه ضافك من جديد.</p>
       </div>
       <button type="button" className="danger" disabled={busy} onClick={() => {
-        if (!confirm('تخرجي من المتجر؟')) return
+        if (!confirm('تخرج من المتجر؟')) return
         run(async () => { await api('/team/leave', 'POST'); location.reload() })
-      }}>اخرجي من المتجر</button>
+      }}>اخرج من المتجر</button>
     </div>}
   </section>
 }

@@ -62,7 +62,7 @@ export function initRipple() {
 export function successCheck(text = '✓') {
   const close = (el: HTMLElement) => { el.classList.add('out'); setTimeout(() => el.remove(), 400) }
   const o = document.createElement('div'); o.className = 'okpop'
-  o.innerHTML = `<div class="okbox"><svg viewBox="0 0 52 52" width="96" height="96"><circle class="okc" cx="26" cy="26" r="23" fill="none"/><path class="okp" fill="none" d="M15 27l8 8 15-17"/></svg><b></b><small>دوسي في أي مكان للإغلاق</small></div>`
+  o.innerHTML = `<div class="okbox"><svg viewBox="0 0 52 52" width="96" height="96"><circle class="okc" cx="26" cy="26" r="23" fill="none"/><path class="okp" fill="none" d="M15 27l8 8 15-17"/></svg><b></b><small>دوس في أي مكان للإغلاق</small></div>`
   o.querySelector('b')!.textContent = text
   o.onclick = () => close(o)
   document.body.appendChild(o)

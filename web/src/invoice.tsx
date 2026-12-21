@@ -1,5 +1,7 @@
 // KENZ-INVOICE: a printable invoice for one order. It opens in its own tab, reads the order with the
 // seller's saved login, and prints to A4; "Save as PDF" in the print window is the PDF she sends on.
+// KENZ-INVOICE-2: everything about the order on one sheet, spaced out - customer, phone, delivery
+// address in its own box, every item, the payment and the deposit - instead of a squeezed table.
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './invoice.css'
@@ -17,27 +19,39 @@ type Inv = {
 }
 
 const AR: Record<string, string> = {
-  invoice: 'فاتورة', order: 'طلب', date: 'التاريخ', customer: 'العميلة', phone: 'التليفون', address: 'العنوان',
+  invoice: 'فاتورة', order: 'طلب', date: 'التاريخ', customer: 'العميل', phone: 'التليفون', address: 'العنوان',
   item: 'المنتج', qty: 'الكمية', price: 'السعر', line: 'الإجمالي', total: 'الإجمالي',
   payment: 'طريقة الدفع', status: 'حالة الطلب', note: 'ملاحظات', deposit: 'العربون المطلوب', thanks: 'شكراً لتعاملك معنا',
-  print: 'طباعة / حفظ PDF', hint: 'من نافذة الطباعة اختاري «Save as PDF» عشان تنزّلي الفاتورة وتبعتيها للعميلة.',
-  none: 'مفيش', login: 'افتحي الفاتورة من داخل حسابك على كنز.', loading: 'بجهز الفاتورة...', missing: 'الطلب مش موجود',
+  print: 'تحميل PDF', hint: 'هتفتح نافذة الطباعة: اختار «Save as PDF» وينزل الملف على جهازك.',
+  none: 'مفيش', login: 'افتح الفاتورة من داخل حسابك على كنز.', loading: 'بجهز الفاتورة...', missing: 'الطلب مش موجود',
+  details: 'بيانات الطلب', delivery: 'عنوان التوصيل', items_h: 'المنتجات', pay: 'الدفع', subtotal: 'الإجمالي الفرعي',
+  deposit_pct: 'نسبة العربون', deposit_to: 'العربون يتبعت على', proof: 'صورة التحويل', source: 'مصدر الطلب',
+  empty_addr: 'مفيش عنوان مسجل على الطلب ده', updated: 'آخر تحديث', store_contacts: 'تواصل مع المتجر',
 }
 const EN: Record<string, string> = {
   invoice: 'Invoice', order: 'Order', date: 'Date', customer: 'Customer', phone: 'Phone', address: 'Address',
   item: 'Item', qty: 'Qty', price: 'Price', line: 'Amount', total: 'Total',
   payment: 'Payment', status: 'Order status', note: 'Notes', deposit: 'Deposit due', thanks: 'Thank you for your order',
-  print: 'Print / Save PDF', hint: 'In the print window choose "Save as PDF" to download the invoice and send it to the customer.',
+  print: 'Download PDF', hint: 'The print window opens: choose "Save as PDF" and the file lands on your device.',
   none: 'None', login: 'Open the invoice from inside your Kenz account.', loading: 'Preparing the invoice...', missing: 'Order not found',
+  details: 'Order details', delivery: 'Delivery address', items_h: 'Items', pay: 'Payment', subtotal: 'Subtotal',
+  deposit_pct: 'Deposit percent', deposit_to: 'Send the deposit to', proof: 'Transfer receipt', source: 'Order source',
+  empty_addr: 'No address recorded on this order', updated: 'Last update', store_contacts: 'Contact the store',
 }
 const T = LANG === 'en' ? EN : AR
 const PAY_M: Record<string, string> = { cod: LANG === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام', deposit: LANG === 'en' ? 'Deposit' : 'عربون', online: LANG === 'en' ? 'Online (demo)' : 'دفع أونلاين (تجريبي)' }
 const PAY_S: Record<string, string> = { unpaid: LANG === 'en' ? 'Not paid yet' : 'لسه مدفوعش', deposit_pending: LANG === 'en' ? 'Deposit pending' : 'مستني العربون', deposit_received: LANG === 'en' ? 'Deposit received' : 'العربون وصل', paid: LANG === 'en' ? 'Paid' : 'مدفوع' }
 const ST: Record<string, string> = { new: LANG === 'en' ? 'New' : 'جديد', shipped: LANG === 'en' ? 'Shipped' : 'اتشحن', delivered: LANG === 'en' ? 'Delivered' : 'اتسلم', canceled: LANG === 'en' ? 'Canceled' : 'اتلغى' }
+const SRC: Record<string, string> = { website: LANG === 'en' ? 'The website' : 'الموقع', instagram: LANG === 'en' ? 'Instagram' : 'إنستجرام', whatsapp: LANG === 'en' ? 'WhatsApp' : 'واتساب', other: LANG === 'en' ? 'Other' : 'تانية' }
 const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ${LANG === 'en' ? 'EGP' : 'ج'}`
 const day = (iso: string) => {
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
-  return isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' })
+  // the isolate marks keep "20 ديسمبر 2026" from flipping around inside the RTL page
+  return isNaN(d.getTime()) ? iso.slice(0, 10) : '\u2068' + d.toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }) + '\u2069'
+}
+
+function Field({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {
+  return <div className="inv-field"><span>{k}</span><b dir={ltr ? 'ltr' : undefined}>{v}</b></div>
 }
 
 function Invoice() {
@@ -47,6 +61,7 @@ function Invoice() {
   useEffect(() => {
     document.documentElement.lang = LANG
     document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl'
+    document.title = `${T.invoice} · Kenz`
     if (!TOKEN) { setErr(T.login); return }
     if (!id) { setErr(T.missing); return }
     fetch(`${BASE}/orders/${id}/invoice`, { headers: { Authorization: `Bearer ${TOKEN}` } })
@@ -64,44 +79,70 @@ function Invoice() {
       <header className="inv-head">
         <div className="inv-store">
           {d.store.logo_url ? <img src={d.store.logo_url} alt="" /> : <div className="inv-logo-ph">{d.store.name.slice(0, 1)}</div>}
-          <div><b>{d.store.name}</b>{d.store.description && <span>{d.store.description}</span>}</div>
+          <div className="inv-store-t"><b>{d.store.name}</b>{d.store.description && <span>{d.store.description}</span>}</div>
         </div>
         <div className="inv-title">
           <h1>{T.invoice}</h1>
           <div className="inv-no">#{d.order.id}</div>
-          <div className="inv-date">{T.date}: {day(d.order.date)}</div>
+          <div className="inv-date">{day(d.order.date)}</div>
         </div>
       </header>
-      <section className="inv-two">
-        <div>
+
+      <section className="inv-grid">
+        <div className="inv-box">
           <h3>{T.customer}</h3>
-          <div>{d.order.customer_name}</div>
-          <div dir="ltr">{d.order.customer_phone}</div>
-          <div>{d.order.address}</div>
+          <Field k={LANG === 'en' ? 'Name' : 'الاسم'} v={d.order.customer_name || '—'} />
+          <Field k={T.phone} v={d.order.customer_phone || '—'} ltr />
         </div>
-        <div>
-          <h3>{T.payment}</h3>
-          <div>{PAY_M[d.order.payment_method] ?? d.order.payment_method} · {PAY_S[d.order.payment_status] ?? d.order.payment_status}</div>
-          <div>{T.status}: {ST[d.order.status] ?? d.order.status}</div>
-          {d.deposit_due > 0 && <div className="inv-dep">{T.deposit}: <b>{money(d.deposit_due)}</b></div>}
+        <div className="inv-box">
+          <h3>{T.details}</h3>
+          <Field k={T.status} v={ST[d.order.status] ?? d.order.status} />
+          <Field k={T.source} v={SRC[d.order.source] ?? d.order.source} />
         </div>
       </section>
-      <table className="inv-table">
-        <thead><tr><th>{T.item}</th><th>{T.qty}</th><th>{T.price}</th><th>{T.line}</th></tr></thead>
-        <tbody>
-          {d.items.map((i, k) => <tr key={k}>
-            <td>{i.name}{i.color ? ` · ${i.color}` : ''}</td>
-            <td>{i.quantity}</td>
-            <td>{money(i.unit_price)}</td>
-            <td>{money(i.line_total)}</td>
-          </tr>)}
-        </tbody>
-        <tfoot><tr><td colSpan={3}>{T.total}</td><td>{money(d.total)}</td></tr></tfoot>
-      </table>
+
+      <section className="inv-addr">
+        <h3>{T.delivery}</h3>
+        <p>{d.order.address || T.empty_addr}</p>
+      </section>
+
+      <section className="inv-pay">
+        <h3>{T.pay}</h3>
+        <div className="inv-pay-row">
+          <Field k={T.payment} v={PAY_M[d.order.payment_method] ?? d.order.payment_method} />
+          <Field k={LANG === 'en' ? 'Payment status' : 'حالة الدفع'} v={PAY_S[d.order.payment_status] ?? d.order.payment_status} />
+          {d.deposit_due > 0 && <Field k={T.deposit} v={money(d.deposit_due)} />}
+          {d.deposit_due > 0 && <Field k={T.deposit_pct} v={`${d.store.deposit_percent}%`} />}
+        </div>
+        {d.order.payment_method === 'deposit' && d.store.deposit_info && <div className="inv-line">
+          <span>{T.deposit_to}</span><b dir="ltr">{d.store.deposit_info}</b></div>}
+        {d.order.has_proof && <div className="inv-line"><span>{T.proof}</span><b>{LANG === 'en' ? 'Attached to the order' : 'مرفوعة مع الطلب'}</b></div>}
+      </section>
+
+      <section className="inv-items">
+        <h3>{T.items_h}</h3>
+        <table className="inv-table">
+          <thead><tr><th>{T.item}</th><th>{T.qty}</th><th>{T.price}</th><th>{T.line}</th></tr></thead>
+          <tbody>
+            {d.items.map((i, k) => <tr key={k}>
+              <td>{i.name}{i.color ? <span className="inv-color"> ({i.color})</span> : ''}</td>
+              <td>{i.quantity}</td>
+              <td>{money(i.unit_price)}</td>
+              <td>{money(i.line_total)}</td>
+            </tr>)}
+          </tbody>
+        </table>
+        <div className="inv-total"><span>{T.total}</span><b>{money(d.total)}</b></div>
+      </section>
+
       {d.order.note && <section className="inv-note"><h3>{T.note}</h3><p>{d.order.note}</p></section>}
+
       <footer className="inv-foot">
-        <span>{T.thanks}</span>
-        <span>{d.store.name}{d.store.contacts.length ? ` · ${d.store.contacts.map((c) => c.v).join(' · ')}` : ''}</span>
+        <div>
+          <b>{T.thanks}</b>
+          {d.store.contacts.length > 0 && <div className="inv-contacts">{T.store_contacts}: {d.store.contacts.map((c) => c.v).join(' · ')}</div>}
+        </div>
+        <div className="inv-brand">Kenz</div>
       </footer>
     </div>}
   </div>

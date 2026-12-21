@@ -24,15 +24,15 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new NetError('مش قادر أوصل للسيرفر. اتأكدي إن شاشة الباك إند شغالة وجربي تاني')
+    throw new NetError('مش قادر أوصل للسيرفر. اتأكد إن شاشة الباك إند شغالة وجرّب تاني')
   }
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => ({}))
   if (res.status === 401 && auth.token && !path.startsWith('/auth/')) { auth.clear(); location.reload() }
   if (!res.ok) {
-    if (res.status >= 500) throw new Error('حصل خطأ في السيرفر. جربي تاني بعد ثواني')
+    if (res.status >= 500) throw new Error('حصل خطأ في السيرفر. جرّب تاني بعد ثواني')
     const d = data.detail
-    throw new Error(typeof d === 'string' ? errText(d) : Array.isArray(d) ? 'بيانات غلط: راجعي الحقول' : 'حصل خطأ')
+    throw new Error(typeof d === 'string' ? errText(d) : Array.isArray(d) ? 'بيانات غلط: راجع الحقول' : 'حصل خطأ')
   }
   return data as T
 }

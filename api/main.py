@@ -346,7 +346,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     now = datetime.utcnow()
     fails = [t for t in _FAILS.get(key, []) if t > now - timedelta(minutes=10)]
     if len(fails) >= 5:
-        raise HTTPException(429, "محاولات كتير. جربي بعد 10 دقايق أو ادخلي بكود")
+        raise HTTPException(429, "محاولات كتير. جرّب بعد 10 دقايق أو ادخل بكود")
     u = db.scalar(select(m.User).where(m.User.email == key))
     if not u or not check_pw(body.password, u.password_hash):
         _FAILS[key] = fails + [now]
@@ -484,7 +484,7 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
     s.name, s.description, s.logo_url = body.name, body.description, body.logo_url
     pm = [x for x in PAY if x in body.payment_methods]
     if "deposit" in pm and not body.deposit_info.strip():
-        raise HTTPException(422, "اكتبي بيانات استلام العربون (رقم أو حساب)")
+        raise HTTPException(422, "اكتب بيانات استلام العربون (رقم أو حساب)")
     s.payment_methods = ",".join(pm); s.deposit_info = body.deposit_info.strip(); s.deposit_percent = body.deposit_percent
     # KENZ-ADDITIONS: keep only known platforms with a value, so a stray row cannot show up on the store page.
     # None means the screen did not send this field, and the saved accounts stay as they are.
