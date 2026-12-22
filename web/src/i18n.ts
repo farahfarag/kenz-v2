@@ -89,6 +89,7 @@ const EN: Record<string, string> = {
   "اسم العميل": "Customer name",
   "اسم اللون (مثلاً أحمر)": "Color name (e.g. red)",
   "اسم المتجر": "Store name",
+  "افتح Gmail": "Open Gmail",
   "اشتري من متاجر موثوقة في مكان واحد.": "Shop from trusted stores in one place.",
   "اعمل متجرك": "Create your store",
   "اكتشف منتجات حلوة": "Discover lovely products",
