@@ -606,6 +606,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [zoom, setZoom] = useState('')      // KENZ-PROOF: the transfer receipt opened full size
   const [detail, setDetail] = useState<OrderT | null>(null)  // KENZ-ORDER-VIEW: the order opened as a window
   const [del, setDel] = useState<OrderT | null>(null)  // KENZ-DELETE: the order waiting for a yes
+  const [delBusy, setDelBusy] = useState(false)        // KENZ-DELETE-FEEDBACK: one delete at a time, and it says so
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   useEffect(() => { load() }, [filter])
@@ -644,13 +645,19 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   // KENZ-DELETE: the order is gone for good - the server drops the row, returns its items to stock,
   // and the table loses it without a reload.
   async function removeOrder(o: OrderT) {
+    if (delBusy) return                       // a second tap does nothing while the first is working
+    setDelBusy(true); setErr('')
     try {
       await api(`/orders/${o.id}`, 'DELETE')
       setDel(null); setDetail(null)
       setOrders((list) => list.filter((x) => x.id !== o.id))
       successCheck(t('تم مسح الطلب'))
       load()
-    } catch (x) { setErr((x as Error).message); setDel(null) }
+    } catch {
+      // whatever the server said, the one thing she needs to know is that it is still there
+      setErr(getLang() === 'en' ? 'The order was not deleted. Please try again.' : 'الاوردر ماتمسحش. جرّب تاني.')
+      setDel(null)
+    } finally { setDelBusy(false) }
   }
   return <section>
     <div className="bar"><h3 className="bar-t">الطلبات <span className="cnt">{orders.length}</span></h3>{canCreate && <button className="primary" onClick={() => setOpen(!open)}>{open ? 'إلغاء' : '+ طلب من إنستجرام / واتساب'}</button>}</div>
@@ -698,7 +705,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
             </div>}
             <button className="btn-sm" onClick={() => window.open(`${location.origin}/invoice.html?order=${o.id}`, '_blank')} title={t('فاتورة للعميل (PDF)')}>{t('فاتورة')}</button>
             <button type="button" className="kz-stbtn kz-delbtn" title={t('مسح الاوردر')} aria-label={t('مسح الاوردر')}
-              onClick={() => setDel(o)}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg></button>
+              disabled={delBusy} onClick={() => setDel(o)}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg></button>
           </div>
         </div>)}
       </div>}
@@ -718,7 +725,9 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
         <p>{getLang() === 'en' ? 'This cannot be undone. Its items go back to stock.' : 'مفيش رجوع بعد كده. المنتجات هترجع للمخزون.'}</p>
         <div className="kz-cf-acts">
           <button type="button" className="kz-cf-no" onClick={() => setDel(null)}>{t('إلغاء')}</button>
-          <button type="button" className="kz-cf-yes" onClick={() => removeOrder(del)}>{t('امسح خالص')}</button>
+          <button type="button" className="kz-cf-yes" disabled={delBusy} onClick={() => removeOrder(del)}>
+            {delBusy ? <><span className="kz-spin" aria-hidden="true" />{getLang() === 'en' ? 'Deleting…' : 'بيتمسح…'}</> : t('امسح خالص')}
+          </button>
         </div>
       </div>
     </div>}

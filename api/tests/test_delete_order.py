@@ -1,6 +1,17 @@
 import os, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
 from fastapi.testclient import TestClient
+import db as _db
+from sqlalchemy import event
+
+
+# KENZ-DELETE-FK: the live database is Postgres, which enforces foreign keys. SQLite does not unless
+# asked, so without this the suite would pass while the live delete failed with a foreign key error.
+@event.listens_for(_db.engine, "connect")
+def _fk_on(c, r):
+    c.execute("PRAGMA foreign_keys=ON")
+
+
 from main import app
 
 c = TestClient(app)

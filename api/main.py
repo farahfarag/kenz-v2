@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 from sqlalchemy.orm import Session
 
 from db import Base, engine, get_db
@@ -650,7 +650,12 @@ def delete_order(oid: int, s: m.Store = Depends(seller_store), db: Session = Dep
         if p and o.status != "canceled":
             move_stock(db, p, it.quantity, f"delete order {o.id}")
             restocked += it.quantity
-        db.delete(it)
+    # KENZ-DELETE-FK: the items go first, in one statement, then the order. Without relationships
+    # SQLAlchemy does not know which table depends on which, and on a database that enforces the
+    # foreign key (Neon/Postgres) deleting the order first fails with a foreign key error - that is
+    # the 500 she saw on the live site. SQLite only hid it because it does not enforce keys by default.
+    db.execute(delete(m.OrderItem).where(m.OrderItem.order_id == o.id))
+    db.flush()
     db.delete(o)
     db.commit()
     return {"ok": True, "id": oid, "restocked": restocked}
