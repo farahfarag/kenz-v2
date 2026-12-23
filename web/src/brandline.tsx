@@ -9,8 +9,10 @@ export function BrandLine({ hero = false, className = '' }: { hero?: boolean; cl
   if (hero) {
     return <h1 className={'hero-bl ' + (ar ? '' : 'bl-en ') + className}>
       <span className="l1">{ar ? 'كل مشروع صغير' : 'Every small business'}</span>{' '}
-      <span className="l2">{ar ? 'جواه ' : 'holds a '}<em>{ar ? 'كنز' : 'treasure'}</em>.</span>
+      {/* the accent word and its full stop stay on one line, so a narrow screen never leaves the
+          dot alone under the word */}
+      <span className="l2">{ar ? 'جواه ' : 'holds a '}<span className="nw"><em>{ar ? 'كنز' : 'treasure'}</em>.</span></span>
     </h1>
   }
-  return <span className={'bl ' + className}>{ar ? 'كل مشروع صغير جواه ' : 'Every small business holds a '}<em>{ar ? 'كنز' : 'treasure'}</em>.</span>
+  return <span className={'bl ' + className}>{ar ? 'كل مشروع صغير جواه ' : 'Every small business holds a '}<span className="nw"><em>{ar ? 'كنز' : 'treasure'}</em>.</span></span>
 }

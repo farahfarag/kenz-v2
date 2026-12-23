@@ -218,7 +218,10 @@ html[data-mode="dark"] .market .mhead{background:rgba(10,6,20,.72)}
 .market .mhead .logo{font-size:21px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:9px;background:none;border:0}
 .market .msearchwrap{flex:1;max-width:520px;margin-inline:auto;height:44px;border-radius:13px;background:var(--surface2);
   border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px}
-.market .msearch{background:none;border:0;padding:0;height:100%;font-size:13px;font-weight:600;width:100%}
+/* the field keeps clear of its magnifier: the icon sits at the left edge, so the text needs room
+   there or a longer English placeholder runs under it (visible at 390) */
+.market .msearch{background:none;border:0;padding:0;padding-inline:42px 14px;height:100%;font-size:13px;font-weight:600;width:100%;
+  text-overflow:ellipsis}
 .market .msearch:focus{box-shadow:none}
 .market .macts{display:flex;align-items:center;gap:9px}
 .market .mact{background:var(--surface2);border:1px solid var(--line);border-radius:12px;height:40px;padding:0 14px;
@@ -310,7 +313,7 @@ html[data-mode="dark"] .landing .blobs{display:none}
 .landing .lhead .logo{font-size:23px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:11px}
 .landing .hero{display:grid;grid-template-columns:1fr 620px;gap:40px;align-items:center;padding:40px 64px 24px;min-height:600px}
 .landing .hero-text h1{font-size:88px;line-height:1.05;font-weight:900;letter-spacing:-2px;margin:0;color:var(--ink)}
-.landing .hero-text h1 .l2,.landing .hero-text h1 em{background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
+.landing .hero-text h1 em{background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
 html[data-mode="dark"] .landing .hero-text h1{text-shadow:0 20px 60px color-mix(in srgb,var(--c2) 35%,transparent)}
 .landing .hero-text p{font-size:18px;line-height:1.95;font-weight:500;color:var(--dim);max-width:540px;margin-top:22px}
 .landing .cta{display:flex;gap:14px;margin-top:34px}
@@ -369,7 +372,12 @@ html[data-mode="light"] .landing .hero-art .mock{background:#fff;border-color:#d
 .landing .hero{background:none;border:0;box-shadow:none;border-radius:0;max-width:1280px;margin:0 auto;padding:48px 64px 24px}
 .hero-bl{margin:0;color:var(--ink)}
 .hero-bl .l1{display:block;color:var(--ink)}
-.hero-bl .l2{display:block;background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-bl .l2{display:block;color:var(--ink)}
+/* KENZ-BRANDLINE-ONE-WORD: only the accent word carries the gradient. The second line used to be
+   painted whole, so «جواه كنز» (and "holds a treasure") was all pink; the sentence around it is
+   page ink now and just «كنز» / "treasure" keeps the colour. */
+.hero-bl .l2 em{font-style:normal;background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.bl .nw,.hero-bl .l2 .nw{white-space:nowrap}
 .landing .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:1280px;margin:10px auto 0;padding:0 64px 40px}
 .landing .part{background:var(--k-card);border:1px solid var(--line);border-radius:18px;padding:22px 20px;text-align:start;
   box-shadow:var(--k-shadow-card);backdrop-filter:blur(18px)}
@@ -416,7 +424,7 @@ html[data-mode="dark"] .app aside{background:linear-gradient(180deg,rgba(24,15,4
 html[data-mode="light"] .app aside{background:linear-gradient(180deg,#fff,#f3f7ff);border-inline-end:1px solid var(--line)}
 
 /* the accent reads on white too, and the login panel keeps its own width (her old aside rule is 210px) */
-html[data-mode="light"] .hero-bl .l2,
+html[data-mode="light"] .hero-bl .l2 em,
 html[data-mode="light"] .bl em,
 html[data-mode="light"] .lb-line em{background:linear-gradient(95deg,color-mix(in srgb,var(--c1) 84%,#1b1024) 0%,color-mix(in srgb,var(--c2) 78%,#1b1024) 55%,color-mix(in srgb,var(--c2) 88%,#1b1024) 100%);
   -webkit-background-clip:text;background-clip:text;color:transparent}
@@ -865,4 +873,70 @@ html[data-mode="dark"] body .kz-form{background:var(--bg)!important;border-top-c
 @media (min-width:1081px){
   html[lang="en"] .tbl-ord .acts{row-gap:6px}
   html[lang="en"] .tbl-ord .kz-stbtns{order:-1;flex:1 1 100%;justify-content:flex-end}
+}
+
+/* ---------- KENZ-RESP-HEADER: the market's top bar on a phone and a tablet ----------
+   Below 860 the bar was one flex row that could not fit: at 390 the first button was clipped off
+   the left edge, and at 768 it wrapped into two ragged rows with a full-width empty-looking search.
+   It is a two-row grid now - menu, wordmark and search on the first line, the actions on the second
+   as a scrollable strip - so nothing is ever cut off. */
+@media (max-width:860px){
+  html body .market .mhead{display:grid;height:auto;min-height:0;padding:8px 12px;gap:8px 10px;
+    grid-template-columns:auto auto minmax(0,1fr);
+    grid-template-areas:"burger logo search" "acts acts acts";align-items:center}
+  html body .market .mhead .mburger{grid-area:burger}
+  html body .market .mhead .logo{grid-area:logo;font-size:16px;gap:7px;white-space:nowrap}
+  html body .market .msearchwrap{grid-area:search;max-width:none;margin:0;height:40px;min-width:0}
+  html body .market .mhead .liveoff{display:none}
+  html body .market .macts{grid-area:acts;margin:0;gap:6px;flex-wrap:nowrap;overflow-x:auto;
+    scrollbar-width:none;-ms-overflow-style:none;padding-bottom:1px}
+  html body .market .macts::-webkit-scrollbar{display:none}
+  html body .market .mact{flex:0 0 auto;height:36px;padding:0 12px;font-size:12px}
+  html body .market .mact.sq{width:36px;padding:0}
+  html body .market .msearch{font-size:12.5px;padding-inline:38px 12px}
+}
+@media (max-width:460px){
+  html body .market .mhead{grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"burger logo" "search search" "acts acts"}
+  /* the phone is too narrow for a scrolling strip - the last button sat half outside the edge,
+     so the actions wrap onto two tidy lines and every one of them stays visible */
+  html body .market .macts{flex-wrap:wrap;overflow:visible;row-gap:6px}
+}
+
+/* ---------- KENZ-RESP-AUTH: the login and the code screen on a phone and a tablet ----------
+   Two rules fought here: the 1100px query above hid the brand column, but a later rule set the
+   shell back to 1fr 1fr at every width, so the form was squeezed into one 195px column with an
+   empty column beside it. The card, the heading and the Google button all broke inside that
+   width. Below 1100 the shell is one column again and the form takes the screen, with the card
+   at a comfortable width and a real margin. */
+@media (max-width:1100px){
+  html body .login-shell{grid-template-columns:minmax(0,1fr);overflow:visible}
+  html body .login-shell>.wrap.narrow{grid-column:1;order:1;max-width:560px;width:100%;
+    margin:0 auto;padding:28px 18px 36px;justify-content:center}
+  html body .login-shell>.login-brand{display:none}
+  html body .wrap.narrow .otp-card{padding:20px 18px 18px}
+}
+@media (max-width:560px){
+  /* on a phone the card starts at the top: with the keyboard open there is no room to centre it */
+  html body .login-shell>.wrap.narrow{justify-content:flex-start;padding:24px 16px 32px}
+  html body .wrap.narrow .kz-brandh{font-size:30px}
+  html body .wrap.narrow .kz-brandh svg{width:24px;height:24px}
+  html body .wrap.narrow .login-bl{font-size:20px;line-height:1.45;margin:8px 0 2px}
+  html body .wrap.narrow h2{font-size:18px;letter-spacing:-.2px;white-space:nowrap}
+  html body .wrap.narrow .otp-sub{font-size:12px;line-height:1.65;margin-bottom:14px}
+  html body .wrap.narrow .otp-card{padding:16px 14px 14px;border-radius:16px}
+  html body .wrap.narrow .otp-tabs button{height:38px;font-size:12px}
+  /* the field is LTR inside an RTL page: it needs its own room, and 16px keeps a phone from zooming in */
+  html body .wrap.narrow input[dir="ltr"]{font-size:16px;letter-spacing:.1px}
+  html body .wrap.narrow .gbtn{font-size:12.5px;white-space:nowrap;gap:8px;height:44px}
+  html body .wrap.narrow .otp-b{height:46px;font-size:19px}
+  html body .wrap.narrow .otp-boxes{gap:6px}
+}
+
+/* ---------- KENZ-RESP-GRID: the product grid in the middle range ----------
+   At 768 the grid stayed at two columns, so each card was 367px wide with a 330px picture - two
+   giant cards on a tablet. Three columns from 600 to 900 gives ~230px cards there, and the phone
+   keeps its two. The cards keep their square picture; only the column count changes. */
+@media (min-width:600px) and (max-width:900px){
+  html body .market .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
