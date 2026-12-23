@@ -7,8 +7,9 @@ import hashlib, hmac, os, re, secrets, smtplib, ssl
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -92,10 +93,25 @@ from email.mime.text import MIMEText  # KENZ-MAIL
 # KENZ-OTP-LINK: the site the code email links to. MAIL_LINK_BASE overrides it if the site ever moves.
 LINK_BASE = (os.getenv("MAIL_LINK_BASE") or "https://kenz-pink.vercel.app").rstrip("/")
 
-def _code_link(identifier: str, code: str) -> str:
+def origin_base(request) -> str:
+    """The scheme://host the browser called us from, or '' when the caller did not say.
+    MAIL_LINK_BASE, when set, still wins: that is the explicit override for production."""
+    if os.getenv("MAIL_LINK_BASE"):
+        return ""
+    try:
+        raw = (request.headers.get("origin") or request.headers.get("referer") or "").strip()
+        u = urlsplit(raw)
+        if u.scheme in ("http", "https") and u.netloc:
+            return u.scheme + "://" + u.netloc
+    except Exception:
+        pass
+    return ""
+
+def _code_link(identifier: str, code: str, base: str = "") -> str:
     """A link that opens Kenz with the code already in the address bar, so it fills itself in."""
     from urllib.parse import quote
-    return LINK_BASE + "/#otp=" + code + "&id=" + quote(identifier, safe="")
+    b = (base or LINK_BASE).rstrip("/")
+    return b + "/#otp=" + code + "&id=" + quote(identifier, safe="")
 
 # The code email. Text only, no images, nothing to load; the code can be selected in one tap and the
 # button opens the site with the code in place, so it never has to be copied by hand.
@@ -130,7 +146,71 @@ def code_email_html(code: str, link: str) -> str:
             .replace("@@LINK@@", link))
 
 
-def send_email(to: str, code: str) -> None:  # KENZ-MAIL
+def _smtp_send(msg) -> None:  # KENZ-SMTP-FIRST
+    """Send the message as the account itself. Gmail SMTP with an app password by default."""
+    host, port, secure = "smtp.gmail.com", 465, True
+    try:
+        host, port, secure = smtp_cfg()  # KENZ-MAIL: SMTP_HOST/PORT/SECURE still work if they are set
+    except Exception:
+        pass
+    if secure:
+        conn = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20)
+    else:
+        conn = smtplib.SMTP(host, port, timeout=20)
+        conn.starttls(context=ssl.create_default_context())
+    with conn as s:
+        if os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
+            s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"].replace(" ", ""))
+        s.send_message(msg)
+
+
+def _gmail_api_send(msg) -> None:  # KENZ-GMAILAPI
+    """Send through the Gmail API as the account that owns the refresh token.
+    Any refusal comes back with the step and Google's own answer, never a bare 401."""
+    _step = "start"
+    try:
+        import base64 as _b64g, json as _jsong, urllib.request as _urg
+        from urllib.parse import urlencode as _urlenc
+        _step = "token"
+        _tok = _urg.Request(
+            "https://oauth2.googleapis.com/token",
+            data=_urlenc({
+                "client_id": (os.environ.get("GMAIL_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID") or "").strip(),
+                "client_secret": (os.environ.get("GMAIL_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip(),
+                "refresh_token": (os.environ.get("GOOGLE_REFRESH_TOKEN") or "").strip(),
+                "grant_type": "refresh_token",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        _access = _jsong.loads(_urg.urlopen(_tok, timeout=20).read().decode("utf-8"))["access_token"]
+        _sender = (os.environ.get("MAIL_FROM") or os.environ.get("SMTP_USER") or "").strip()
+        if msg["From"] is not None:
+            del msg["From"]  # Message.__setitem__ appends, so drop the old From before setting the new one
+        if _sender:
+            msg["From"] = "Kenz <" + _sender + ">"
+        # with no address set the From header stays off and Gmail uses the account that owns the token
+        _step = "send"
+        _raw = _b64g.urlsafe_b64encode(msg.as_bytes().replace(b"\n", b"\r\n")).decode("ascii")
+        _send = _urg.Request(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+            data=_jsong.dumps({"raw": _raw}).encode("utf-8"),
+            headers={"Authorization": "Bearer " + _access, "Content-Type": "application/json", "Accept": "application/json"},
+        )
+        _urg.urlopen(_send, timeout=20).read()
+    except Exception as _gx:
+        _det = "step=" + _step + " " + type(_gx).__name__ + ": " + str(_gx)
+        if getattr(_gx, "code", None):
+            _det += " | HTTP " + str(_gx.code)
+            try:
+                _body = " ".join(_gx.read().decode("utf-8", "replace").split())[:300]
+            except Exception:
+                _body = ""
+            if _body:
+                _det += " | " + _body
+        raise RuntimeError(_det) from _gx
+
+
+def send_email(to: str, code: str, link_base: str = "") -> None:  # KENZ-MAIL
     """Login code by email, text and HTML only. No picture, no attachment, nothing to load."""
     user = (os.environ.get("SMTP_USER") or "").strip()
     msg = MIMEMultipart("related")  # KENZ-MAIL
@@ -139,7 +219,7 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
     msg["To"] = to
     alt = MIMEMultipart("alternative")
     msg.attach(alt)
-    link = _code_link(to, code)  # KENZ-OTP-LINK
+    link = _code_link(to, code, link_base)  # KENZ-OTP-LINK
     # the code is the first thing in the text part: that is what a mail app reads when it looks
     # for a one-time code to offer a copy button for
     plain = (code + "\n\n"
@@ -150,38 +230,24 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
     alt.attach(MIMEText(plain, "plain", "utf-8"))
     html = code_email_html(code, link)
     alt.attach(MIMEText(html, "html", "utf-8"))
+    # KENZ-SMTP-FIRST: Google only trusts a gmail.com From when Google itself sends it, so the
+    # account's own SMTP (an app password) goes first. If it refuses, the chain below still runs,
+    # so a wrong password can never stop the code from being delivered.
+    try:
+        _smtp_send(msg)
+        return
+    except Exception as _sx:  # wrong app password, blocked port, no internet...
+        print("SMTP failed, trying the next transport:", type(_sx).__name__ + ":", _sx)
     # KENZ-GMAILAPI: send through the Gmail API when the account's refresh token is set
     g_refresh = (os.environ.get("GOOGLE_REFRESH_TOKEN") or "").strip()
     g_client = (os.environ.get("GMAIL_CLIENT_ID") or os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
     g_secret = (os.environ.get("GMAIL_CLIENT_SECRET") or os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip()
     if g_refresh and g_client and g_secret:
-        import base64 as _b64g, json as _jsong, urllib.request as _urg
-        from urllib.parse import urlencode as _urlenc
-        _tok = _urg.Request(
-            "https://oauth2.googleapis.com/token",
-            data=_urlenc({
-                "client_id": g_client,
-                "client_secret": g_secret,
-                "refresh_token": g_refresh,
-                "grant_type": "refresh_token",
-            }).encode("utf-8"),
-            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
-        )
-        _access = _jsong.loads(_urg.urlopen(_tok, timeout=20).read().decode("utf-8"))["access_token"]
-        _sender = (os.environ.get("MAIL_FROM") or user or "").strip()
-        if msg["From"] is not None:
-            del msg["From"]  # Message.__setitem__ appends, so drop the old From before setting the new one
-        if _sender:
-            msg["From"] = "Kenz <" + _sender + ">"
-        # with no address set the From header stays off and Gmail uses the account that owns the token
-        _raw = _b64g.urlsafe_b64encode(msg.as_bytes().replace(b"\n", b"\r\n")).decode("ascii")
-        _send = _urg.Request(
-            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-            data=_jsong.dumps({"raw": _raw}).encode("utf-8"),
-            headers={"Authorization": "Bearer " + _access, "Content-Type": "application/json", "Accept": "application/json"},
-        )
-        _urg.urlopen(_send, timeout=20).read()
-        return
+        try:
+            _gmail_api_send(msg)
+            return
+        except Exception as _gx:  # KENZ-GMAILAPI: this branch must never break the login code email
+            print("GMAILAPI failed, falling back:", _gx)
     # KENZ-GMAILAPI: end
     # KENZ-MAILJET: send through Mailjet's HTTPS API when both keys are set
     mj_pub = (os.environ.get("MJ_APIKEY_PUBLIC") or "").strip()
@@ -209,20 +275,7 @@ def send_email(to: str, code: str) -> None:  # KENZ-MAIL
         return
     # KENZ-MAILJET: end
     if os.environ.get("RESEND_API_KEY"): __import__("urllib.request").request.urlopen(__import__("urllib.request").request.Request("https://api.resend.com/emails", data=__import__("json").dumps({"from": "Kenz <onboarding@resend.dev>", "to": [to], "subject": msg["Subject"], "html": html}).encode(), headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"], "Content-Type": "application/json"}), timeout=20).read(); return
-    host, port, secure = "smtp.gmail.com", 465, True
-    try:
-        host, port, secure = smtp_cfg()  # KENZ-MAIL: SMTP_HOST/PORT/SECURE still work if they are set
-    except Exception:
-        pass
-    if secure:
-        conn = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20)
-    else:
-        conn = smtplib.SMTP(host, port, timeout=20)
-        conn.starttls(context=ssl.create_default_context())
-    with conn as s:
-        if os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"):
-            s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"].replace(" ", ""))
-        s.send_message(msg)
+    _smtp_send(msg)  # KENZ-SMTP-FIRST: last resort, if every transport above refused
 
 
 class RequestIn(BaseModel):
@@ -250,7 +303,7 @@ def _locked(db: Session, ident: str, now: datetime):
 
 
 @router.post("/auth/otp/request")
-def otp_request(body: RequestIn, db: Session = Depends(get_db)):
+def otp_request(body: RequestIn, request: Request, db: Session = Depends(get_db)):
     kind, ident = norm(body.identifier)
     if body.channel and body.channel != kind:
         raise HTTPException(422, "الإيميل غلط" if body.channel == "email" else "رقم الموبايل غلط")
@@ -269,7 +322,7 @@ def otp_request(body: RequestIn, db: Session = Depends(get_db)):
     out = {"sent": True, "channel": kind, "expires_in": int(TTL.total_seconds()), "is_new": _find_user(db, kind, ident) is None}
     if kind == "email" and smtp_ready():
         try:
-            send_email(ident, code)
+            send_email(ident, code, origin_base(request))
         except Exception as x:  # wrong app password, no internet, ...
             print("OTP email failed:", type(x).__name__, x)
             raise HTTPException(502, "ما قدرناش نبعت الإيميل. راجع SMTP_USER و SMTP_PASS في ملف api/.env (لازم App password من جوجل)")

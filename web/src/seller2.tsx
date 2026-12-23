@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { Count, egp, type SummaryT } from './shared'
+import { Count, egp, curLabel, type SummaryT } from './shared'
 import { Icon } from './theme'
 
 type ExpenseT = { id: number; category: string; amount: number; note: string; spent_at: string }
@@ -39,7 +39,7 @@ export function Expenses() {
     </div>
 
     <div className="xp-kpis">
-      <div className="xp-kpi"><span className="xp-ic"><Icon name="receipt" size={20} /></span><div><b><Count to={total} /> ج</b><span>إجمالي المصاريف</span></div></div>
+      <div className="xp-kpi"><span className="xp-ic"><Icon name="receipt" size={20} /></span><div><b><Count to={total} /> {curLabel()}</b><span>إجمالي المصاريف</span></div></div>
       <div className="xp-kpi"><span className="xp-ic"><Icon name="list" size={20} /></span><div><b>{all.length}</b><span>عدد المصاريف المسجّلة</span></div></div>
       <div className="xp-kpi"><span className="xp-ic"><Icon name="trend" size={20} /></span><div><b>{top && top.sum > 0 ? top.c : '—'}</b><span>أكبر بند في مصاريفك</span></div></div>
     </div>
@@ -83,7 +83,7 @@ export function Analytics() {
   return <>
     <nav className="periods">{[[7, '7 أيام'], [30, '30 يوم'], [90, '3 شهور']].map(([d, l]) => <button key={d} className={days === d ? 'tab on' : 'tab'} onClick={() => setDays(d as number)}>{l}</button>)}</nav>
     {sum && <div className="kpis4">
-      <div className="kpi"><div><b><Count to={sum.sales} suffix=" ج" /></b><span>إجمالي الإيرادات</span></div></div>
+      <div className="kpi"><div><b><Count to={sum.sales} suffix={' ' + curLabel()} /></b><span>إجمالي الإيرادات</span></div></div>
       <div className="kpi"><div><b><Count to={sum.expenses} suffix=" ج" /></b><span>إجمالي المصاريف</span></div></div>
       <div className="kpi"><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
       <div className="kpi"><div><b><Count to={margin} suffix="%" /></b><span>هامش الربح</span></div></div>

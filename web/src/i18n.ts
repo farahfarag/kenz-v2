@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { EXTRA, RULES } from './i18n_extra'
 import { EXTRA2, RULES2 } from './i18n_en2'
+import { KZ_TABLE } from './kz-i18n-table'
 
 export type Lang = 'ar' | 'en'
 const KEY = 'sp_lang'
@@ -236,7 +237,7 @@ const EN: Record<string, string> = {
   "العربون المطلوب": "Deposit due",
   "متاح": "In stock",
   "لسه مفيش طلبات": "No orders yet",
-  "طلباتك من السوق بتظهر هنا، وتقدري تتابع حالتها.": "Your market orders show up here, and you can follow their status.",
+  "طلباتك من السوق بتظهر هنا، وتقدر تتابع حالتها.": "Your market orders show up here, and you can follow their status.",
   "ابعت المبلغ على الرقم ده، وأول ما يوصل الطلب هيتأكد.": "Send the amount to this number, and the order is confirmed as soon as it arrives.",
   "مستني العربون": "Deposit pending",
   "عربون": "Deposit",
@@ -246,7 +247,7 @@ const EN: Record<string, string> = {
   "لو حوّلت العربون، ارفع صورة التحويل عشان البائع يشوفها مع الطلب.": "If you already sent the deposit, upload the transfer receipt so the seller sees it with the order.",
   "ارفع صورة التحويل": "Upload the transfer receipt",
   "تغيير الصورة": "Change the photo",
-  "امسحي الصورة": "Remove the photo",
+  "امسح الصورة": "Remove the photo",
   "الصورة مش مقروءة، جرّب صورة تانية": "That photo did not load, try another one",
   // KENZ-WEEKLY / KENZ-INTEL / KENZ-QR / KENZ-INVOICE
   "ملخص الأسبوع من كنز": "Kenz weekly summary",
@@ -283,6 +284,9 @@ const EN: Record<string, string> = {
 
 Object.assign(EN, EXTRA)
 Object.assign(EN, EXTRA2)
+// KENZ-I18N-ONE: the hand-written screens' strings join the same dictionary, so one pass
+// translates them and the same pass puts the Arabic back when the language switches.
+for (const [ar, en] of KZ_TABLE) if (EN[ar] === undefined) EN[ar] = en
 RULES.push(...RULES2)
 
 /* ---------- live translation of everything on the page ----------

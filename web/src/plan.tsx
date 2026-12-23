@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Icon } from './theme'
+import { curLabel } from './shared'
 
 /** The subscription: which plan the store is on, and the one place it gets chosen.
  *  It shows up twice: as a step in signing up (before the store exists) and in the settings afterwards.
@@ -87,7 +88,7 @@ export function PayStep({ plan, busy, onPay, onBack }: { plan: PlanId; busy?: bo
     <h3>الدفع</h3>
     <div className="kz-bill">
       <span>باقة <b>{planName(plan)}</b> · شهري</span>
-      <b>{price} ج</b>
+      <b>{price} {curLabel()}</b>
     </div>
     <div className="kz-payms" role="radiogroup" aria-label="طريقة الدفع">
       {METHODS.map((m) => <button key={m.id} type="button" role="radio" aria-checked={method === m.id} disabled={busy}
@@ -99,7 +100,7 @@ export function PayStep({ plan, busy, onPay, onBack }: { plan: PlanId; busy?: bo
     </div>
     <p className="kz-demo"><Icon name="warn" size={15} /> الدفع هنا تجريبي: مفيش فلوس بتتخصم منك دلوقتي، إحنا بس بنسجل إنك دفعت وبأي طريقة.</p>
     <div className="row kz-payact">
-      <button className="primary" disabled={busy} onClick={() => onPay(method)}>{busy ? '...' : `أنا دفعت ${price} ج`}</button>
+      <button className="primary" disabled={busy} onClick={() => onPay(method)}>{busy ? '...' : `أنا دفعت ${price} ${curLabel()}`}</button>
       {onBack && <button type="button" disabled={busy} onClick={onBack}>رجوع</button>}
     </div>
   </div>
@@ -118,7 +119,7 @@ export function PlanStep({ onDone }: { onDone: (plan: PlanId, method: string | n
     {!picked && <p className="muted kz-hint">اختر باقة الأول عشان نكمل.</p>}
     {picked && !paying && <div className="row kz-payact">
       <button className="primary" onClick={() => (free ? onDone('free', null) : setPaying(true))}>
-        {free ? 'كمّل من غير دفع' : `كمّل للدفع · ${PRICES[picked]} ج`}
+        {free ? 'كمّل من غير دفع' : `كمّل للدفع · ${PRICES[picked]} ${curLabel()}`}
       </button>
     </div>}
     {picked && paying && <PayStep plan={picked} onPay={(m) => onDone(picked, m)} onBack={() => setPaying(false)} />}
@@ -144,7 +145,7 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
     try {
       const r = await api<{ plan: string; amount: number }>('/plan', 'POST', { plan, method })
       await load(); setPaying(false); onChanged?.()
-      setMsg(plan === 'free' ? 'الباقة بقت FREE.' : `الباقة بقت ${planName(plan)}، وسجلنا إنك دفعت ${r.amount} ج.`)
+      setMsg(plan === 'free' ? 'الباقة بقت FREE.' : `الباقة بقت ${planName(plan)}، وسجلنا إنك دفعت ${r.amount} ${curLabel()}.`)
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
 
@@ -161,7 +162,7 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
     <div className="kz-subhead">
       <div>
         <h3>الاشتراك</h3>
-        <p className="muted">أنت على باقة <b>{planName(t.plan)}</b>{PRICES[t.plan] ? ` · ${PRICES[t.plan]} ج في الشهر` : ' · مجاناً'}.</p>
+        <p className="muted">أنت على باقة <b>{planName(t.plan)}</b>{PRICES[t.plan] ? ` · ${PRICES[t.plan]} ${curLabel()} في الشهر` : ' · مجاناً'}.</p>
       </div>
       <span className="kz-chip">{planName(t.plan)}</span>
     </div>
@@ -172,7 +173,7 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
         <PlanCards value={picked} onPick={pick} busy={busy} current={t.plan} />
         {!paying && <p className="muted kz-hint">دوس على أي باقة تانية لتغيير الاشتراك. التغيير بيسري على المتجر على طول.</p>}
         {picked && paying && <PayStep plan={picked} busy={busy} onPay={(m) => commit(picked, m)} onBack={() => { setPaying(false); setPicked(t.plan) }} />}
-        {t.last_payment && <p className="muted kz-last">آخر دفعة: {planName(t.last_payment.plan)} · {t.last_payment.amount} ج · {METHOD_AR[t.last_payment.method] ?? t.last_payment.method} · {t.last_payment.at.slice(0, 10)}</p>}
+        {t.last_payment && <p className="muted kz-last">آخر دفعة: {planName(t.last_payment.plan)} · {t.last_payment.amount} {curLabel()} · {METHOD_AR[t.last_payment.method] ?? t.last_payment.method} · {t.last_payment.at.slice(0, 10)}</p>}
       </>}
 
     {msg && <div className="ok-inline">{msg}</div>}

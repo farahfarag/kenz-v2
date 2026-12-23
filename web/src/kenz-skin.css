@@ -1,0 +1,823 @@
+/* KENZ-SKIN: the approved midnight design, applied to the real screens.
+   Structure lives here once; the colour comes from tokens, so the dark mode is the approved look and
+   the light mode keeps her own palette on the same layout. Loaded after App.css, so it wins without
+   touching a single old rule. */
+
+:root{
+  --k-r:18px; --k-r-sm:16px; --k-r-btn:12px;
+  --k-pink:var(--c1); --k-violet:var(--c2); --k-green:#5ee6a8; --k-amber:#fbbf24; --k-red:#fb7185;
+  --k-grad-text:linear-gradient(95deg,var(--c1) 0%,var(--c2) 52%,var(--c2) 100%);
+  --k-grad-btn:linear-gradient(100deg,var(--c1) 0%,var(--c2) 100%);
+  --k-grad-tile:linear-gradient(140deg,var(--c1),var(--c2));
+  --k-shadow-btn:0 18px 40px -18px color-mix(in srgb,var(--c1) 80%,transparent), inset 0 1px 0 rgba(255,255,255,.3);
+  --k-shadow-card:0 26px 60px -40px #000, inset 0 1px 0 rgba(255,255,255,.10);
+}
+
+/* ---------- tokens ---------- */
+html[data-mode="dark"]{
+  --bg:#0a0614; --surface:rgba(255,255,255,.055); --surface2:rgba(255,255,255,.085);
+  --soft:rgba(255,255,255,.09); --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.16);
+  --ink:#f6f2ff; --dim:rgba(246,242,255,.64); --faint:rgba(246,242,255,.42);
+  --muted:#b9b0c9; --muted2:rgba(246,242,255,.42);
+  --c1:#ff5fa2; --c2:#a855f7; --c1-soft:rgba(255,95,162,.16);
+  --k-grad-btn:linear-gradient(100deg,#ff5fa2 0%,#a855f7 100%);
+  --k-grad-tile:linear-gradient(140deg,#ff8ec2,#8b5cf6);
+  --k-grad-text:linear-gradient(95deg,#ffa8d4 0%,#d9a8ff 52%,#c4a8ff 100%);
+  --k-card:linear-gradient(160deg,rgba(255,255,255,.085),rgba(255,255,255,.035) 60%,rgba(255,255,255,.055));
+  --k-input:rgba(255,255,255,.06); --k-head:#fff;
+}
+html[data-mode="light"]{
+  --bg:#eef3fb; --surface:#fff; --surface2:#f6f9ff;
+  --soft:#e6edfb; --line:#dde5f3; --line2:#c9d6ea;
+  --ink:#0f1b3d; --dim:#475569; --faint:#64748b;
+  --muted:#64748b; --muted2:#64748b;
+  --c1:#ff5fa2; --c2:#a855f7; --c1-soft:rgba(255,95,162,.10);
+  --k-grad-btn:linear-gradient(100deg,#ff5fa2 0%,#a855f7 100%);
+  --k-grad-tile:linear-gradient(140deg,#ff8ec2,#8b5cf6);
+  --k-grad-text:linear-gradient(95deg,#ffa8d4 0%,#d9a8ff 52%,#c4a8ff 100%);
+  --k-card:#fff; --k-input:#fff; --k-head:#0f1b3d;
+  --k-shadow-card:0 10px 30px -18px rgba(15,27,61,.35), inset 0 1px 0 #fff;
+}
+
+/* ---------- KENZ-THEME: the palette follows the chosen theme ----------
+   These blocks come after the two mode blocks on purpose: a theme sets --c1 and --c2 for both
+   light and dark, and every accent in this file reads them, so nothing is left on the skin's own
+   pink when Ocean or Warm is picked. The default (Kenz purple) is untouched above. */
+html[data-theme="ocean"]{
+  --c1:#2563eb; --c2:#06b6d4; --c1-soft:color-mix(in srgb,var(--c1) 16%,transparent);
+  --k-grad-btn:linear-gradient(100deg,var(--c1) 0%,var(--c2) 100%);
+  --k-grad-tile:linear-gradient(140deg,var(--c1),var(--c2));
+  --k-grad-text:linear-gradient(95deg,color-mix(in srgb,var(--c1) 62%,#fff) 0%,color-mix(in srgb,var(--c2) 62%,#fff) 100%);
+}
+html[data-theme="warm"]{
+  --c1:#8a5a3b; --c2:#c9996b; --c1-soft:color-mix(in srgb,var(--c1) 16%,transparent);
+  --k-grad-btn:linear-gradient(100deg,var(--c1) 0%,var(--c2) 100%);
+  --k-grad-tile:linear-gradient(140deg,var(--c1),var(--c2));
+  --k-grad-text:linear-gradient(95deg,color-mix(in srgb,var(--c1) 58%,#fff) 0%,color-mix(in srgb,var(--c2) 58%,#fff) 100%);
+}
+html[data-theme="ocean"][data-mode="light"],
+html[data-theme="warm"][data-mode="light"]{
+  --k-grad-text:linear-gradient(95deg,color-mix(in srgb,var(--c1) 86%,#1b1024) 0%,color-mix(in srgb,var(--c2) 80%,#1b1024) 100%);
+}
+
+/* ---------- atmosphere: only in the midnight mode ---------- */
+body{background:var(--bg);color:var(--ink);font-family:'Cairo',system-ui,'Segoe UI',Tahoma,sans-serif}
+html[data-mode="dark"] body{background:#0a0614;color:#f6f2ff}
+html[data-mode="dark"] .landing,
+html[data-mode="dark"] .market,
+html[data-mode="dark"] .app,
+html[data-mode="dark"] .wrap.narrow{background:#0a0614}
+html[data-mode="dark"] .landing::before,
+html[data-mode="dark"] .market::before,
+html[data-mode="dark"] .app::before,
+html[data-mode="dark"] .wrap.narrow::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(820px 820px at 88% -14%,color-mix(in srgb,var(--c2) 42%,transparent),color-mix(in srgb,var(--c2) 0%,transparent) 66%),
+    radial-gradient(640px 640px at 62% 2%,color-mix(in srgb,var(--c1) 20%,transparent),color-mix(in srgb,var(--c1) 0%,transparent) 68%),
+    radial-gradient(760px 620px at -6% 108%,color-mix(in srgb,var(--c2) 34%,transparent),color-mix(in srgb,var(--c2) 0%,transparent) 70%);
+}
+html[data-mode="dark"] .landing::after,
+html[data-mode="dark"] .market::after,
+html[data-mode="dark"] .app::after,
+html[data-mode="dark"] .wrap.narrow::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.45;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:96px 96px;
+  -webkit-mask-image:radial-gradient(circle at 60% 18%,#000 0%,rgba(0,0,0,.3) 50%,transparent 82%);
+  mask-image:radial-gradient(circle at 60% 18%,#000 0%,rgba(0,0,0,.3) 50%,transparent 82%);
+}
+.landing,.market,.app,.wrap.narrow{position:relative;z-index:1}
+.landing>*,.market>*,.app>*,.wrap.narrow>*{position:relative;z-index:1}
+
+/* ---------- brand lockup ---------- */
+.kz-lock{display:flex;align-items:center;gap:11px}
+.tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;
+  background:var(--k-grad-tile);box-shadow:0 12px 30px -12px color-mix(in srgb,var(--c1) 85%,transparent), inset 0 1px 0 rgba(255,255,255,.35)}
+.tile svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.kz-word{font-size:21px;font-weight:900;letter-spacing:-.4px;line-height:1.1}
+.kz-word span{color:var(--faint);font-weight:700;font-size:.86em;margin-inline-start:6px}
+
+/* brand line: the slogan, with the accent word in the soft text gradient */
+.bl{font-weight:800;letter-spacing:-.4px}
+.bl em{font-style:normal;background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.side-bl{font-size:10.5px;font-weight:700;color:var(--faint);margin-top:4px;white-space:nowrap;line-height:1.5}
+.kick{font-size:13.5px;font-weight:800;color:var(--dim);margin-bottom:9px}
+.login-bl{font-size:31px;font-weight:800;letter-spacing:-.4px;margin:14px 0 6px}
+
+/* ---------- shared controls ---------- */
+button{border-radius:var(--k-r-btn);border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:9px 15px;font-family:inherit}
+button:hover{border-color:var(--k-pink)}
+button.primary,.btn.primary,.big-btn.primary{background:var(--k-grad-btn);border:0;color:#fff;font-weight:800;box-shadow:var(--k-shadow-btn)}
+button.primary:hover{filter:brightness(1.06)}
+button.link,.link{background:none;border:0;color:var(--k-violet);padding:0;font-weight:800}
+html[data-mode="light"] button.link,html[data-mode="light"] .link{color:var(--c1)}
+button.danger{color:var(--k-red)}
+input,select,textarea{background:var(--k-input);border:1px solid var(--line2);color:var(--ink);border-radius:12px;padding:11px 13px}
+input::placeholder{color:var(--faint)}
+input:focus,select:focus{outline:none;border-color:var(--k-pink);box-shadow:0 0 0 3px var(--c1-soft)}
+.tab,.periods .tab{background:var(--surface);border:1px solid var(--line2);color:var(--dim);border-radius:999px;padding:7px 15px;font-weight:700}
+.tab.on{background:var(--k-grad-btn);border-color:transparent;color:#fff}
+.err{background:rgba(251,113,133,.14);color:#fda4af;border:1px solid rgba(251,113,133,.3);border-radius:12px;padding:9px 13px}
+html[data-mode="light"] .err{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+.warn{background:rgba(251,191,36,.14);color:#fcd34d;border:1px solid rgba(251,191,36,.28);border-radius:12px;padding:9px 13px}
+html[data-mode="light"] .warn{background:#fef3c7;color:#92400e;border-color:#fde68a}
+.muted,.sub{color:var(--faint)}
+.low{color:var(--k-amber)}
+
+/* cards */
+.card{background:var(--k-card);border:1px solid var(--line);border-radius:var(--k-r);padding:18px 20px;
+  box-shadow:var(--k-shadow-card);backdrop-filter:blur(18px);color:var(--ink)}
+.card h3{font-size:14.5px;font-weight:800;letter-spacing:-.1px;display:flex;align-items:center;gap:8px;color:var(--k-head)}
+.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.line{border-bottom:1px solid var(--line);padding:11px 0}
+.line:last-child{border:0}
+.badge{border-radius:999px;padding:3px 11px;font-size:11px;font-weight:800;background:var(--surface2);color:var(--dim);border:1px solid var(--line)}
+.badge.new{background:rgba(96,165,250,.16);color:#93c5fd;border-color:rgba(96,165,250,.3)}
+.badge.shipped{background:rgba(251,191,36,.14);color:#fcd34d;border-color:rgba(251,191,36,.28)}
+.badge.delivered{background:rgba(94,230,168,.14);color:#6ee7b7;border-color:rgba(94,230,168,.28)}
+.badge.canceled{background:rgba(251,113,133,.14);color:#fda4af;border-color:rgba(251,113,133,.28)}
+html[data-mode="light"] .badge.new{background:#dbeafe;color:#1d4ed8}
+html[data-mode="light"] .badge.shipped{background:#fef3c7;color:#92400e}
+html[data-mode="light"] .badge.delivered{background:#dcfce7;color:#15803d}
+html[data-mode="light"] .badge.canceled{background:#fee2e2;color:#991b1b}
+
+/* ---------- app shell (dashboard, analytics, every seller screen) ---------- */
+.app{display:flex;min-height:100vh;background:var(--bg)}
+.app aside{width:250px;flex:none;background:var(--surface);border-inline-end:1px solid var(--line);padding:24px 18px;
+  display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;color:var(--dim);backdrop-filter:blur(18px)}
+html[data-mode="dark"] .app aside{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+.app aside .logo{display:flex;align-items:center;gap:11px;margin:0 6px 20px;padding:0;color:var(--ink);font-size:21px;font-weight:900}
+.app aside .logo svg{width:20px;height:20px}
+.app .nav{display:flex;align-items:center;gap:11px;height:44px;padding:0 12px;border-radius:11px;background:none;border:1px solid transparent;
+  color:var(--dim);font-size:13.5px;font-weight:700;text-align:start;width:100%}
+.app .nav span{display:grid;place-items:center}
+.app .nav svg{width:18px;height:18px}
+.app .nav:hover{background:var(--surface2);color:var(--ink)}
+.app .nav.on{background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 20%,transparent),color-mix(in srgb,var(--c2) 22%,transparent));color:#fff;border-color:color-mix(in srgb,var(--c1) 28%,transparent)}
+html[data-mode="light"] .app .nav.on{background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 14%,transparent),color-mix(in srgb,var(--c2) 16%,transparent));color:color-mix(in srgb,var(--c1) 52%,#14091f);border-color:color-mix(in srgb,var(--c1) 30%,transparent)}
+.app .nav.out{margin-top:auto;color:var(--k-red)}
+.app main{flex:1;min-width:0;padding:0;display:flex;flex-direction:column}
+.app main>.top{display:flex;justify-content:space-between;align-items:center;gap:16px;height:72px;padding:0 28px;
+  border-bottom:1px solid var(--line);margin:0}
+.app main>.top h1{font-size:20px;font-weight:900;letter-spacing:-.4px;margin:0;color:var(--ink)}
+.app main>.top .greet{font-size:12px;color:var(--faint);font-weight:600;margin-top:2px}
+.app main>.page{padding:22px 28px;display:flex;flex-direction:column;gap:16px}
+.kz-top-end{display:flex;align-items:center;gap:9px}
+.app .mbar{display:none}
+
+/* kpi */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0}
+.kpis4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.kpi{background:var(--k-card);border:1px solid var(--line);border-radius:var(--k-r-sm);padding:16px 18px;display:flex;
+  align-items:center;gap:14px;box-shadow:var(--k-shadow-card);backdrop-filter:blur(16px)}
+.kpi .ic{order:2;width:42px;height:42px;border-radius:12px;border:1px solid var(--line2);background:var(--surface2);
+  display:grid;place-items:center;flex:none;font-size:1rem}
+.kpi>div{order:1;flex:1;min-width:0}
+.kpi b{font-size:21px;font-weight:900;letter-spacing:-.5px;line-height:1.2;display:block;font-variant-numeric:tabular-nums;color:var(--ink)}
+.kpi span{font-size:11.5px;color:var(--faint);font-weight:700}
+.kpi.click{cursor:pointer}
+.kpi.click:hover{border-color:var(--line2);transform:translateY(-1px)}
+.ic.blue{background:rgba(96,165,250,.14);color:#93c5fd}
+.ic.purple{background:color-mix(in srgb,var(--c2) 16%,transparent);color:#c4b5fd}
+.ic.green{background:rgba(94,230,168,.14);color:#6ee7b7}
+html[data-mode="light"] .ic.blue{background:#dbeafe;color:#1d4ed8}
+html[data-mode="light"] .ic.purple{background:#ede9fe;color:var(--c2)}
+html[data-mode="light"] .ic.green{background:#dcfce7;color:#15803d}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin:0}
+.two:nth-of-type(3){grid-template-columns:1.55fr 1fr}
+.two .card{margin:0}
+.big{font-size:2.1rem;font-weight:900;color:var(--k-green)}
+.pos{color:var(--k-green)}
+.neg{color:var(--k-red)}
+.chart{width:100%;height:150px}
+.dlist{max-height:320px;overflow:auto}
+
+/* tables */
+.tbl{display:flex;flex-direction:column}
+.trow,.row.line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;
+  border-top:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink)}
+.trow:first-child{border-top:0}
+.num{font-variant-numeric:tabular-nums;font-weight:800}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;font-weight:800;color:var(--faint);text-align:start;padding:0 0 8px}
+td{padding:10px 0;border-top:1px solid var(--line);font-size:12.5px;font-weight:600}
+
+/* modals */
+.modal{background:rgba(4,2,10,.6);backdrop-filter:blur(6px)}
+.sheet,.dlg{background:var(--surface);border:1px solid var(--line2);border-radius:20px;color:var(--ink);box-shadow:0 40px 90px -40px #000}
+html[data-mode="light"] .sheet,html[data-mode="light"] .dlg{background:#fff;border-color:#dbe3f0;box-shadow:0 24px 60px -30px rgba(15,27,61,.35)}
+.toast{background:var(--k-grad-btn);color:#fff;border-radius:12px}
+html[data-mode="dark"] .toast{box-shadow:0 18px 40px -18px color-mix(in srgb,var(--c1) 80%,transparent)}
+
+/* ---------- market ---------- */
+.market{background:var(--bg);min-height:100vh}
+.market .mhead{height:72px;display:flex;align-items:center;gap:18px;padding:0 28px;border-bottom:1px solid var(--line);
+  background:transparent;position:sticky;top:0;z-index:20;backdrop-filter:blur(14px)}
+html[data-mode="dark"] .market .mhead{background:rgba(10,6,20,.72)}
+.market .mhead .logo{font-size:21px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:9px;background:none;border:0}
+.market .msearchwrap{flex:1;max-width:520px;margin-inline:auto;height:44px;border-radius:13px;background:var(--surface2);
+  border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px}
+.market .msearch{background:none;border:0;padding:0;height:100%;font-size:13px;font-weight:600;width:100%}
+.market .msearch:focus{box-shadow:none}
+.market .macts{display:flex;align-items:center;gap:9px}
+.market .mact{background:var(--surface2);border:1px solid var(--line);border-radius:12px;height:40px;padding:0 14px;
+  color:var(--ink);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;gap:7px}
+.market .mact.sq{width:40px;padding:0;justify-content:center}
+.market .mact:hover{border-color:var(--k-pink)}
+.market .cartbtn{position:relative}
+.market .cartbtn .bubble{position:absolute;top:-5px;inset-inline-start:-5px;min-width:19px;height:19px;border-radius:999px;
+  background:var(--k-grad-btn);color:#fff;font-size:10.5px;font-weight:900;display:grid;place-items:center;border:2px solid var(--bg)}
+.market .mburger{display:none}
+.market .liveoff{font-size:11px;font-weight:800;color:var(--k-amber)}
+
+.market .mbody{display:grid;grid-template-columns:206px 1fr;gap:20px;padding:20px 28px;align-items:start}
+.market .mbody.page{padding:20px 28px}
+.market .cats{background:var(--k-card);border:1px solid var(--line);border-radius:var(--k-r);padding:16px 14px;height:fit-content;
+  position:sticky;top:92px;display:flex;flex-direction:column;gap:3px;width:auto}
+.market .cats h3{font-size:12px;font-weight:800;color:var(--faint);letter-spacing:.4px;margin:0 8px 12px}
+.market .nav2{display:flex;align-items:center;justify-content:space-between;height:38px;padding:0 12px;border-radius:10px;
+  background:none;border:1px solid transparent;color:var(--dim);font-size:13px;font-weight:700;text-align:start;width:100%}
+.market .nav2 span{font-size:11px;color:var(--faint);font-weight:800}
+.market .nav2:hover{background:var(--surface2);color:var(--ink)}
+.market .nav2.on{background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 20%,transparent),color-mix(in srgb,var(--c2) 22%,transparent));color:#fff;border-color:color-mix(in srgb,var(--c1) 26%,transparent)}
+.market .nav2.on span{color:color-mix(in srgb,var(--c1) 45%,#fff)}
+html[data-mode="light"] .market .nav2.on{background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 14%,transparent),color-mix(in srgb,var(--c2) 16%,transparent));color:color-mix(in srgb,var(--c1) 52%,#14091f)}
+html[data-mode="light"] .market .nav2.on span{color:var(--c2)}
+
+.market .hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 26px;border-radius:20px;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--c1) 20%,transparent),color-mix(in srgb,var(--c2) 22%,transparent) 55%,rgba(20,12,36,.4));
+  border:1px solid color-mix(in srgb,var(--c1) 24%,transparent);box-shadow:0 30px 70px -40px color-mix(in srgb,var(--c1) 70%,transparent), inset 0 1px 0 rgba(255,255,255,.14);
+  margin:0 0 16px}
+html[data-mode="light"] .market .hero{background:linear-gradient(110deg,color-mix(in srgb,var(--c1) 16%,transparent),color-mix(in srgb,var(--c2) 16%,transparent) 55%,rgba(238,243,251,.6));
+  border-color:color-mix(in srgb,var(--c1) 35%,transparent);box-shadow:0 20px 50px -30px color-mix(in srgb,var(--c1) 50%,transparent)}
+.market .hero h2{font-size:27px;font-weight:900;letter-spacing:-.6px;color:var(--ink);margin:0}
+.market .hero p{font-size:12.5px;font-weight:600;color:var(--dim);margin-top:7px}
+.market .hero-trust{display:flex;gap:16px;margin-top:13px;flex-wrap:wrap}
+.market .hero-trust span{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--dim)}
+.market .hero-trust svg{stroke:var(--k-pink)}
+.market .hero-art,.market .hero .art{display:flex;gap:10px}
+
+.market .sec{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 12px}
+.market .sec h3{font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px}
+.market .sec h3 b{font-size:11px;font-weight:800;color:color-mix(in srgb,var(--c1) 45%,#fff);background:color-mix(in srgb,var(--c1) 16%,transparent);border:1px solid color-mix(in srgb,var(--c1) 26%,transparent);padding:2px 8px;border-radius:999px}
+.market .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.market .pcard{border-radius:16px;background:var(--k-card);border:1px solid var(--line);padding:9px;position:relative;
+  box-shadow:0 22px 50px -38px #000;backdrop-filter:blur(14px);display:flex;flex-direction:column;gap:2px}
+.market .pcard:hover{border-color:var(--line2);transform:translateY(-2px)}
+.market .pcard .thumb{height:156px;border-radius:11px;overflow:hidden;background:linear-gradient(140deg,color-mix(in srgb,var(--c1) 25%,transparent),color-mix(in srgb,var(--c2) 25%,transparent))}
+.market .pcard .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.market .pcard .stock{position:absolute;top:16px;inset-inline-end:16px;font-size:10px;font-weight:900;padding:4px 9px;border-radius:999px;
+  background:rgba(255,255,255,.92);color:color-mix(in srgb,var(--c1) 40%,#14091f)}
+.market .pcard .pname{font-size:13px;font-weight:800;margin-top:10px;color:var(--ink)}
+.market .pcard .pstore{font-size:11px;font-weight:700;color:var(--faint);margin-top:3px;background:none;border:0;padding:0;text-align:start}
+.market .pcard .price{font-size:14px;font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
+.market .pcard .price small{font-size:11px;font-weight:700;color:var(--faint)}
+.market .pcard .btn-add{height:32px;padding:0 12px;border-radius:9px;font-size:11.5px;font-weight:900;
+  background:var(--k-grad-btn);border:0;color:#fff;box-shadow:0 12px 24px -14px color-mix(in srgb,var(--c1) 90%,transparent)}
+.market .pcard .btn-add:disabled{background:var(--surface2);color:var(--faint);box-shadow:none}
+.market .pcard.soldout{opacity:.72}
+.market .pcard .swatch,.market .pcard .swatches{display:flex;gap:5px;margin-top:7px}
+.market .store-head{background:var(--k-card);border:1px solid var(--line);border-radius:var(--k-r);padding:18px 20px;margin-bottom:16px}
+.market .store-head h2{font-size:22px;font-weight:900;margin:0}
+.market .store-head p{font-size:12px;color:var(--faint);margin-top:4px}
+
+/* ---------- login ---------- */
+.wrap.narrow{max-width:520px;margin:0 auto;padding:64px 16px 40px;text-align:center;min-height:100vh}
+.wrap.narrow .kz-brandh{font-size:44px;font-weight:900;letter-spacing:-1.6px;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink);margin:0}
+.wrap.narrow .kz-brandh svg{width:30px;height:30px}
+.wrap.narrow .sub{font-size:15px;color:var(--faint);font-weight:600;margin:6px 0 18px}
+.wrap.narrow .login-bl{font-size:31px;font-weight:800;color:var(--ink);margin:16px 0 4px}
+.wrap.narrow .card{margin-top:14px;text-align:start}
+.wrap.narrow .otp-card{padding:22px 22px 20px;border-radius:20px}
+.wrap.narrow h2{font-size:20px;font-weight:900;letter-spacing:-.4px;color:var(--ink);margin:0 0 6px}
+.wrap.narrow .otp-sub{font-size:12.5px;color:var(--faint);font-weight:600;margin-bottom:16px;line-height:1.7}
+.wrap.narrow label{display:block;font-size:12px;font-weight:700;color:var(--dim);margin-bottom:12px}
+.wrap.narrow .otp-tabs{display:flex;gap:8px;margin-bottom:14px}
+.wrap.narrow .otp-tabs button{flex:1;height:40px;border-radius:11px;background:var(--surface2);border:1px solid var(--line);color:var(--dim);font-weight:800;font-size:12.5px}
+.wrap.narrow .otp-tabs button.on{background:var(--k-grad-btn);border-color:transparent;color:#fff}
+.wrap.narrow .otp-b{background:var(--surface2);border:1.5px solid var(--line2);border-radius:13px;color:var(--ink);font-weight:900}
+.wrap.narrow .otp-b.on{border-color:var(--k-pink);box-shadow:0 0 0 3px var(--c1-soft)}
+.wrap.narrow .otp-b.f{border-color:color-mix(in srgb,var(--c1) 45%,transparent)}
+.wrap.narrow .otp-meta{font-size:11.5px;color:var(--faint);font-weight:700}
+.wrap.narrow .otp-links>a.link,.wrap.narrow .otp-links>button.link{color:var(--k-violet)}
+html[data-mode="light"] .wrap.narrow .otp-links>a.link,html[data-mode="light"] .wrap.narrow .otp-links>button.link{color:var(--c1)}
+
+/* ---------- landing ---------- */
+.landing{background:var(--bg);min-height:100vh;color:var(--ink)}
+html[data-mode="dark"] .landing .blobs{display:none}
+.landing .lhead{display:flex;align-items:center;justify-content:space-between;gap:16px;height:92px;padding:0 64px;border-bottom:1px solid var(--line)}
+.landing .lhead .logo{font-size:23px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:11px}
+.landing .hero{display:grid;grid-template-columns:1fr 620px;gap:40px;align-items:center;padding:40px 64px 24px;min-height:600px}
+.landing .hero-text h1{font-size:88px;line-height:1.05;font-weight:900;letter-spacing:-2px;margin:0;color:var(--ink)}
+.landing .hero-text h1 .l2,.landing .hero-text h1 em{background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
+html[data-mode="dark"] .landing .hero-text h1{text-shadow:0 20px 60px color-mix(in srgb,var(--c2) 35%,transparent)}
+.landing .hero-text p{font-size:18px;line-height:1.95;font-weight:500;color:var(--dim);max-width:540px;margin-top:22px}
+.landing .cta{display:flex;gap:14px;margin-top:34px}
+.landing .big-btn{height:58px;padding:0 30px;border-radius:15px;font-size:16px;font-weight:800;display:inline-flex;align-items:center;gap:10px}
+.landing .big-btn.ghost{background:var(--surface2);border:1px solid var(--line2);color:var(--ink)}
+.landing .hero-art{position:relative;min-height:460px}
+.landing .hero-art .mock{width:100%;max-width:530px;border-radius:28px;padding:24px 26px;
+  background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 55%,rgba(255,255,255,.07));
+  border:1px solid var(--line2);backdrop-filter:blur(22px);box-shadow:0 40px 90px -40px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.22);
+  display:flex;gap:18px}
+html[data-mode="light"] .landing .hero-art .mock{background:#fff;border-color:#dbe3f0;box-shadow:0 30px 70px -40px rgba(15,27,61,.5)}
+.landing .mk-side{display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.landing .mk-dot{width:9px;height:9px;border-radius:50%;background:var(--line2)}
+.landing .mk-dot.on{background:var(--k-grad-btn)}
+.landing .mk-main{flex:1;min-width:0}
+.landing .mk-t{font-size:16px;font-weight:800;color:var(--ink)}
+.landing .mk-sub{font-size:12.5px;color:var(--faint);font-weight:600;margin-top:3px}
+.landing .mk-live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--k-green);
+  background:rgba(94,230,168,.12);border:1px solid rgba(94,230,168,.25);padding:5px 10px;border-radius:999px}
+.landing .mk-bar{display:block;height:7px;border-radius:6px;background:var(--line2);margin-top:8px}
+.landing .mk-bar.w1{width:88%}.landing .mk-bar.w2{width:62%;background:var(--surface2)}
+.landing .mk-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.landing .mk-kpis>div{border-radius:14px;background:var(--surface2);border:1px solid var(--line);padding:11px 12px}
+.landing .mk-sq{display:block;width:22px;height:22px;border-radius:7px;background:var(--k-grad-tile);margin-bottom:9px}
+.landing .features,.landing .strip{display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:26px 64px 40px;border-top:1px solid var(--line);margin-top:10px}
+.landing .features>div,.landing .strip>div{display:flex;gap:16px;align-items:center;padding-inline-end:34px}
+.landing .features h3,.landing .features h4{font-size:15.5px;font-weight:800;color:var(--ink);margin:0}
+.landing .features p{font-size:13px;color:var(--faint);font-weight:600;margin-top:5px}
+.landing footer{border-top:1px solid var(--line);padding:20px 64px;color:var(--faint);font-size:12px}
+
+@media (max-width:1100px){
+  .landing .hero{grid-template-columns:1fr;padding:24px 24px 8px}
+  .landing .hero-art{min-height:0}
+  .landing .hero-text h1{font-size:44px;letter-spacing:-1px}
+  .landing .lhead{padding:0 22px;height:72px}
+  .landing .features,.landing .strip{grid-template-columns:1fr;gap:16px;padding:22px}
+  .market .mbody{grid-template-columns:1fr;padding:16px}
+  .market .cats{position:static;flex-direction:row;overflow:auto;gap:6px}
+  .market .cats h3{display:none}
+  .market .nav2{width:auto;white-space:nowrap}
+  .market .pgrid{grid-template-columns:repeat(2,1fr)}
+  .market .mhead{padding:0 14px;gap:10px}
+  .market .msearchwrap{max-width:none}
+  .market .hero{flex-direction:column;align-items:flex-start}
+  .market .hero h2{font-size:21px}
+  .app .mbar{display:flex;align-items:center;gap:10px;height:64px;padding:0 16px;border-bottom:1px solid var(--line)}
+  .app main>.top{height:auto;padding:14px 16px}
+  .app main>.page{padding:14px 16px}
+  .kpis,.kpis4,.two,.two:nth-of-type(3){grid-template-columns:1fr}
+  .wrap.narrow{padding:32px 14px}
+  .wrap.narrow .login-bl{font-size:23px}
+  .wrap.narrow .kz-brandh{font-size:34px}
+}
+
+/* ---------- corrections for her older landing rules ---------- */
+.landing .hero{background:none;border:0;box-shadow:none;border-radius:0;max-width:1280px;margin:0 auto;padding:48px 64px 24px}
+.hero-bl{margin:0;color:var(--ink)}
+.hero-bl .l1{display:block;color:var(--ink)}
+.hero-bl .l2{display:block;background:var(--k-grad-text);-webkit-background-clip:text;background-clip:text;color:transparent}
+.landing .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:1280px;margin:10px auto 0;padding:0 64px 40px}
+.landing .part{background:var(--k-card);border:1px solid var(--line);border-radius:18px;padding:22px 20px;text-align:start;
+  box-shadow:var(--k-shadow-card);backdrop-filter:blur(18px)}
+.landing .part span{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;margin-bottom:14px;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--c1) 22%,transparent),color-mix(in srgb,var(--c2) 22%,transparent));border:1px solid var(--line2)}
+.landing .part span svg{stroke:color-mix(in srgb,var(--c1) 22%,#fff)}
+.landing .part b{display:block;font-size:15.5px;font-weight:800;color:var(--ink)}
+.landing .part small{display:block;font-size:13px;color:var(--faint);font-weight:600;margin-top:5px}
+html[data-mode="light"] .part span svg{stroke:var(--c1)}
+
+/* stock / last piece badge on a product card */
+.market .stock-badge{position:absolute;top:16px;inset-inline-end:16px;font-size:10px;font-weight:900;padding:4px 9px;
+  border-radius:999px;background:rgba(255,255,255,.92);color:color-mix(in srgb,var(--c1) 40%,#14091f);z-index:2}
+.market .stock-badge.low{background:rgba(255,255,255,.92);color:color-mix(in srgb,var(--c1) 40%,#14091f)}
+.market .stock-badge.out{background:rgba(20,12,36,.9);color:color-mix(in srgb,var(--c1) 45%,#fff)}
+
+/* ---------- login: the two columns from the approved render ---------- */
+.login-shell{display:grid;grid-template-columns:1fr 560px;min-height:100vh;background:var(--bg)}
+.login-shell .wrap.narrow{margin:0 auto;width:100%;max-width:520px;display:flex;flex-direction:column;justify-content:center}
+.login-brand{border-inline-start:1px solid var(--line);padding:56px 46px;display:flex;flex-direction:column;justify-content:center;
+  background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015))}
+html[data-mode="light"] .login-brand{background:linear-gradient(160deg,#fff,#eef3fb)}
+.lb-mark{font-size:96px;font-weight:900;letter-spacing:-4px;line-height:1;color:var(--ink)}
+.lb-line{font-size:26px;font-weight:800;margin-top:18px;display:block}
+.lb-tag{font-size:14px;color:var(--faint);font-weight:600;margin-top:12px}
+.lb-bullets{list-style:none;padding:0;margin:28px 0 0;display:flex;flex-direction:column;gap:15px}
+.lb-bullets li{display:flex;align-items:center;gap:11px;font-size:13.5px;font-weight:700;color:var(--dim)}
+.lb-bullets li svg{stroke:var(--k-pink);flex:none}
+.lb-sep{height:1px;background:var(--line);margin-top:28px}
+@media (max-width:1100px){
+  .login-shell{grid-template-columns:1fr}
+  .login-brand{display:none}
+  .login-shell .wrap.narrow{padding:32px 14px}
+}
+
+/* login columns, pinned so the panel can never push the form around */
+.login-shell{display:grid;grid-template-columns:minmax(0,1fr) 520px;min-height:100vh;background:var(--bg);overflow:hidden}
+.login-shell>.wrap.narrow{order:1;grid-column:1;margin:0 auto;max-width:520px;width:100%;min-height:0;
+  display:flex;flex-direction:column;justify-content:center;padding:40px 16px}
+.login-shell>.login-brand{order:2;grid-column:2;overflow:hidden;min-width:0}
+.lb-mark{font-size:84px;letter-spacing:-3px}
+/* the sidebar stays dark glass instead of taking the page glow */
+html[data-mode="dark"] .app aside{background:linear-gradient(180deg,rgba(24,15,42,.94),rgba(12,7,24,.97));backdrop-filter:blur(20px)}
+html[data-mode="light"] .app aside{background:linear-gradient(180deg,#fff,#f3f7ff);border-inline-end:1px solid var(--line)}
+
+/* the accent reads on white too, and the login panel keeps its own width (her old aside rule is 210px) */
+html[data-mode="light"] .hero-bl .l2,
+html[data-mode="light"] .bl em,
+html[data-mode="light"] .lb-line em{background:linear-gradient(95deg,color-mix(in srgb,var(--c1) 84%,#1b1024) 0%,color-mix(in srgb,var(--c2) 78%,#1b1024) 55%,color-mix(in srgb,var(--c2) 88%,#1b1024) 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.login-shell>.login-brand{width:auto;min-width:0;max-width:none}
+
+/* the brand line always takes the page ink, whatever an older .bl rule said */
+.bl{color:var(--ink)}
+
+/* ================= pass 2: the six fixes from the review ================= */
+
+/* 1. login is exactly two columns, edge to edge */
+.login-shell{grid-template-columns:1fr 1fr}
+.login-shell>.wrap.narrow{grid-column:1;order:1;max-width:520px;margin:0 auto;padding:40px 24px}
+.login-shell>.login-brand{grid-column:2;order:2;width:auto;min-width:0;max-width:none;position:relative;
+  padding:56px 46px;border-inline-start:1px solid var(--line);
+  background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015))}
+html[data-mode="light"] .login-shell>.login-brand{background:linear-gradient(160deg,#fff,#eef3fb)}
+
+/* 2. the Google button keeps its place, styled like the rest */
+.wrap.narrow .gwrap{margin-top:6px}
+.wrap.narrow .gor{display:flex;align-items:center;gap:12px;font-size:11.5px;font-weight:700;color:var(--faint);margin:16px 0}
+.wrap.narrow .gor::before,.wrap.narrow .gor::after{content:"";flex:1;height:1px;background:var(--line)}
+.wrap.narrow .gbtn{width:100%;height:46px;border-radius:13px;background:var(--surface2);border:1px solid var(--line2);
+  color:var(--ink);font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:center;gap:10px}
+.wrap.narrow .gbtn:hover{border-color:var(--k-pink)}
+.wrap.narrow .ghint{font-size:11.5px;color:var(--faint);margin-top:8px}
+
+/* 3. market: the closed drawer must not take space, and the banner starts at the top */
+@media (min-width:861px){.market>.mdrawer,.market>.mdrawer-bk{display:none}}
+.market .mbody{max-width:1320px;margin:0 auto}
+.market .kick{margin:0 2px 10px}
+
+/* 4. the landing headline is two lines, as approved */
+.landing .hero{grid-template-columns:minmax(0,1fr) 560px}
+.landing .hero-text h1.hero-bl{font-size:74px;letter-spacing:-1.8px;line-height:1.1}
+.hero-bl .l1,.hero-bl .l2{white-space:nowrap}
+
+/* 5. the chart card gets its legend */
+.kz-legend{display:flex;gap:16px;margin-top:12px;font-size:11.5px;font-weight:700;color:var(--faint)}
+.kz-legend span{display:flex;align-items:center;gap:7px}
+.kz-legend i{width:9px;height:9px;border-radius:3px;background:linear-gradient(120deg,var(--c1),var(--c2));display:block}
+.kz-legend i.avg{background:rgba(255,255,255,.25)}
+html[data-mode="light"] .kz-legend i.avg{background:#cbd5e1}
+
+/* 6. the assistant keeps to its corner, clear of the content */
+.kz-hi{max-width:230px!important}
+.app main>.page{padding-bottom:104px}
+.landing .parts{padding-bottom:120px}
+.market .mbody{padding-bottom:120px}
+@media (max-width:860px){.app main>.page,.landing .parts,.market .mbody{padding-bottom:28px}}
+
+/* the headline must fit its column on one line each */
+.landing .hero-text h1.hero-bl{font-size:62px;letter-spacing:-1.4px;line-height:1.12}
+
+/* the assistant: small, in the corner above the cat, and it steps aside after a moment */
+.kz-hi{position:fixed!important;inset-inline-start:auto!important;inset-inline-end:14px!important;bottom:98px!important;
+  max-width:206px!important;font-size:11.5px!important;line-height:1.5!important;padding:10px 12px!important;
+  border-radius:14px!important;box-shadow:0 18px 40px -24px #000!important;
+  animation:kz-hi-away .5s ease 6s forwards}
+.kz-hi b{font-size:12px!important}
+.kz-hi span{font-size:11px!important}
+@keyframes kz-hi-away{to{opacity:0;pointer-events:none;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.kz-hi{animation:none}}
+
+/* the greeting bubble is an overlay on a fixed corner, so on a busy screen it always sits on a card.
+   The cat stays in the corner and opens the same assistant; the bubble itself stays out of the way. */
+.kz-hi{display:none!important}
+
+/* ---------- the animated hero (ported from the approved timeline) ---------- */
+.landing .kz-visual{position:relative;height:560px;min-width:0}
+.landing .kz-visual .kz-ring{position:absolute;inset-inline-end:-10px;top:0;width:480px;height:480px;border-radius:50%;
+  background:conic-gradient(from 210deg,color-mix(in srgb,var(--c1) 45%,transparent),color-mix(in srgb,var(--c2) 5%,transparent),color-mix(in srgb,var(--c2) 45%,transparent),color-mix(in srgb,var(--c1) 45%,transparent));
+  filter:blur(34px);opacity:.55;transform-origin:center}
+.landing .kz-visual .kz-hpanel{position:absolute;inset-inline-end:16px;top:8px;width:min(530px,100%);border-radius:28px;padding:22px 26px;
+  display:flex;flex-direction:column;transform-origin:50% 30%;
+  background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 55%,rgba(255,255,255,.07));
+  border:1px solid var(--line2);backdrop-filter:blur(22px);
+  box-shadow:0 40px 90px -40px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.22)}
+html[data-mode="light"] .landing .kz-visual .kz-hpanel{background:#fff;border-color:#dbe3f0;box-shadow:0 30px 70px -40px rgba(15,27,61,.45)}
+.landing .kz-visual .kz-hpanel .kz-top{display:flex;align-items:flex-start;justify-content:space-between;height:40px}
+.landing .kz-visual .kz-hpanel h3{font-size:16px;font-weight:800;color:var(--ink);margin:0}
+.landing .kz-visual .kz-cap{font-size:12.5px;color:var(--faint);font-weight:600;margin-top:3px}
+.landing .kz-visual .kz-live{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:#5ee6a8;
+  background:rgba(94,230,168,.12);border:1px solid rgba(94,230,168,.25);padding:6px 10px;border-radius:999px}
+.landing .kz-visual .kz-live b{width:6px;height:6px;border-radius:50%;background:#5ee6a8;display:block;box-shadow:0 0 8px 1px rgba(94,230,168,.8)}
+.landing .kz-visual .kz-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.landing .kz-visual .kz-tile{height:82px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);
+  padding:11px 13px;display:flex;flex-direction:column;justify-content:space-between}
+.landing .kz-visual .kz-tile .kz-tl{font-size:11px;font-weight:700;color:var(--faint);white-space:nowrap}
+.landing .kz-visual .kz-tile .kz-tv{display:flex;align-items:baseline;gap:4px;font-size:20px;font-weight:900;color:var(--ink);letter-spacing:-.5px;line-height:1;font-variant-numeric:tabular-nums}
+.landing .kz-visual .kz-tile .kz-tv .kz-cur{font-size:12px;font-weight:800;color:var(--faint)}
+.landing .kz-visual .kz-barw{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.landing .kz-visual .kz-barfill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c2))}
+.landing .kz-visual .kz-chart{margin-top:14px;height:196px;border-radius:16px;background:rgba(10,6,20,.35);border:1px solid var(--line);position:relative;overflow:hidden}
+html[data-mode="light"] .landing .kz-visual .kz-chart{background:#f6f9ff}
+.landing .kz-visual .kz-chart .kz-lbl{position:absolute;inset-inline-end:14px;top:12px;font-size:11.5px;font-weight:700;color:var(--faint)}
+.landing .kz-visual .kz-chart svg{position:absolute;inset:0;width:100%;height:100%}
+.landing .kz-visual .kz-sum{margin-top:14px;height:64px;border-radius:16px;position:relative;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 16%,transparent),color-mix(in srgb,var(--c2) 13%,transparent));
+  border:1px solid var(--line2);padding:0 16px;display:flex;align-items:center;justify-content:space-between}
+.landing .kz-visual .kz-sum .kz-sl{font-size:11.5px;font-weight:800;color:var(--dim)}
+.landing .kz-visual .kz-sum .kz-tr{font-size:11px;font-weight:800;color:#16a34a;margin-top:3px}
+.landing .kz-visual .kz-sum .kz-sv{display:flex;align-items:baseline;gap:6px;font-size:27px;font-weight:900;color:var(--ink);letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums}
+.landing .kz-visual .kz-sum .kz-sv .kz-cur{font-size:14px;font-weight:800;color:var(--faint)}
+.landing .kz-visual .kz-ripple{position:absolute;inset-inline-start:8px;top:50%;width:104px;height:104px;border-radius:50%;opacity:0;
+  border:2px solid color-mix(in srgb,var(--c1) 80%,transparent);box-shadow:0 0 24px color-mix(in srgb,var(--c1) 35%,transparent);pointer-events:none}
+.landing .kz-visual .kz-bub{position:absolute;inset-inline-start:auto;inset-inline-end:60px;bottom:0;background:rgba(20,12,36,.85);border:1px solid var(--line2);
+  border-radius:16px 16px 16px 4px;padding:11px 15px;font-size:12.5px;font-weight:800;color:#fff;
+  box-shadow:0 20px 40px -22px #000;backdrop-filter:blur(14px);transform-origin:bottom right}
+@media (max-width:1100px){.landing .kz-visual{height:auto;min-height:480px}.landing .kz-visual .kz-hpanel{position:relative;inset-inline-end:auto;top:0;margin:0 auto}}
+
+/* ---------- market grid + card badge: one grid, one card size, badge inside the photo ---------- */
+.market .pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch;justify-content:start}
+.market .pcard{min-width:0;height:100%;overflow:hidden}
+.market .pcard>.clickable{min-width:0;flex:0 0 auto}
+.market .pcard .thumb{height:156px;flex:0 0 156px}
+.market .pcard .pname{min-height:18px}
+.market .pcard .pfoot{margin-top:auto}
+.market .pcard .stock-badge{position:absolute;top:19px;inset-inline-start:18px;inset-inline-end:auto;
+  width:max-content;max-width:calc(100% - 36px);padding:5px 10px;border-radius:999px;font-size:10.5px;font-weight:900;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:3;
+  background:linear-gradient(90deg,#f59e0b,#ea580c);color:#fff;box-shadow:0 8px 18px -8px rgba(0,0,0,.55)}
+.market .pcard .stock-badge.out{background:rgba(20,12,36,.92);color:color-mix(in srgb,var(--c1) 45%,#fff);border:1px solid rgba(255,255,255,.2)}
+html[data-mode="light"] .market .pcard .stock-badge.out{background:rgba(20,12,36,.9);color:#fff}
+@media (max-width:1100px){.market .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* light-mode details for the animated hero */
+html[data-mode="light"] .landing .kz-visual .kz-bub{background:#fff;color:#1e1b3a;border-color:#e2e8f5;box-shadow:0 18px 40px -24px rgba(15,27,61,.55)}
+html[data-mode="light"] .landing .kz-visual .kz-chart circle{fill:#fff}
+
+/* the English headline: two lines that fit the column, never a cut word */
+.hero-bl.bl-en{font-size:46px;letter-spacing:-.9px;line-height:1.16}
+.hero-bl.bl-en .l1,.hero-bl.bl-en .l2{white-space:normal;display:block}
+.landing .hero-text h1.hero-bl.bl-en{font-size:46px}
+@media (max-width:1320px){.landing .hero-text h1.hero-bl.bl-en{font-size:40px}}
+
+/* the confirmed state: the check sits dead centre in its box, in both directions */
+.otp-ok{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 0 4px}
+.otp-ok svg{display:block;margin:0 auto;flex:none;width:96px;height:96px;overflow:visible}
+.otp-ok h2{margin:12px 0 0;text-align:center}
+.otp-ok .otp-sub{margin:6px 0 0;text-align:center}
+
+
+/* ---------- KENZ-ORDERS: the orders table reads in English, wraps cleanly and gives its actions room ---------- */
+.tbl-ord .tbl-h,.tbl-ord .tbl-r{grid-template-columns:56px minmax(150px,1.6fr) 76px 96px 84px 104px minmax(300px,2.2fr)!important}
+.tbl-ord .cell-txt>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.45}
+.tbl-ord .acts{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.tbl-ord .acts .btn-sm{white-space:nowrap;flex:0 0 auto}
+@media (max-width:1150px){
+  .tbl-ord .tbl-h{display:none!important}
+  .tbl-ord .tbl-r{display:grid!important;grid-template-columns:1fr auto!important;gap:8px 12px!important;
+    padding:14px 16px!important;align-items:start}
+  .tbl-ord .tbl-r>.cell-txt{grid-column:1/-1;order:-1}
+  .tbl-ord .tbl-r>.acts{grid-column:1/-1;justify-content:flex-start;margin-top:2px}
+}
+@media (max-width:520px){
+  .tbl-ord .tbl-r{grid-template-columns:1fr!important}
+  .tbl-ord .acts .btn-sm{flex:1 1 calc(50% - 6px);min-height:34px}
+}
+
+/* ---------- KENZ-MOBILE-LANDING: one column on a phone, nothing overlaps ---------- */
+@media (max-width:900px){
+  .landing .hero{grid-template-columns:1fr!important;gap:26px!important;padding:24px 18px 8px!important;min-height:0!important}
+  .landing .hero-text{order:1}
+  .landing .kz-visual{order:2;height:auto!important;min-height:0!important;width:100%}
+  .landing .kz-visual .kz-hpanel{position:relative!important;inset:auto!important;top:0!important;width:100%!important;max-width:none;margin:0 auto!important}
+  .landing .kz-visual .kz-ring{display:none}
+  .landing .hero-text h1.hero-bl,.landing .hero-text h1.hero-bl.bl-en{font-size:34px!important;letter-spacing:-.6px!important;line-height:1.18!important}
+  .hero-bl .l1,.hero-bl .l2,.hero-bl.bl-en .l1,.hero-bl.bl-en .l2{white-space:normal!important}
+  .landing .hero-text p{font-size:15px;line-height:1.85;margin-top:14px}
+  .landing .cta{flex-wrap:wrap;gap:10px}
+  .landing .parts{grid-template-columns:1fr!important;padding:0 18px 32px!important}
+}
+
+
+/* ---------- KENZ-MOBILE-DRAWER: on a phone the sidebar is a drawer that starts off the screen ----------
+   The closed position is the transform alone (right:0 + translateX(103%)). Mixing it with an
+   inset-inline-start offset left the drawer sitting at x=0 in English, so the orders list on a phone
+   opened with the menu covering it. From 861px up the sidebar is the normal sticky column. */
+@media (max-width:860px){
+  .app>aside{position:fixed!important;top:0;bottom:0;left:auto!important;right:0!important;
+    inset-inline-start:auto!important;inset-inline-end:0!important;width:250px;height:100dvh;z-index:80;
+    transform:translateX(103%);transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+  .app.nav-open>aside{transform:none}
+}
+
+
+/* ---------- KENZ-PHONE-CARDS: the buy button always shows its whole word, the two-card row stacks ----------
+   At 360 the Add to cart button was 90px wide with 116px of text, so it read "Add to" on every card. */
+.market .pcard .pfoot{flex-wrap:wrap;row-gap:8px}
+.market .pcard .btn-add{flex:1 1 auto;min-width:0;white-space:normal;height:auto;min-height:34px;padding:7px 10px;line-height:1.2;text-align:center}
+@media (max-width:700px){.two,.two:nth-of-type(3){grid-template-columns:1fr!important}}
+@media (max-width:520px){
+  .market .pcard .pfoot{gap:6px}
+  .market .pcard .pfoot .price{flex:1 1 100%}
+  .market .pcard .btn-add{flex:1 1 100%;font-size:11px}
+}
+
+/* ---------- KENZ-NO-OVERFLOW: a phone page never scrolls sideways ---------- */
+/* only the landing clips: a clip on the market or the app changes the containing block of the
+   product window, which then opens below the fold instead of over the page */
+.landing{overflow-x:clip}
+@media (max-width:900px){
+  .landing .hero,.landing .parts,.landing .kz-visual{max-width:100%!important;min-width:0}
+  .landing .kz-visual .kz-hpanel{width:100%!important;max-width:100%!important;box-sizing:border-box}
+  .landing .kz-visual .kz-chart{height:160px}
+  .market .mbody,.market .pgrid{min-width:0;max-width:100%}
+}
+
+
+/* ---------- KENZ-HERO-FIT: the dashboard mockup stays inside its card on a phone ----------
+   Three 107px tiles in a 272px panel pushed 49px past the left edge, so the chart and the tiles were
+   sliced. Two tiles a row, and every cell allowed to shrink. */
+@media (max-width:560px){
+  .landing .kz-visual .kz-tiles{grid-template-columns:1fr 1fr!important;gap:8px!important}
+  .landing .kz-visual .kz-tile{min-width:0;height:72px;padding:9px 10px}
+  .landing .kz-visual .kz-tile .kz-tv{font-size:17px}
+  .landing .kz-visual .kz-tile .kz-tl{font-size:10px;white-space:normal;line-height:1.25}
+  .landing .kz-visual .kz-hpanel{padding:18px 16px}
+  .landing .kz-visual .kz-sum{padding:0 12px;height:auto;min-height:58px;gap:8px;flex-wrap:wrap}
+  .landing .kz-visual .kz-sum .kz-sv{font-size:22px}
+  .landing .kz-visual .kz-bub{inset-inline-end:8px;font-size:11.5px;padding:9px 12px;max-width:calc(100% - 16px)}
+}
+
+
+/* ---------- KENZ-THEME-BADGES: the neutral badges read the palette, the link stays readable ----------
+   "New" and "unpaid" are the two badges that carried the skin's own indigo/violet, so in Warm and
+   Ocean they were the only Kenz-coloured thing left on the row. The status colours that mean
+   something (shipped amber, delivered green, canceled red) stay as they are. */
+.badge.new{background:color-mix(in srgb,var(--c1) 18%,transparent);color:color-mix(in srgb,var(--c1) 55%,#fff);border-color:color-mix(in srgb,var(--c1) 32%,transparent)}
+.badge.pay-unpaid{background:color-mix(in srgb,var(--c1) 14%,transparent);color:color-mix(in srgb,var(--c1) 55%,#fff);border-color:color-mix(in srgb,var(--c1) 28%,transparent)}
+html[data-mode="light"] .badge.new{background:color-mix(in srgb,var(--c1) 12%,#fff);color:color-mix(in srgb,var(--c1) 78%,#111);border-color:color-mix(in srgb,var(--c1) 26%,#fff)}
+html[data-mode="light"] .badge.pay-unpaid{background:color-mix(in srgb,var(--c1) 10%,#fff);color:color-mix(in srgb,var(--c1) 74%,#111);border-color:color-mix(in srgb,var(--c1) 22%,#fff)}
+html[data-mode="dark"] button.link,html[data-mode="dark"] .link{color:color-mix(in srgb,var(--c2) 45%,#fff)}
+html[data-mode="dark"] .card-head .link,html[data-mode="dark"] .kz-weekly .link{color:color-mix(in srgb,var(--c2) 45%,#fff)}
+/* the profit margin number takes its colour from the sign, not from a fixed green */
+.big{color:inherit}
+.big.pos{color:var(--k-green)}
+.big.neg{color:var(--k-red)}
+@media (max-width:430px){
+  .landing .lhead{flex-wrap:wrap;height:auto;padding:10px 12px;gap:8px}
+  .landing .lhead>div:last-child{flex:1 1 100%;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+}
+
+
+/* ---------- KENZ-ROW-ACTIONS: one line per order row, the status changes as small square buttons ----------
+   She wants the five status actions visible, not folded into a menu: small, uniform, square-ish, one row
+   at 1280 so the row stays one line tall, and a two-column grid on a phone. They stay quieter than
+   Details and Invoice - smaller, lighter border, one height - and Cancel keeps the red. */
+@media (min-width:1081px){
+  .tbl-ord .tbl-h,.tbl-ord .tbl-r{grid-template-columns:44px minmax(92px,1.1fr) 54px 70px 68px 86px max-content!important}
+}
+.tbl-ord .badge{white-space:nowrap}
+@media (min-width:1081px){.tbl-ord .acts{flex-wrap:nowrap;justify-content:flex-end;gap:4px}}
+.tbl-ord .acts .btn-sm{flex:0 0 auto}
+.kz-stbtns{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.kz-stbtn{height:24px;padding:0 4px;border-radius:6px;line-height:1;white-space:nowrap;flex:0 0 auto;
+  border:1px solid color-mix(in srgb,var(--line) 85%,transparent);background:transparent;
+  color:var(--muted2,#6b6280);font-size:.68rem;font-weight:700;letter-spacing:-.1px}
+.kz-stbtn:hover{background:var(--soft);color:var(--ink);border-color:var(--c1)}
+.kz-stbtn.danger{color:#ef4444;border-color:color-mix(in srgb,#ef4444 40%,transparent)}
+.kz-stbtn.danger:hover{background:#ef444418;border-color:#ef4444}
+@media (max-width:980px){
+  .tbl-ord .kz-stbtns{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;order:9;margin-top:2px}
+  .tbl-ord .kz-stbtn{height:30px;font-size:.78rem}
+}
+@media (max-width:520px){
+  /* Details and Invoice keep the first row to themselves; the status buttons get the whole width
+     under them, two columns, so five of them never squeeze into one cell */
+  .tbl-ord .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+  .tbl-ord .acts>.btn-sm{width:100%;min-height:34px}
+  .tbl-ord .acts>.btn-sm:last-child{order:2}
+  .tbl-ord .kz-stbtns{grid-column:1/-1;order:3;display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;margin-top:2px}
+  .tbl-ord .kz-stbtn{height:32px;font-size:.78rem}
+}
+
+/* ---------- KENZ-DIALOG-CLEAR: nothing of the assistant sits on a dialog's buttons ----------
+   The greeting bubble is a fixed overlay in the same corner as a dialog's action row, so it landed on
+   ship/accept. While any modal or dialog is open the bubble steps away and the chat panel drops behind
+   the dialog instead of over it. */
+body:has(.modal) .kz-hi,
+body:has(.kz-od-bg) .kz-hi,
+body:has(.kz-zoom) .kz-hi{display:none!important}
+body:has(.modal) .kz-panel,
+body:has(.kz-od-bg) .kz-panel,
+body:has(.kz-zoom) .kz-panel{z-index:1!important}
+/* the dialog always wins the corner, and on a phone the panel steps out of the way completely */
+body:has(.modal) .modal,body:has(.kz-od-bg) .kz-od-bg,body:has(.kz-zoom) .kz-zoom{z-index:2800}
+@media (max-width:860px){
+  body:has(.modal) .kz-panel,body:has(.kz-od-bg) .kz-panel,body:has(.kz-zoom) .kz-panel{display:none!important}
+}
+body:has(.modal) .sp-cat,
+body:has(.kz-od-bg) .sp-cat,
+body:has(.kz-zoom) .sp-cat{opacity:.35;pointer-events:none}
+
+/* ---------- KENZ-DELETE: the icon button in the row and the dialog that asks first ---------- */
+.kz-delbtn{width:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  color:#ef4444;border-color:color-mix(in srgb,#ef4444 30%,transparent)}
+.kz-delbtn:hover{background:#ef444418;border-color:#ef4444;color:#ef4444}
+.sheet.dlg.kz-confirm{padding:20px;gap:8px;width:min(400px,92vw)}
+.kz-confirm h3{font-size:1.05rem;line-height:1.45;margin:0;font-weight:800}
+.kz-confirm p{margin:0;font-size:.86rem;line-height:1.7;color:var(--muted2)}
+.kz-confirm .kz-cf-acts{display:flex;gap:8px;margin-top:10px}
+.kz-confirm .kz-cf-acts button{flex:1 1 0;height:40px;border-radius:11px;font-weight:800;font-size:.88rem;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+.kz-confirm .kz-cf-no:hover{border-color:var(--c1);color:var(--c1)}
+.kz-confirm .kz-cf-yes{background:#ef4444;border-color:#ef4444;color:#fff}
+.kz-confirm .kz-cf-yes:hover{background:#dc2626;border-color:#dc2626}
+
+/* ---------- KENZ-LOAD: the three loading states, pure CSS over the tokens that already load ----------
+   Nothing here asks for a request, an image or a font. Each one is mounted only after 200ms of a
+   read that is still running, and it leaves the instant the real content arrives. */
+.kz-hairline{position:sticky;top:0;z-index:60;height:2px;margin:-2px 0 0;
+  background:color-mix(in srgb,var(--c1) 14%,transparent);overflow:hidden;pointer-events:none}
+.kz-hairline i{position:absolute;top:0;bottom:0;width:38%;border-radius:2px;
+  background:linear-gradient(90deg,var(--c1),var(--c2));
+  animation:kzrun 1.15s cubic-bezier(.4,0,.2,1) infinite}
+html[dir="rtl"] .kz-hairline i{animation-name:kzrunR}
+@keyframes kzrun{0%{left:-40%}70%{left:62%}100%{left:100%}}
+@keyframes kzrunR{0%{right:-40%}70%{right:62%}100%{right:100%}}
+
+.kz-sk-blank{min-height:220px}
+.kz-sk .pcard{position:relative;overflow:hidden}
+.kz-sk .kzb{display:block;border-radius:8px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.kz-sk .kzb.thumb{height:104px;border-radius:11px}
+.kz-sk .kzb.l1{height:10px;width:74%;margin-top:8px}
+.kz-sk .kzb.l2{height:9px;width:48%;margin-top:5px}
+.kz-sk .kzb.price{height:11px;width:44%;margin-top:10px}
+.kz-sk .kzb.btn{height:27px;border-radius:9px;margin-top:8px;background:color-mix(in srgb,var(--ink) 11%,transparent)}
+.kz-sk .pcard::after,.kz-sk-row::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,#fff 58%,transparent),transparent);
+  transform:translateX(-100%);animation:kzsh 1.2s ease-in-out infinite}
+html[data-mode="dark"] .kz-sk .pcard::after,html[data-mode="dark"] .kz-sk-row::after{
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,#fff 11%,transparent),transparent)}
+@keyframes kzsh{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.kz-sk-rows{display:grid;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-2,16px);overflow:hidden}
+.kz-sk-row{position:relative;display:grid;grid-template-columns:56px minmax(120px,1.6fr) 90px 110px;gap:14px;
+  align-items:center;padding:18px 16px;border-bottom:1px solid var(--line)}
+.kz-sk-row:last-child{border-bottom:0}
+.kz-sk-row .kzb{height:12px;border-radius:6px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.kz-sk-row .kzb:nth-child(2){height:14px}
+@media (max-width:980px){.kz-sk-row{grid-template-columns:40px 1fr 70px}}
+
+.kz-cold{position:fixed;inset:0;z-index:900;display:grid;place-items:center;background:var(--bg);
+  animation:kzcold .3s ease both}
+.kz-cold b{font-size:44px;font-weight:900;letter-spacing:-1.5px;
+  background:linear-gradient(100deg,var(--c1),var(--c2),var(--c1));background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:kzfill 1.25s ease both}
+@keyframes kzfill{0%{background-position:100% 0;opacity:.22}60%{opacity:1}100%{background-position:0 0;opacity:1}}
+@keyframes kzcold{from{opacity:0}to{opacity:1}}
+
+/* ---------- KENZ-PAY-LIST: the payment step as one clean list in one card ----------
+   It was three tall empty boxes with the radio far from its word and a mustard ring on the chosen
+   one. Now: 48px rows, the radio beside its label (right in Arabic, left in English by itself),
+   the chosen row in the theme's own accent, even spacing, and the note field on the same padding. */
+.paybox{border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0;display:grid;gap:10px;
+  background:var(--surface);box-shadow:none}
+/* KENZ-PAY-LIST: one list inside one card - a single rounded box with hairline rows, not three
+   separate outlined boxes. The chosen row is marked by its radio and a soft tint of the theme
+   accent, never by an outline in a second colour. */
+.kz-pay-list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:transparent}
+.kz-pay-h{font-size:1.02rem;font-weight:800;color:var(--ink);margin:0;line-height:1.35;letter-spacing:-.2px}
+.paybox label.check{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;margin:0;
+  height:46px;padding:0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;
+  color:var(--ink);font-size:.9rem;font-weight:700;transition:background .16s;text-align:start;justify-content:flex-start}
+.kz-pay-list label.check:last-of-type{border-bottom:0}
+.paybox label.check:hover{background:color-mix(in srgb,var(--c1) 5%,transparent)}
+.paybox label.check.on{background:color-mix(in srgb,var(--c1) 8%,transparent);box-shadow:none;color:var(--ink)}
+.paybox label.check input[type="radio"]{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:18px;height:18px;
+  min-width:18px;padding:0;margin:0;border:2px solid color-mix(in srgb,var(--ink) 28%,transparent);
+  border-radius:50%;background:transparent;position:relative;cursor:pointer}
+.paybox label.check.on input[type="radio"]{border-color:var(--c1)}
+.paybox label.check.on input[type="radio"]::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--c1)}
+.paybox .note{margin:0;padding:10px 12px;border-radius:11px;background:color-mix(in srgb,var(--c1) 7%,transparent);
+  font-size:.84rem;line-height:1.65}
+.paybox .kz-proof{margin-top:2px}
+html[data-mode="dark"] .paybox label.check input[type="radio"]{border-color:color-mix(in srgb,#fff 34%,transparent)}
+html[data-mode="dark"] .paybox label.check.on{background:color-mix(in srgb,var(--c1) 16%,transparent)}
+.kz-note{display:grid;gap:6px;margin-top:2px}
+.kz-note>span{font-size:.9rem;font-weight:800;color:var(--ink)}
+.kz-note textarea{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
+  background:var(--surface2);color:var(--ink);font:inherit;font-size:.88rem;line-height:1.6;resize:vertical}
+.kz-note textarea:focus{outline:none;border-color:var(--c1)}
+
+/* ---------- KENZ-CHECKOUT-WIDE: the cart and the checkout card as one centred column ----------
+   The market's own grid (206px + 1fr) was still applying to the cart page, so the checkout card
+   was squeezed into the second column - a tall thin panel on one side with dead space beside it.
+   The cart page is one centred column now, 760px wide at 1280, and it keeps the page padding on a
+   phone. The payment options use the width as a row when there is room for it. */
+.market .mbody.single.page{display:block!important;grid-template-columns:none!important;
+  max-width:760px!important;margin:0 auto!important;padding:22px 24px 120px!important}
+.market .mbody.single.page>h2{margin:0 0 14px}
+.market .mbody.single.page>.card,.market .mbody.single.page>form.card{width:100%;margin:0 0 12px}
+.market .mbody.single.page form.card{gap:10px}
+@media (min-width:700px){
+  .market .mbody.single.page .kz-pay-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+  .market .mbody.single.page .kz-pay-list label.check{border-bottom:0;border-inline-end:1px solid var(--line);justify-content:center}
+  .market .mbody.single.page .kz-pay-list label.check:last-of-type{border-inline-end:0}
+}
+@media (max-width:699px){
+  .market .mbody.single.page{padding:16px 12px 100px!important}
+}

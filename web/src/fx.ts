@@ -1,3 +1,5 @@
+import { getLang } from './i18n'
+
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const COLORS = ['#7c3aed', '#db2777', '#f472b6', '#c084fc', '#fbbf24', '#60a5fa']
 
@@ -59,11 +61,14 @@ export function initRipple() {
 }
 
 // ---- batch 2 ----
+// KENZ-OKTICK: the tick is drawn, never a font glyph: the emoji tick came out as an empty box on
+// machines without the emoji font, right at the moment an order is confirmed.
 export function successCheck(text = '✓') {
   const close = (el: HTMLElement) => { el.classList.add('out'); setTimeout(() => el.remove(), 400) }
   const o = document.createElement('div'); o.className = 'okpop'
-  o.innerHTML = `<div class="okbox"><svg viewBox="0 0 52 52" width="96" height="96"><circle class="okc" cx="26" cy="26" r="23" fill="none"/><path class="okp" fill="none" d="M15 27l8 8 15-17"/></svg><b></b><small>دوس في أي مكان للإغلاق</small></div>`
+  o.innerHTML = `<div class="okbox"><svg viewBox="0 0 52 52" width="96" height="96"><circle class="okc" cx="26" cy="26" r="23" fill="none"/><path class="okp" fill="none" d="M15 27l8 8 15-17"/></svg><b></b><small></small></div>`
   o.querySelector('b')!.textContent = text
+  o.querySelector('small')!.textContent = getLang() === 'en' ? 'Tap anywhere to close' : 'دوس في أي مكان للإغلاق'
   o.onclick = () => close(o)
   document.body.appendChild(o)
   setTimeout(() => confetti(innerWidth / 2, innerHeight / 2 - 30, 40), 500)
@@ -71,7 +76,8 @@ export function successCheck(text = '✓') {
   // lasting banner so it cannot be missed
   document.querySelectorAll('.okbanner').forEach((x) => x.remove())
   const b = document.createElement('div'); b.className = 'okbanner'
-  b.textContent = '✅ ' + text
+  b.innerHTML = '<svg class="oktick" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg><span></span>'
+  b.querySelector('span')!.textContent = text
   b.onclick = () => close(b)
   document.body.appendChild(b)
   setTimeout(() => { if (b.isConnected) close(b) }, 9000)

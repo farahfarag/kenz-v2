@@ -12,8 +12,8 @@ const MKEY = 'kz_mode'
 
 export const THEMES: { id: ThemeId; ar: string; en: string; dot: string }[] = [
   { id: 'kenz', ar: 'كنز البنفسجي', en: 'Kenz purple', dot: 'linear-gradient(135deg,#7c3aed,#db2777)' },
-  { id: 'ocean', ar: 'أوشن أزرق', en: 'Ocean blue', dot: 'linear-gradient(135deg,#2563eb,#0ea5e9)' },
-  { id: 'warm', ar: 'دافي بيج', en: 'Warm beige', dot: 'linear-gradient(135deg,#b45309,#d97706)' },
+  { id: 'ocean', ar: 'أوشن أزرق', en: 'Ocean blue', dot: 'linear-gradient(135deg,#2563eb,#06b6d4)' },
+  { id: 'warm', ar: 'دافي بيج', en: 'Warm beige', dot: 'linear-gradient(135deg,#8a5a3b,#c9996b)' },
 ]
 
 const subs = new Set<() => void>()

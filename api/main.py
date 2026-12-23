@@ -635,6 +635,27 @@ def set_status(oid: int, body: StatusIn, s: m.Store = Depends(seller_store), db:
     return order_out(db, o)
 
 
+# ---------- KENZ-DELETE-ORDER: the seller removes an order for good ----------
+@app.delete("/orders/{oid}")
+def delete_order(oid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Delete the order itself - not a status flag - so it leaves the orders list, the customer's
+    orders, the dashboard and the profit numbers. Its items go back to stock, except when the order
+    was already canceled (canceling returned them then). Seller-only: the store must own the order."""
+    o = db.get(m.Order, oid)
+    if not o or o.store_id != s.id:
+        raise HTTPException(404, "Order not found")
+    restocked = 0
+    for it in db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all():
+        p = db.get(m.Product, it.product_id)
+        if p and o.status != "canceled":
+            move_stock(db, p, it.quantity, f"delete order {o.id}")
+            restocked += it.quantity
+        db.delete(it)
+    db.delete(o)
+    db.commit()
+    return {"ok": True, "id": oid, "restocked": restocked}
+
+
 # ---------- KENZ-INVOICE: one order as a printable invoice ----------
 @app.get("/orders/{oid}/invoice")
 def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):

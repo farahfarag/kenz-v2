@@ -128,10 +128,26 @@ export function Mascot() {
       setTimeout(freeze, 2600)
     }
     el.style.touchAction = 'none'
+    // KENZ-CAT-LOGOUT: the sidebar's last row ("خروج") is a no-go zone. The cat keeps clear of it
+    // both while dragging and when a saved spot is restored, so a position she left over the word
+    // comes back below it on the next load without her doing anything.
+    const keepClearOf = (x: number, y: number, w: number, h: number) => {
+      const out = document.querySelector('aside .nav.out') as HTMLElement | null
+      if (!out) return y
+      const r = out.getBoundingClientRect()
+      if (r.width < 2 || r.height < 2 || r.right < 0) return y
+      const H = document.documentElement.clientHeight
+      const hits = x < r.right + 8 && x + w > r.left - 8 && y < r.bottom + 8 && y + h > r.top - 8
+      if (!hits) return y
+      const below = r.bottom + 8
+      return below + h <= H - 4 ? below : Math.max(4, r.top - h - 8)
+    }
     const clamp = (x: number, y: number) => {
       const w = el.offsetWidth || 96, h = el.offsetHeight || 56
       const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
-      return { x: Math.min(Math.max(4, x), Math.max(4, W - w - 4)), y: Math.min(Math.max(4, y), Math.max(4, H - h - 4)) }
+      const cx = Math.min(Math.max(4, x), Math.max(4, W - w - 4))
+      const cy = Math.min(Math.max(4, y), Math.max(4, H - h - 4))
+      return { x: cx, y: keepClearOf(cx, cy, w, h) }
     }
     const put = (x: number, y: number) => {
       const p = clamp(x, y)
@@ -170,6 +186,7 @@ export function Mascot() {
       }
       dx = Math.min(Math.max(4 - ox, ndx), Math.max(4 - ox, cw - cwid - 4 - ox))
       dy = Math.min(Math.max(4 - oy, ndy), Math.max(4 - oy, ch - chei - 4 - oy))
+      { const cy = keepClearOf(ox + dx, oy + dy, cwid, chei); if (cy !== oy + dy) dy = cy - oy }
       if (!frame) frame = requestAnimationFrame(paint)
     }
     const onUp = () => {

@@ -5,6 +5,7 @@ import { Icon } from './theme'
 type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string; via?: string; wa_failed?: boolean }
 
 import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
+import { BrandLine } from './brandline' // KENZ-BRANDLINE
 export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const [step, setStep] = useState<'id' | 'code' | 'check' | 'ok'>('id')
   const [tab, setTab] = useState<'email' | 'phone'>('email')
@@ -95,9 +96,21 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
   }
 
   const mm = String(Math.floor(left / 60)) + ':' + String(left % 60).padStart(2, '0')
-  return <div className="wrap narrow" dir="rtl">
+  return <div className="login-shell" dir="rtl">{/* KENZ-LOGIN-BRAND: the approved two-column login */}
+    <aside className="login-brand" aria-hidden="true">
+      <div className="lb-mark">Kenz</div>
+      <BrandLine className="lb-line" />
+      <p className="lb-tag">متجرك، سوقك، وأرقامك في مكان واحد.</p>
+      <ul className="lb-bullets">
+        <li><Icon name="shop" size={16} /> متجرك جاهز في دقايق</li>
+        <li><Icon name="cart" size={16} /> عملاءك يشتروا من مكان واحد</li>
+        <li><Icon name="chart" size={16} /> أرقامك وأرباحك قدامك على طول</li>
+      </ul>
+      <div className="lb-sep" />
+    </aside>
+    <div className="wrap narrow">
     <h1 className="kz-brandh"><Icon name="cart" size={22} /> Kenz</h1>
-    <p className="sub">Make Business Management Easier</p>
+    <BrandLine className="login-bl" />{/* KENZ-BRANDLINE: her line replaces the English tagline */}
     <div className="card otp-card">
       {step === 'id' && <form onSubmit={request}>
         <h2>دخول / إنشاء حساب</h2>
@@ -140,6 +153,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
         <svg width="96" height="96" viewBox="0 0 60 60" fill="none" stroke="#16a34a" strokeWidth="4" strokeLinecap="round"><circle cx="30" cy="30" r="26" /><path d="M18 31l8 8 16-17" /></svg>
         <h2>تم تسجيل الدخول</h2><p className="otp-sub">لحظة وهنفتحلك التطبيق...</p>
       </div>}
+    </div>
     </div>
   </div>
 }

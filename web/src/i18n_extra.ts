@@ -25,7 +25,7 @@ export const EXTRA: Record<string, string> = {
  "حصل خطأ في السيرفر. جرّب تاني بعد ثواني": "Server error. Try again in a few seconds.",
  "ما قدرناش نبعت الإيميل. راجع إعدادات Gmail في ملف .env": "Couldn't send the email. Check the Gmail settings in the .env file.",
  "محاولات كتير. جرّب بعد 10 دقايق أو ادخل بكود": "Too many attempts. Try again in 10 minutes or log in with a code.",
- "طلبت كود كتير. استني شوية وجرّب تاني": "Too many code requests. Wait a bit and try again.",
+ "طلبت كود كتير. استنى شوية وجرّب تاني": "Too many code requests. Wait a bit and try again.",
  "الكود غلط 5 مرات. اتقفل 10 دقايق": "Wrong code 5 times. Locked for 10 minutes.",
  "الإعدادات": "Settings",
  "· معانا من": "· Member since",

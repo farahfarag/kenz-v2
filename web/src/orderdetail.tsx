@@ -18,7 +18,7 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="kz-od-row"><span>{k}</span><b>{v}</b></div>
 }
 
-export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZoom }: {
+export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZoom, onDelete }: {
   o: OrderT
   pname: (id: number) => string
   onClose: () => void
@@ -26,6 +26,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
   onStatus: (status: string) => void
   onInvoice: () => void
   onZoom: (src: string) => void
+  onDelete: () => void
 }) {
   const [copied, setCopied] = useState('')
   useEffect(() => {
@@ -135,6 +136,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm" onClick={() => onStatus('delivered')}>{t('اتسلم')}</button>}
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm danger" onClick={() => onStatus('canceled')}>{t('إلغاء')}</button>}
         <button type="button" className="btn-sm kz-od-inv" onClick={onInvoice}>{t('فاتورة PDF')}</button>
+        <button type="button" className="btn-sm danger kz-od-del" onClick={onDelete}>{t('مسح الاوردر')}</button>
       </footer>
     </div>
   </div>

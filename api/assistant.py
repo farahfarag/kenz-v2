@@ -737,8 +737,9 @@ def _prepare(body: "ChatIn", request: Request, cred, db: Session):
     """Key, system instruction and the alternating contents for one question, with the size line in the log."""
     key = api_key()
     if not key:
-        raise _fail(503, "المساعد لسه مش متفعل. محتاج GEMINI_API_KEY في ملف api\\.env وإعادة تشغيل السيرفر",
-                  "The assistant is not set up yet. It needs GEMINI_API_KEY in api\\.env, then a server restart")
+        print("[assistant] no GEMINI_API_KEY in api/.env: the assistant cannot answer", flush=True)
+        raise _fail(503, "مش قادر أجاوب دلوقتي، جرّب تاني بعد شوية",
+                  "I can't answer that right now, try again in a moment.")
     kind, user, store = _who(cred, db)
     if kind == "guest":
         _limit("g:" + (request.client.host if request.client else "?"), 40)

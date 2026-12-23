@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BASE } from './api'
+import { getLang } from './i18n'
 
 export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
   const [v, setV] = useState(0)
@@ -19,7 +20,15 @@ export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
 }
 
 export type SummaryT = { sales: number; cost_of_goods: number; expenses: number; net_profit: number; orders: number; top_products: { name: string; sold: number }[] }
-export const egp = (n: number) => `\u2066${Math.round(n).toLocaleString('en-US')} ج\u2069`
+// KENZ-CURRENCY: one currency label for the whole site, following the language.
+// Arabic keeps her currency mark, English shows EGP, and the number formatting stays exactly as it was.
+export const curLabel = () => (getLang() === 'en' ? 'EGP' : '\u062c.\u0645')
+export const egp = (n: number) => {
+  const v = Math.round(n)
+  const digits = Math.abs(v).toLocaleString('en-US')
+  const sign = v < 0 ? '\u200e-' : ''
+  return `\u2066${sign}${digits} ${curLabel()}\u2069`
+}
 
 /** Pictures the API keeps in the row come back as a short path; the image itself is fetched from the API
  *  origin, which the browser then caches. Anything else (a data URL, an outside link) is used as it is. */

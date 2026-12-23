@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import './kenz-addons.css'  // KENZ-ADDITIONS
-import { CatLoader } from './CatLoader'
+
 import { HeaderTools, Icon } from './theme'
 import { Empty, catAr } from './ui'
-import { api, auth, type Product } from './api'
+import { api, auth, prefetch, type Product } from './api'
+import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
-import { Count, egp, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -18,7 +19,9 @@ const Team = lazy(() => import('./team').then((m) => ({ default: m.Team })))
 import { Profile, Avatar, type MeT } from './profile'
 import { PlanStep, planName, PRICES, planAllows, planFor, LockChip, LockedPage, type PlanId, type Feature } from './plan'
 import { OtpLogin } from './otp'
-import { t } from './i18n'
+import { t, useLang, getLang } from './i18n'
+import { BrandLine } from './brandline' // KENZ-BRANDLINE
+import { HeroVisual } from './herovisual' // KENZ-HERO-ANIM
 import { successCheck } from './fx'
 import { OrderDetail } from './orderdetail' // KENZ-ORDER-VIEW
 import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
@@ -30,7 +33,9 @@ const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'produc
 const ALL_CAPS = ['products', 'orders', 'expenses', 'money', 'settings', 'people']
 const may = (p: string, caps: string[]) => !PAGE_CAP[p] || caps.includes(PAGE_CAP[p])
 
-const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="kz-boot" aria-busy="true"><CatLoader size={92} /></div>}>{children}</Suspense>
+// KENZ-LOAD: a lazy screen that is still downloading gets nothing drawn - the hairline under the
+// header is the only sign, which is what she asked for on the app's own pages.
+const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="kz-boot" aria-busy="true" />}>{children}</Suspense>
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
@@ -53,7 +58,7 @@ export default function App() {
   if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
   if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} /></Sus>
   if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} />
-  if (!checked) return <div className="kz-boot" aria-busy="true"><CatLoader size={92} /></div>
+  if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
   if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} /></Sus>
   return <Seller onLogout={out} />
 }
@@ -116,6 +121,30 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   const loadWho = () => api<{ plan: string; role: string; caps: string[] }>('/team/whoami').then(setWho).catch(() => {})
   useEffect(() => { api('/store').then(setStore).catch(() => setStore(null)); api<MeT>('/me').then(setMe).catch(() => {}) }, [])
   useEffect(() => { loadWho() }, [])
+  // KENZ-FAST: once the first screen is up, the screens this person may open are loaded quietly in
+  // the background, so opening one shows its content at once instead of a spinner.
+  useEffect(() => {
+    if (!who) return
+    const open = (p: Page) => may(p, who.caps)
+    const paths: string[] = []
+    if (open('dashboard')) paths.push('/summary', '/summary/daily?days=14', '/inventory/low')
+    if (open('orders')) paths.push('/orders')
+    if (open('products')) paths.push('/products')
+    if (open('expenses')) paths.push('/expenses')
+    if (open('analytics')) paths.push('/summary?days=30', '/summary/daily?days=30')
+    if (open('team')) paths.push('/team')
+    if (open('store')) paths.push('/store')
+    // KENZ-FAST: the market is one tap away from here, and its first screen is three reads
+    paths.push('/public/products', '/public/stores', '/cart')
+    const t = window.setTimeout(() => prefetch(paths), 600)
+    return () => window.clearTimeout(t)
+  }, [who])
+  // KENZ-FAST: the two screens that arrive as separate files are fetched while the page is idle, so
+  // the tap that opens them does not wait for a download.
+  useEffect(() => {
+    const t = window.setTimeout(() => { void import('./seller2'); void import('./team') }, 2500)
+    return () => window.clearTimeout(t)
+  }, [])
   // until the plan is read, nothing is locked: a flash of locks on load would look like a bug
   const plan = who ? who.plan : 'business'
   // one tap from a locked thing to the subscription, and the card she lands on says "you are here"
@@ -142,6 +171,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
     <aside>
       <div className="drawer-head"><b><Icon name="cart" size={18} /> Kenz</b><button className="xbtn" aria-label="إغلاق القائمة" onClick={() => setNavOpen(false)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
       <div className="logo"><Icon name="cart" size={20} /> Kenz</div>
+      <BrandLine className="side-bl" />{/* KENZ-BRANDLINE */}
       <nav>{tabs.map(([k, l, ic, feat]) => {
         const locked = !!feat && !planAllows(plan, feat)
         return <button key={k} className={'nav' + (page === k ? ' on' : '') + (locked ? ' locked' : '')}
@@ -154,6 +184,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <button className="nav out" onClick={onLogout}>خروج</button>
     </aside>
     <main>
+      <Hairline />
       <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {me?.name || auth.name} · {store.name}</div></div><div className="kz-top-end"><HeaderTools /><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div></div>
       <div key={page} className="page"><Sus>
         {isLocked(page)
@@ -181,7 +212,7 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     api<SummaryT>('/summary').then(setSum); api('/summary/daily?days=14').then(setDaily)
     api<OrderT[]>('/orders').then(setAllOrders); api<Product[]>('/inventory/low').then(setLow)
   }, [])
-  if (!sum) return <div className="kz-boot" aria-busy="true"><CatLoader size={88} label={t('بنجهّز لوحة التحكم...')} /></div>
+  if (!sum) return <div className="kz-boot" aria-busy="true" />
   const margin = sum.sales ? Math.round((sum.net_profit / sum.sales) * 100) : 0
   // the money half of this screen is the PRO plan; the orders half is on every plan
   const money = planAllows(plan, 'reports')
@@ -229,15 +260,20 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     <div className="two">
       {money
         ? <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>
-          <svg viewBox="0 0 300 100" className="chart"><polyline pathLength="1" className="draw" points={pts} fill="none" stroke="var(--c1)" strokeWidth="2.5" />
-            {daily.length > 0 && <polygon points={`0,100 ${pts} 300,100`} fill="var(--c1)" opacity="0.08" />}</svg>
+          <svg viewBox="0 0 300 100" className="chart" preserveAspectRatio="none">{/* KENZ-CHART: grid, gradient fill, the line on top */}
+            <g stroke="rgba(255,255,255,.07)" strokeWidth="1"><line x1="0" y1="25" x2="300" y2="25" /><line x1="0" y1="50" x2="300" y2="50" /><line x1="0" y1="75" x2="300" y2="75" /></g>
+            <defs><linearGradient id="kzchart" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--c1)" stopOpacity="0.38" /><stop offset="100%" stopColor="var(--c1)" stopOpacity="0" /></linearGradient></defs>
+            {daily.length > 0 && <polygon points={`0,100 ${pts} 300,100`} fill="url(#kzchart)" />}
+            <polyline pathLength="1" className="draw" points={pts} fill="none" stroke="var(--c1)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <div className="kz-legend"><span><i />المبيعات</span><span><i className="avg" />متوسط الأسبوع</span></div>
           {sum.orders === 0 && <p className="muted">لسه مفيش مبيعات. سجّل طلب من صفحة الطلبات.</p>}</div>
         : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="المبيعات آخر 14 يوم — متاح في PRO">
           <h3>المبيعات آخر 14 يوم ←</h3>
           <div className="kz-lc-ph"><Icon name="lock" size={15} /> متاح في {planFor('reports')}</div>
         </div>}
       {money
-        ? <div className="card click" onClick={() => setDetail('profit')}><h3>هامش الربح ←</h3><div className="big"><Count to={margin} suffix="%" /></div>
+        ? <div className="card click" onClick={() => setDetail('profit')}><h3>هامش الربح ←</h3><div className={"big " + (margin < 0 ? 'neg' : 'pos')}><Count to={margin} suffix="%" /></div>
           <div className="muted">تكلفة {egp(sum.cost_of_goods)} · مصاريف {egp(sum.expenses)}</div></div>
         : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="هامش الربح — متاح في PRO">
           <h3>هامش الربح ←</h3>
@@ -398,7 +434,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
     <form onSubmit={submit} className="store-2">
       <div className="card">
         <h2>اعمل متجرك</h2>
-        <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ج في الشهر` : ' · مجاناً'}
+        <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ${curLabel()} في الشهر` : ' · مجاناً'}
           <button type="button" className="link kz-change" onClick={() => setStep('plan')}>تغيير الباقة</button></p>
         <div className="imgpick">
           {f.logo_url ? <img className="logo-prev" src={f.logo_url} alt="" /> : <div className="logo-prev ph"><Icon name="shop" size={30} /></div>}
@@ -569,6 +605,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [busy, setBusy] = useState(false)   // KENZ-FIX-10: registering an order shows it is working
   const [zoom, setZoom] = useState('')      // KENZ-PROOF: the transfer receipt opened full size
   const [detail, setDetail] = useState<OrderT | null>(null)  // KENZ-ORDER-VIEW: the order opened as a window
+  const [del, setDel] = useState<OrderT | null>(null)  // KENZ-DELETE: the order waiting for a yes
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   useEffect(() => { load() }, [filter])
@@ -580,15 +617,40 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     setBusy(true)
     try {
       await api('/orders/manual', 'POST', { customer_name: f.customer_name, customer_phone: f.customer_phone, address: f.address, source: f.source, items: [{ product_id: Number(f.product_id), quantity: Number(f.quantity) }] })
-      setOpen(false); setF({ ...f, customer_name: '', customer_phone: '', address: '', quantity: '1' }); successCheck('تم تسجيل الطلب'); load()
+      setOpen(false); setF({ ...f, customer_name: '', customer_phone: '', address: '', quantity: '1' }); successCheck(t('تم تسجيل الطلب')); load()
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   async function setPay(o: OrderT, status: string) {
     try { await api(`/orders/${o.id}/payment`, 'PATCH', { status }); load() } catch (x) { setErr((x as Error).message) }
   }
+  // the same actions the row used to show as buttons, in the order they were in
+  function orderActions(o: OrderT) {
+    const out: { k: string; label: string; danger?: boolean; run: () => void }[] = []
+    if (o.status !== 'canceled' && o.payment_status !== 'paid') {
+      if (o.payment_method === 'deposit' && o.payment_status === 'deposit_pending') out.push({ k: 'dep', label: t('وصل العربون'), run: () => setPay(o, 'deposit_received') })
+      out.push({ k: 'paid', label: t('اتدفع'), run: () => setPay(o, 'paid') })
+    }
+    if (o.status === 'new') out.push({ k: 'ship', label: t('اتشحن'), run: () => setStatus(o, 'shipped') })
+    if (o.status !== 'canceled' && o.status !== 'delivered') {
+      out.push({ k: 'del', label: t('اتسلم'), run: () => setStatus(o, 'delivered') })
+      out.push({ k: 'can', label: t('إلغاء'), danger: true, run: () => setStatus(o, 'canceled') })
+    }
+    return out
+  }
   async function setStatus(o: OrderT, status: string) {
     if (status === 'canceled' && !confirm(t('تلغي الطلب؟ المخزون هيرجع.'))) return
     try { await api(`/orders/${o.id}/status`, 'PATCH', { status }); load() } catch (x) { setErr((x as Error).message) }
+  }
+  // KENZ-DELETE: the order is gone for good - the server drops the row, returns its items to stock,
+  // and the table loses it without a reload.
+  async function removeOrder(o: OrderT) {
+    try {
+      await api(`/orders/${o.id}`, 'DELETE')
+      setDel(null); setDetail(null)
+      setOrders((list) => list.filter((x) => x.id !== o.id))
+      successCheck(t('تم مسح الطلب'))
+      load()
+    } catch (x) { setErr((x as Error).message); setDel(null) }
   }
   return <section>
     <div className="bar"><h3 className="bar-t">الطلبات <span className="cnt">{orders.length}</span></h3>{canCreate && <button className="primary" onClick={() => setOpen(!open)}>{open ? 'إلغاء' : '+ طلب من إنستجرام / واتساب'}</button>}</div>
@@ -615,7 +677,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           onClick={() => setDetail(o)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o) } }}>
           <span className="num">#{o.id}</span>
-          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color ? ` (${i.color})` : ''} × ${i.quantity}`).join('، ')}</span>
+          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color && i.color.trim() ? ` (${i.color.trim()})` : ''} × ${i.quantity}`).join(getLang() === 'en' ? ', ' : '، ')}</span>
             {o.address && <span className="kz-ord-addr">{o.address}</span>}
             {o.note && <span className="kz-ord-note" title={o.note}><b>{t('ملاحظات')}:</b> {o.note}</span>}
             {o.payment_proof && <button type="button" className="kz-proof-pill" onClick={(e) => { e.stopPropagation(); setZoom(o.payment_proof!) }} title={t('صورة التحويل')}>
@@ -628,14 +690,15 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           <span><span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{PAYS[o.payment_status ?? 'unpaid']}</span></span>
           <div className="acts" onClick={(e) => e.stopPropagation()}>
             <button className="btn-sm" onClick={() => setDetail(o)} title={t('تفاصيل الطلب')}>{t('تفاصيل')}</button>
-            {o.status !== 'canceled' && o.payment_status !== 'paid' && <>
-              {o.payment_method === 'deposit' && o.payment_status === 'deposit_pending' && <button className="btn-sm" onClick={() => setPay(o, 'deposit_received')}>وصل العربون</button>}
-              <button className="btn-sm" onClick={() => setPay(o, 'paid')}>اتدفع</button>
-            </>}
-            {o.status === 'new' && <button className="btn-sm" onClick={() => setStatus(o, 'shipped')}>اتشحن</button>}
-            {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm" onClick={() => setStatus(o, 'delivered')}>اتسلم</button>}
-            {o.status !== 'canceled' && o.status !== 'delivered' && <button className="btn-sm danger" onClick={() => setStatus(o, 'canceled')}>إلغاء</button>}
+            {/* KENZ-ROW-ACTIONS: the status changes are small square buttons again, one row at 1280 and
+                a two-column grid on a phone, and they stay quieter than Details and Invoice. */}
+            {orderActions(o).length > 0 && <div className="kz-stbtns">
+              {orderActions(o).map((a) => <button key={a.k} type="button" className={'kz-stbtn' + (a.danger ? ' danger' : '')}
+                onClick={() => a.run()}>{a.k === 'dep' && getLang() === 'en' ? 'Deposit' : a.label}</button>)}
+            </div>}
             <button className="btn-sm" onClick={() => window.open(`${location.origin}/invoice.html?order=${o.id}`, '_blank')} title={t('فاتورة للعميل (PDF)')}>{t('فاتورة')}</button>
+            <button type="button" className="kz-stbtn kz-delbtn" title={t('مسح الاوردر')} aria-label={t('مسح الاوردر')}
+              onClick={() => setDel(o)}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg></button>
           </div>
         </div>)}
       </div>}
@@ -646,46 +709,36 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     {detail && <OrderDetail o={detail} pname={pname} onClose={() => setDetail(null)}
       onPay={(st) => { setDetail(null); setPay(detail, st) }}
       onStatus={(st) => { setDetail(null); setStatus(detail, st) }}
+      onDelete={() => { setDel(detail) }}
       onInvoice={() => window.open(`${location.origin}/invoice.html?order=${detail.id}`, '_blank')}
       onZoom={(src) => { setDetail(null); setZoom(src) }} />}
+    {del && <div className="modal" onClick={() => setDel(null)}>
+      <div className="sheet dlg kz-confirm" role="dialog" aria-modal="true" aria-label={t('مسح الاوردر')} onClick={(e) => e.stopPropagation()}>
+        <h3>{getLang() === 'en' ? `Delete order #${del.id} for good?` : `مسح الاوردر #${del.id} خالص؟`}</h3>
+        <p>{getLang() === 'en' ? 'This cannot be undone. Its items go back to stock.' : 'مفيش رجوع بعد كده. المنتجات هترجع للمخزون.'}</p>
+        <div className="kz-cf-acts">
+          <button type="button" className="kz-cf-no" onClick={() => setDel(null)}>{t('إلغاء')}</button>
+          <button type="button" className="kz-cf-yes" onClick={() => removeOrder(del)}>{t('امسح خالص')}</button>
+        </div>
+      </div>
+    </div>}
   </section>
 }
 
 function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => void }) {
-  return <div className="landing" dir="rtl"><div className="blobs" aria-hidden="true"><i className="blob b1" /><i className="blob b2" /><i className="blob b3" /></div>
-    <header className="lhead"><div className="logo dark"><Icon name="cart" size={20} /> Kenz</div><div><HeaderTools /> <button className="link" onClick={onMarket}>السوق</button> <button className="primary" onClick={onStart}>دخول</button></div></header>
+  const ar = useLang() === 'ar' // KENZ-LANG: the whole landing follows the language switch
+  return <div className="landing" dir={ar ? 'rtl' : 'ltr'}><div className="blobs" aria-hidden="true"><i className="blob b1" /><i className="blob b2" /><i className="blob b3" /></div>
+    <header className="lhead"><div className="logo dark"><Icon name="cart" size={20} /> Kenz</div><div><HeaderTools /> <button className="link" onClick={onMarket}>{ar ? 'السوق' : 'Market'}</button> <button className="primary" onClick={onStart}>{ar ? 'دخول' : 'Log in'}</button></div></header>
     <section className="hero">
       <div className="hero-text">
-        <h1><span className="hl-1">مشروعك،</span> <span className="hl-2">في إيدك.</span></h1>
-        <p>أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.</p>
-        <div className="cta"><button className="primary big-btn" onClick={onStart}>ابدأ دلوقتي ←</button> <button className="big-btn ghost" onClick={onMarket}>تصفح السوق</button></div>
+        <BrandLine hero />{/* KENZ-BRANDLINE: her line is the headline now */}
+        <p>{ar ? 'أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.' : 'Your products, orders, stock and profit in one smart place, and your customers buy from you in one place too.'}</p>
+        <div className="cta"><button className="primary big-btn" onClick={onStart}>{ar ? 'ابدأ دلوقتي ←' : 'Get started →'}</button> <button className="big-btn ghost" onClick={onMarket}>{ar ? 'تصفح السوق' : 'Browse the market'}</button></div>
       </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="mock">
-          <div className="mk-side"><i className="mk-dot on" /><i className="mk-dot" /><i className="mk-dot" /><i className="mk-dot" /><i className="mk-dot" /></div>
-          <div className="mk-main">
-            <div className="mk-top"><span className="mk-t">لوحة التحكم</span><span className="mk-live"><i /> مباشر</span></div>
-            <div className="mk-sub">ملخص المتجر</div>
-            <div className="mk-ph"><i className="mk-bar w1" /><i className="mk-bar w2" /></div>
-            <div className="mk-kpis">
-              <div><i className="mk-sq" /><i className="mk-bar" /></div>
-              <div><i className="mk-sq" /><i className="mk-bar" /></div>
-              <div><i className="mk-sq" /><i className="mk-bar" /></div>
-            </div>
-            <svg className="mk-chart" viewBox="0 0 300 84" preserveAspectRatio="none">
-              <defs><linearGradient id="mkfill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--c1)" stopOpacity="0.42" /><stop offset="100%" stopColor="var(--c1)" stopOpacity="0" />
-              </linearGradient></defs>
-              <path d="M0,66 L40,50 L80,58 L120,32 L160,42 L200,20 L240,26 L300,8 L300,84 L0,84 Z" fill="url(#mkfill)" />
-              <path d="M0,66 L40,50 L80,58 L120,32 L160,42 L200,20 L240,26 L300,8" fill="none" stroke="var(--c1)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="300" cy="8" r="4" fill="var(--c1)" />
-            </svg>
-          </div>
-        </div>
-      </div>
+      <HeroVisual />{/* KENZ-HERO-ANIM: the approved timeline, ported */}
     </section>
     <section className="parts">
-      {[['shop', 'Kenz Store', 'إدارة متجرك بسهولة'], ['bag', 'Kenz Market', 'اكتشف واشتري'], ['chart', 'Kenz Intelligence', 'تابع أداءك وأرباحك']].map(([i, t, d], n) =>
+      {[['shop', 'Kenz Store', ar ? 'إدارة متجرك بسهولة' : 'Run your store with ease'], ['bag', 'Kenz Market', ar ? 'اكتشف واشتري' : 'Discover and buy'], ['chart', 'Kenz Intelligence', ar ? 'تابع أداءك وأرباحك' : 'Track how you are doing']].map(([i, t, d], n) =>
         <div key={t} className="part" style={{ animationDelay: `${n * 120}ms` }}><span><Icon name={i} size={24} /></span><b>{t}</b><small>{d}</small></div>)}
     </section>
   </div>

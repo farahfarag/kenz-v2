@@ -91,4 +91,16 @@ body { margin: 0; background: #f1f5f9; font-family: "Segoe UI", Tahoma, system-u
   .inv-grid, .inv-pay-row { grid-template-columns: 1fr; }
   .inv-head { flex-direction: column; align-items: flex-start; gap: 14px; }
   .inv-title { text-align: start; }
+
+  /* KENZ-FIX-16: on a phone the four columns are 53px each, and "850 EGP" is wider than that, so
+     the price and the amount ran into each other and read "850 EGP850 EGP". English only: the
+     Arabic "850 ج" already fits, so the Arabic sheet at this width is left exactly as it was.
+     The item column gives up the room, the numbers get a slightly smaller type, and if a very
+     long amount still does not fit it wraps inside its own cell instead of spilling into the next. */
+  .inv-page.inv-en .inv-table { font-size: .82rem; }
+  .inv-page.inv-en .inv-table th, .inv-page.inv-en .inv-table td { padding-left: 6px; padding-right: 6px; }
+  .inv-page.inv-en .inv-table th:first-child, .inv-page.inv-en .inv-table td:first-child { width: 30%; }
+  .inv-page.inv-en .inv-table th:nth-child(2), .inv-page.inv-en .inv-table td:nth-child(2) { width: 10%; }
+  .inv-page.inv-en .inv-table th:nth-child(3), .inv-page.inv-en .inv-table td:nth-child(3),
+  .inv-page.inv-en .inv-table th:nth-child(4), .inv-page.inv-en .inv-table td:nth-child(4) { width: 30%; white-space: normal; }
 }

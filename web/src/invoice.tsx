@@ -68,7 +68,9 @@ function Invoice() {
       .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? T.missing : r.status === 401 ? T.login : `HTTP ${r.status}`); return r.json() })
       .then(setD).catch((x) => setErr(x.message))
   }, [])
-  return <div className="inv-page">
+  // KENZ-FIX-16: the page carries its language, so the phone-width table rules can fix English
+  // (where "850 EGP" is wider than an Arabic "850 ج") without touching the Arabic sheet.
+  return <div className={'inv-page inv-' + LANG}>
     <div className="inv-bar">
       <button className="inv-btn" onClick={() => window.print()} disabled={!d}>{T.print}</button>
       <span>{T.hint}</span>

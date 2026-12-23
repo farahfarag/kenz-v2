@@ -13,8 +13,8 @@
 .kz-cta-wa:hover{background:#1ebe5b}
 .kz-social{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;
   border:1px solid var(--line,#e9d5ff);background:var(--surface,#fff);border-radius:50%;text-decoration:none;
-  box-shadow:0 1px 4px #7c3aed1a;transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
-.kz-social:hover{border-color:var(--c1,#7c3aed);transform:translateY(-2px);box-shadow:0 6px 14px #7c3aed26}
+  box-shadow:0 1px 4px color-mix(in srgb,var(--c1) 10%,transparent);transition:transform .15s ease,border-color .15s ease,box-shadow .15s ease}
+.kz-social:hover{border-color:var(--c1,#7c3aed);transform:translateY(-2px);box-shadow:0 6px 14px color-mix(in srgb,var(--c1) 15%,transparent)}
 .kz-social:focus-visible{outline:2px solid var(--c1,#7c3aed);outline-offset:2px}
 .kz-ico{display:block;flex:0 0 auto}
 /* the product sheet keeps one width whether or not the seller has accounts to show */
@@ -27,7 +27,7 @@
 .kz-ct-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:8px}
 form.card label.kz-ct,label.kz-ct{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line,#e9d5ff);border-radius:12px;
   padding:8px 10px;background:var(--surface,#fff);margin:0}
-label.kz-ct.on{border-color:var(--c1,#7c3aed);box-shadow:0 0 0 2px #7c3aed24}
+label.kz-ct.on{border-color:var(--c1,#7c3aed);box-shadow:0 0 0 2px color-mix(in srgb,var(--c1) 14%,transparent)}
 label.kz-ct b{font-size:.82rem}
 label.kz-ct input{border:0;background:none;padding:2px 0;margin:0;font:inherit;font-size:.85rem;box-shadow:none}
 label.kz-ct input:focus{outline:none}
@@ -148,7 +148,7 @@ html[data-mode=dark] .kz-share-box{background:#fff}
 .kz-loadwrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:6px}
 .kz-loader{position:relative;display:grid;place-items:center;flex:none}
 .kz-loader-ring{position:absolute;inset:0;border-radius:50%;
-  background:conic-gradient(from 0deg,#7c3aed 0deg,#c084fc 120deg,#e0449a 220deg,#00000000 300deg);
+  background:conic-gradient(from 0deg,var(--c1) 0deg,#c084fc 120deg,#e0449a 220deg,#00000000 300deg);
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
           mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
   animation:kzring 1.5s linear infinite}
@@ -231,3 +231,67 @@ html[data-mode="dark"] .kz-od-src,html[data-mode="dark"] .kz-od-copy,html[data-m
 .otp-card .otp-links>button.link,.otp-card .otp-links>a.link{display:inline-block;margin:0;background:none;border:0;padding:0;
   font:inherit;font-size:.92rem;font-weight:700;color:var(--c1,#7c3aed);cursor:pointer;text-decoration:none}
 .otp-card .otp-links>a.link:hover,.otp-card .otp-links>button.link:hover{text-decoration:underline}
+
+/* KENZ-FIX-17: the market's category row is a scroller on a phone, and the chip that did not fit
+   was cut through its word at the container edge. The row now comes to rest on a chip edge, and
+   the edge where more chips are waiting fades out instead of slicing a word. The fade only exists
+   while there is something to scroll to, so a row that fits is untouched, in Arabic and English. */
+@media (max-width:1100px){
+  .market .cats{scroll-snap-type:x proximity;overscroll-behavior-x:contain;scroll-padding-inline:8px}
+  .market .cats>.nav2{scroll-snap-align:start}
+  /* the fade sits on the edge the row scrolls towards: the right in English, the left in Arabic */
+  .market .cats.kz-cats-more:dir(ltr){-webkit-mask-image:linear-gradient(to left,transparent 0,transparent 10px,#000 46px);
+    mask-image:linear-gradient(to left,transparent 0,transparent 10px,#000 46px)}
+  .market .cats.kz-cats-more:dir(rtl){-webkit-mask-image:linear-gradient(to right,transparent 0,transparent 10px,#000 46px);
+    mask-image:linear-gradient(to right,transparent 0,transparent 10px,#000 46px)}
+}
+
+/* KENZ-FIX-18: the market's menu drawer is meant to be pinned to the screen edge and slide out of
+   it. The skin's ".market>*{position:relative}" was beating the drawer's own "position:fixed", so
+   the drawer sat in the page flow instead: in Arabic its flow position happened to be the right
+   edge and the slide hid it, but in English it started at the left edge and 72px of the menu stayed
+   on the screen while the drawer was closed. Pinning it physically to the right edge makes the same
+   slide hide it in both languages, and puts the backdrop back over the whole screen. */
+@media (max-width:860px){
+  .market>.mdrawer{position:fixed;top:0;bottom:0;right:0;left:auto;z-index:90}
+  /* closed: the panel is off the screen and cannot take a click either way */
+  .market>.mdrawer{pointer-events:none}
+  .market>.mdrawer.on{pointer-events:auto}
+  .market>.mdrawer-bk{position:fixed;inset:0;z-index:85}
+  /* the drawer used to hold a phantom 280px of the page, which hid the fact that the market's
+     header is a fixed 72px box while its rows wrap to three at this width - the wrapped rows
+     spilled over the category row. With the drawer out of the flow the header has to size itself. */
+  html body .market .mhead{height:auto;min-height:64px}
+}
+
+/* KENZ-FIX-19: at phone width the market's hero kept the desktop art box's fixed height (170px) and
+   the skin kept the box displayed, so the card was half empty under the pills. On a phone the tiles
+   now sit as one row under the pills at their own height, and when there is nothing to show the box
+   takes no room at all, so the card hugs what it actually says. Wide screens are untouched. */
+@media (max-width:860px){
+  html body .market .hero-art{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;height:auto;min-height:0}
+  html body .market .hero-art .ha{height:96px}
+  html body .market .hero-art:empty{display:none}
+}
+
+/* KENZ-FIX-20: the skin's ".market>*{position:relative}" also demoted the market's dialogs. The
+   product window, the log-in prompt and the cart sheet are direct children of .market, so their
+   "position:fixed" lost to that rule and they opened in the page flow, far below the fold - a click
+   on a product card looked like nothing happened. Dialogs are pinned to the screen again. */
+html body .modal{position:fixed;inset:0}
+
+/* KENZ-FIX-22: on a phone the closed sidebar stuck 102px onto the screen. The rule that hides it set
+   BOTH "right:0" and "inset-inline-end:0", and in Arabic inset-inline-end means LEFT - so the panel
+   was pinned to the left edge and its 103% slide only moved it to x=258, leaving a strip of the menu
+   over the page. Only physical offsets now: pinned right in both languages, slid fully off. */
+@media (max-width:860px){
+  html body .app>aside{inset-inline-start:auto!important;inset-inline-end:auto!important;
+    left:auto!important;right:0!important;transform:translateX(102%)!important}
+  html body .app.nav-open>aside{transform:none!important}
+}
+
+/* KENZ-FIX-23: the cat sat on the sidebar's last row. The skin's "aside{padding:24px 18px}" had cut
+   the 104px bottom padding the sidebar needs, so "خروج" was pushed into the corner where the cat
+   lives. The sidebar keeps a bottom safe area big enough for the cat at 360, 768 and 1280. */
+html body .app aside{padding-bottom:120px}
+@media (max-width:860px){html body .app>aside{padding-bottom:120px}}

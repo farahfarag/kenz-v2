@@ -78,12 +78,12 @@ html.kz-busy .sp-cat,html.kz-busy .kz-hi,html.kz-busy .kz-panel{display:none !im
 /* site footer: three quiet columns on a darker surface, in the page flow at the bottom of the public pages,
    clear of the cat's fixed corner at every width */
 .kz-foot{margin:32px 0 0;padding:44px 28px 132px;background:linear-gradient(160deg,var(--d1,#2a1152),var(--d2,#4c1d95));color:var(--foot-ink,#f4eeff);font-size:13px;line-height:1.7;transition:background .25s ease,color .25s ease}
-.kz-foot-in{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:34px 44px;max-width:1080px;margin:0 auto;text-align:start;align-items:start;direction:ltr}
+.kz-foot-in{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:34px 44px;max-width:1080px;margin:0 auto;text-align:start;align-items:start;direction:inherit}
 /* the brand stays on the left in both languages: that is the shape she asked for, and it keeps the footer clear
    of the cat, which sits in the inline-start corner (the right in Arabic) */
 .kz-foot[dir="rtl"] .kz-foot-in>*{direction:rtl;text-align:right}
-/* on the wide three-column shape the brand block itself sits at the left edge in both languages */
-@media (min-width:821px){.kz-foot[dir="rtl"] .kz-fbrand{text-align:left}.kz-foot[dir="rtl"] .kz-fbrand .kz-fname{display:block}.kz-foot[dir="rtl"] .kz-fbrand .kz-ftag{margin-right:auto}}
+/* KENZ-FOOT-DIR: the columns follow the page. In Arabic the brand sits on the right, the way every
+   other line on the page reads; the contact column ends at the left edge. */
 .kz-fname{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;letter-spacing:.2px}
 .kz-ftag{margin:10px 0 0;max-width:30ch;color:var(--foot-ink,#f4eeff);opacity:.66;font-size:13px}
 .kz-fcol h4{margin:0 0 10px;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--foot-ink,#f4eeff);opacity:.55}
@@ -214,9 +214,9 @@ const TAR = {
   thinking: 'بفكر...', stillThinking: 'لسه بجهز الرد، السؤال ده بياخد وقت شوية...', placeholder: 'اكتب سؤالك هنا...', send: 'إرسال',
   expand: 'تكبير الشات', shrink: 'تصغير الشات',
   iconOut: 'M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5', iconIn: 'M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5',
-  e503: 'المساعد لسه مش متفعل. محتاج GEMINI_API_KEY في ملف api\\.env وإعادة تشغيل السيرفر',
+  e503: 'مش قادر أجاوب دلوقتي، جرّب تاني بعد شوية',
   e429: 'الأسئلة كترت على المفتاح المجاني. جرّب تاني بعد دقيقة', eAny: 'حصل خطأ. جرّب تاني بعد شوية',
-  eNet: 'مش قادر أوصل للسيرفر. اتأكد إن شاشة الباك إند شغالة',
+  eNet: 'مش قادر أوصل دلوقتي، جرّب تاني بعد شوية',
   // KENZ-ORDER-STATUS: the order card the cat puts in the chat when an order's status changes
   ordTitle: (id: number) => `طلب #${id}`,
   ordStatus: { new: 'جديد، بيتجهز', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' } as Record<string, string>,
@@ -238,9 +238,9 @@ const TEN = {
   thinking: 'Thinking...', stillThinking: 'Still getting the answer, this one is taking a little longer...', placeholder: 'Type your question here...', send: 'Send',
   expand: 'Expand chat', shrink: 'Shrink chat',
   iconOut: 'M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5', iconIn: 'M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5',
-  e503: "The assistant isn't set up yet. It needs GEMINI_API_KEY in api\\.env and a server restart.",
+  e503: "I can't answer that right now, try again in a moment.",
   e429: 'Too many questions on the free key. Wait a minute and try again.', eAny: 'The assistant is unavailable right now. Try again shortly.',
-  eNet: "Can't reach the server. Make sure the backend window is running.",
+  eNet: "I can't reach it right now, try again in a moment.",
   ordTitle: (id: number) => `Order #${id}`,
   ordStatus: { new: 'New, being prepared', shipped: 'Shipped', delivered: 'Delivered', canceled: 'Canceled' } as Record<string, string>,
   ordUpdated: 'Updated', ordTotal: 'Total',
@@ -621,7 +621,11 @@ export function Assistant() {
     const showError = (status: number, d: any) => {
       const det = d && d.detail
       const raw = det && typeof det === 'object' ? (det[LANG] || det.ar || det.en || '') : typeof det === 'string' ? det : ''
-      const text = String(raw).trim() || (status === 503 ? T.e503 : status === 429 ? T.e429 : T.eAny)
+      // KENZ-ASSIST-CALM: a missing key or a dead endpoint is our problem, not hers. The reason goes to the
+      // console; she gets one calm sentence in her language.
+      if (raw) console.warn('[kenz assistant]', status, raw)
+      const friendly = status === 503 ? T.e503 : status === 429 ? T.e429 : status >= 500 ? T.eAny : String(raw).trim()
+      const text = friendly || T.eAny
       setMsgs((m) => [...m, { role: 'assistant', bad: true, text }])
     }
     let added = false
@@ -686,7 +690,7 @@ export function Assistant() {
           ? <div key={i} className="kz-ord" dir={LANG === 'ar' ? 'rtl' : 'ltr'}>
               <div className="kz-ord-h"><b>{T.ordTitle(m.order.id)}</b><span className={'kz-st ' + m.order.status}>{T.ordStatus[m.order.status] || m.order.status}</span></div>
               {m.order.store && <div className="kz-ord-s">{m.order.store}</div>}
-              <div className="kz-ord-f"><span>{T.ordTotal} {Math.round(m.order.total).toLocaleString('en-US')}{LANG === 'ar' ? ' ج' : ' EGP'}</span><span>{T.ordUpdated} {ordWhen(m.order.at, LANG)}</span></div>
+              <div className="kz-ord-f"><span>{T.ordTotal} {Math.round(m.order.total).toLocaleString('en-US')}{LANG === 'ar' ? ' ج.م' : ' EGP'}</span><span>{T.ordUpdated} {ordWhen(m.order.at, LANG)}</span></div>
             </div>
           : <div key={i} className={'kz-b ' + m.role + (m.bad ? ' bad' : '')} dir="auto">{m.text}</div>)}
         {busy && !gotText && <div className="kz-b assistant" dir="auto">{slow ? T.stillThinking : T.thinking}</div>}
