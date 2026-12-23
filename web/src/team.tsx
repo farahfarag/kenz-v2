@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { planName } from './plan'
 
 /** The team screen: who is on this store, what each of them can do, and the invite row.
  *  Everything here is enforced again on the server (see api/team.py); this screen only shows it. */
@@ -47,7 +46,6 @@ export function Team() {
   if (!team) return <div className="skel-page" aria-busy="true"><div className="skel tall" /><div className="skel tall" /></div>
 
   const owner = team.is_owner
-  const business = team.plan === 'business'
 
   const invite = (e: React.FormEvent) => { e.preventDefault(); return run(async () => {
     await api('/team/invite', 'POST', { email: email.trim(), role })
@@ -69,7 +67,6 @@ export function Team() {
         <h3>أكتر من شخص على المتجر</h3>
         <p className="muted">المتجر الكبير مش شخص واحد. حدّد كل واحد بيعمل إيه، والصلاحيات بتتنفذ على السيرفر مش على الشاشة بس.</p>
       </div>
-      <span className={'kz-chip' + (business ? '' : ' dim')}>{planName(team.plan)}</span>
     </div>
 
     {msg && <div className="okbanner">{msg}</div>}

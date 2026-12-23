@@ -7,7 +7,7 @@ import { Empty, catAr } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
-import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -17,7 +17,6 @@ const Expenses = lazy(() => import('./seller2').then((m) => ({ default: m.Expens
 const Analytics = lazy(() => import('./seller2').then((m) => ({ default: m.Analytics })))
 const Team = lazy(() => import('./team').then((m) => ({ default: m.Team })))
 import { Profile, Avatar, type MeT } from './profile'
-import { PlanStep, planName, PRICES, planAllows, planFor, LockChip, LockedPage, type PlanId, type Feature } from './plan'
 import { OtpLogin } from './otp'
 import { t, useLang, getLang } from './i18n'
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
@@ -117,7 +116,6 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   const [me, setMe] = useState<MeT | null>(null)
   const [navOpen, setNavOpen] = useState(false)
   const [who, setWho] = useState<{ plan: string; role: string; caps: string[] } | null>(null)
-  const [flash, setFlash] = useState(false)
   const loadWho = () => api<{ plan: string; role: string; caps: string[] }>('/team/whoami').then(setWho).catch(() => {})
   useEffect(() => { api('/store').then(setStore).catch(() => setStore(null)); api<MeT>('/me').then(setMe).catch(() => {}) }, [])
   useEffect(() => { loadWho() }, [])
@@ -145,20 +143,16 @@ function Seller({ onLogout }: { onLogout: () => void }) {
     const t = window.setTimeout(() => { void import('./seller2'); void import('./team') }, 2500)
     return () => window.clearTimeout(t)
   }, [])
-  // until the plan is read, nothing is locked: a flash of locks on load would look like a bug
-  const plan = who ? who.plan : 'business'
-  // one tap from a locked thing to the subscription, and the card she lands on says "you are here"
-  const goUpgrade = () => { setPage('profile'); setFlash(true); window.setTimeout(() => setFlash(false), 2600) }
   // a person on orders only does not land on a screen that will refuse them
   useEffect(() => { if (who && !may(page, who.caps)) setPageNow(who.caps.includes('money') ? 'dashboard' : 'orders') }, [who])
   useEffect(() => { document.body.style.overflow = navOpen ? 'hidden' : ''; return () => { document.body.style.overflow = '' } }, [navOpen])
   if (store === undefined) return <Shell onLogout={onLogout}><p>بيحمل...</p></Shell>
   if (store === null) return <Shell onLogout={onLogout}><Onboarding onDone={setStore} /></Shell>
   if (peek) return <Sus><Market onLogin={() => setPeek(false)} onLogout={onLogout} onHome={() => setPeek(false)} initialStore={peekStore} /></Sus>
-  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
-  // a person's permissions hide a screen; a plan shows it locked. Those are different things.
+  // KENZ-NOPLANS: there is no subscription any more, so a screen is only hidden by the person's own
+  // permissions. Every seller screen opens for the store's owner.
+  const ALL_TABS: [Page, string, string][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['analytics', 'التحليلات', 'chart'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
-  const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
   return <div className={'app' + (navOpen ? ' nav-open' : '')} dir="rtl">
     <div className="mbar">
       <button className="mburger" aria-label="القائمة" aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
@@ -172,14 +166,10 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <div className="drawer-head"><b><Icon name="cart" size={18} /> Kenz</b><button className="xbtn" aria-label="إغلاق القائمة" onClick={() => setNavOpen(false)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
       <div className="logo"><Icon name="cart" size={20} /> Kenz</div>
       <BrandLine className="side-bl" />{/* KENZ-BRANDLINE */}
-      <nav>{tabs.map(([k, l, ic, feat]) => {
-        const locked = !!feat && !planAllows(plan, feat)
-        return <button key={k} className={'nav' + (page === k ? ' on' : '') + (locked ? ' locked' : '')}
-          onClick={() => { setPage(k); setNavOpen(false) }}
-          aria-label={locked ? `${l} — متاح في ${planFor(feat!)}` : undefined}>
-          <span><Icon name={ic} /></span><b className="kz-navlabel">{l}</b>{locked && <LockChip feature={feat!} bare />}
-        </button>
-      })}</nav>
+      <nav>{tabs.map(([k, l, ic]) => <button key={k} className={'nav' + (page === k ? ' on' : '')}
+        onClick={() => { setPage(k); setNavOpen(false) }}>
+        <span><Icon name={ic} /></span><b className="kz-navlabel">{l}</b>
+      </button>)}</nav>
       <button className="nav" onClick={() => { setNavOpen(false); setPeekStore(''); setPeek(true) }}><span><Icon name="bag" /></span>شوف السوق</button>
       <button className="nav out" onClick={onLogout}>خروج</button>
     </aside>
@@ -187,10 +177,8 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <Hairline />
       <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {me?.name || auth.name} · {store.name}</div></div><div className="kz-top-end"><HeaderTools /><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div></div>
       <div key={page} className="page"><Sus>
-        {isLocked(page)
-          ? <LockedPage feature={ALL_TABS.find((x) => x[0] === page)![3]!} onGo={goUpgrade} />
-          : page === 'profile' ? (me ? <Profile me={me} onChange={setMe} onPlanChanged={loadWho} highlight={flash} /> : <p>بيحمل...</p>)
-            : page === 'dashboard' ? <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />
+        {page === 'profile' ? (me ? <Profile me={me} onChange={setMe} /> : <p>بيحمل...</p>)
+            : page === 'dashboard' ? <Dashboard go={setPage} />
               : page === 'products' ? <Products />
                 : page === 'orders' ? <Orders canCreate={!who || who.caps.includes('products')} />
                   : page === 'expenses' ? <Expenses />
@@ -201,7 +189,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   </div>
 }
 
-function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; onGo: () => void }) {
+function Dashboard({ go }: { go: (p: Page) => void }) {
   const [sum, setSum] = useState<SummaryT | null>(null)
   const [daily, setDaily] = useState<{ date: string; sales: number; expenses: number; profit: number }[]>([])
   const [allOrders, setAllOrders] = useState<OrderT[]>([])
@@ -214,8 +202,6 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
   }, [])
   if (!sum) return <div className="kz-boot" aria-busy="true" />
   const margin = sum.sales ? Math.round((sum.net_profit / sum.sales) * 100) : 0
-  // the money half of this screen is the PRO plan; the orders half is on every plan
-  const money = planAllows(plan, 'reports')
   const max = Math.max(1, ...daily.map((d) => d.sales))
   const pts = daily.map((d, i) => `${(i / Math.max(1, daily.length - 1)) * 300},${90 - (d.sales / max) * 80}`).join(' ')
   return <>
@@ -246,20 +232,14 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     <div className="kpis">
       <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('sales')}><i className="ic blue"><Icon name="cart" size={22} /></i><div><b><Count to={sum.sales} suffix=" ج" /></b><span>إجمالي المبيعات</span></div></div>
       <div className="kpi click" role="button" tabIndex={0} onClick={() => go('orders')}><i className="ic purple"><Icon name="box" size={22} /></i><div><b><Count to={sum.orders} /></b><span>عدد الطلبات</span></div></div>
-      {money
-        ? <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
-        : <div className="kpi click locked" role="button" tabIndex={0} onClick={onGo} aria-label="صافي الربح — متاح في PRO">
-          <i className="ic muted"><Icon name="trend" size={22} /></i>
-          <div><b>—</b><span>صافي الربح <LockChip feature="reports" /></span></div>
-        </div>}
+      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
     </div>
     <div className="two kz-two">
       <WeeklyCard />
-      <IntelligenceCard allowed={money} onUpgrade={onGo} />
+      <IntelligenceCard />
     </div>
     <div className="two">
-      {money
-        ? <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>
+      <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>
           <svg viewBox="0 0 300 100" className="chart" preserveAspectRatio="none">{/* KENZ-CHART: grid, gradient fill, the line on top */}
             <g stroke="rgba(255,255,255,.07)" strokeWidth="1"><line x1="0" y1="25" x2="300" y2="25" /><line x1="0" y1="50" x2="300" y2="50" /><line x1="0" y1="75" x2="300" y2="75" /></g>
             <defs><linearGradient id="kzchart" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--c1)" stopOpacity="0.38" /><stop offset="100%" stopColor="var(--c1)" stopOpacity="0" /></linearGradient></defs>
@@ -268,18 +248,8 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
           </svg>
           <div className="kz-legend"><span><i />المبيعات</span><span><i className="avg" />متوسط الأسبوع</span></div>
           {sum.orders === 0 && <p className="muted">لسه مفيش مبيعات. سجّل طلب من صفحة الطلبات.</p>}</div>
-        : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="المبيعات آخر 14 يوم — متاح في PRO">
-          <h3>المبيعات آخر 14 يوم ←</h3>
-          <div className="kz-lc-ph"><Icon name="lock" size={15} /> متاح في {planFor('reports')}</div>
-        </div>}
-      {money
-        ? <div className="card click" onClick={() => setDetail('profit')}><h3>هامش الربح ←</h3><div className={"big " + (margin < 0 ? 'neg' : 'pos')}><Count to={margin} suffix="%" /></div>
+      <div className="card click" onClick={() => setDetail('profit')}><h3>هامش الربح ←</h3><div className={"big " + (margin < 0 ? 'neg' : 'pos')}><Count to={margin} suffix="%" /></div>
           <div className="muted">تكلفة {egp(sum.cost_of_goods)} · مصاريف {egp(sum.expenses)}</div></div>
-        : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="هامش الربح — متاح في PRO">
-          <h3>هامش الربح ←</h3>
-          <div className="big kz-lc-dim">—</div>
-          <div className="muted">متاح في {planFor('reports')}</div>
-        </div>}
     </div>
     <div className="two">
       <div className="card click" onClick={() => go('orders')}><div className="card-head"><h3>آخر الطلبات</h3><button className="link" onClick={(e) => { e.stopPropagation(); go('orders') }}>عرض الكل ←</button></div>
@@ -293,14 +263,9 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
           : <div className="tbl tbl-min tbl-2"><div className="tbl-h"><span>المنتج</span><span>المتبقي</span></div>
             {low.map((p) => <div key={p.id} className="tbl-r"><span>{p.name}</span><span className="num low">{p.quantity}</span></div>)}</div>}</div>
     </div>
-    {sum.top_products.length > 0 && (money
-      ? <div className="card click" onClick={() => go('analytics')}><div className="card-head"><h3>الأكثر مبيعاً</h3><span className="link">التحليلات ←</span></div>
+    {sum.top_products.length > 0 && <div className="card click" onClick={() => go('analytics')}><div className="card-head"><h3>الأكثر مبيعاً</h3><span className="link">التحليلات ←</span></div>
         <div className="tbl tbl-min tbl-2"><div className="tbl-h"><span>المنتج</span><span>اتباع</span></div>
-          {sum.top_products.map((t) => <div key={t.name} className="tbl-r"><span>{t.name}</span><span className="num">{t.sold} قطعة</span></div>)}</div></div>
-      : <div className="card click kz-lockedcard" role="button" tabIndex={0} onClick={onGo} aria-label="الأكثر مبيعاً — متاح في PRO">
-        <h3>الأكثر مبيعاً ←</h3>
-        <div className="kz-lc-lock"><Icon name="lock" size={14} /> متاح في {planFor('reports')}</div>
-      </div>)}
+          {sum.top_products.map((t) => <div key={t.name} className="tbl-r"><span>{t.name}</span><span className="num">{t.sold} قطعة</span></div>)}</div></div>}
   </>
 }
 
@@ -389,9 +354,6 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
  *  then fill the store the way she wants buyers to see it: name, link, logo, description, how
  *  buyers pay her, and the accounts they can reach her on. */
 function Onboarding({ onDone }: { onDone: (s: any) => void }) {
-  const [step, setStep] = useState<'plan' | 'store'>('plan')
-  const [plan, setPlan] = useState<PlanId>('free')
-  const [method, setMethod] = useState<string | null>(null)
   const [f, setF] = useState({ name: '', slug: '', description: '', logo_url: '', payment_methods: ['cod'] as string[], deposit_info: '', deposit_percent: 30 })
   const [ct, setCt] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
@@ -416,26 +378,17 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
           deposit_info: f.deposit_info, deposit_percent: f.deposit_percent,
           contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })
       } catch { /* the store is made either way; the details can be fixed in the settings */ }
-      if (plan !== 'free') {
-        try { await api('/plan', 'POST', { plan, method }) }
-        catch { /* the store is made either way; the plan can be set from the settings */ }
-      }
       onDone(await api('/store'))
     } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
 
-  if (step === 'plan') return <div className="kz-flow">
-    <div className="kz-steps"><span className="on">1 الباقة</span><span>2 بيانات المتجر</span></div>
-    <PlanStep onDone={(p, m) => { setPlan(p); setMethod(m); setStep('store') }} />
-  </div>
-
+  // KENZ-NOPLANS: the sign-up used to start with a plan step. There is no subscription now, so it
+  // opens straight on the store details and the store is created on the free tier the server starts with.
   return <div className="kz-flow">
-    <div className="kz-steps"><span className="done">1 الباقة</span><span className="on">2 بيانات المتجر</span></div>
     <form onSubmit={submit} className="store-2">
       <div className="card">
         <h2>اعمل متجرك</h2>
-        <p className="muted">باقة <b>{planName(plan)}</b>{PRICES[plan] ? ` · ${PRICES[plan]} ${curLabel()} في الشهر` : ' · مجاناً'}
-          <button type="button" className="link kz-change" onClick={() => setStep('plan')}>تغيير الباقة</button></p>
+        <p className="muted">دقيقتين وتكون جاهز. كل حاجة مفتوحة من أول يوم، من غير اشتراك.</p>
         <div className="imgpick">
           {f.logo_url ? <img className="logo-prev" src={f.logo_url} alt="" /> : <div className="logo-prev ph"><Icon name="shop" size={30} /></div>}
           <div className="imgpick-txt">
