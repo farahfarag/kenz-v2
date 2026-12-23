@@ -153,6 +153,8 @@ export const KZ_TABLE: [string, string][] = [
   ['شوف المتجر زي ما العميل بيشوفه ←', 'See the store the way a customer does ←'],
   ['رابط المتجر:', 'Store link:'],
   ['اعمل متجرك', 'Create your store'],
+  ['تغيير الباقة', 'Change plan'],
+  ['الباقة', 'Plan'],
   ['إنشاء المتجر', 'Create the store'],
   ['نسبة العربون %', 'Deposit %'],
   ['أهلاً! أنا كنز، مساعدك في المتجر.', 'Hi, I am Kenz, your store helper.'],

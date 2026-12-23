@@ -44,15 +44,15 @@ def pick(tok, plan="business", method="instapay"):
     return c.post("/plan", json={"plan": plan, "method": None if plan == "free" else method}, headers=H(tok))
 
 
-def test_the_team_is_open_without_a_plan():
-    # KENZ-NOPLANS: there is no subscription, so adding people is not behind a paid plan any more.
+def test_plan_gates_the_team():
     begin()
     tok = setup_owner()
     t = c.get("/team", headers=H(tok)).json()
     assert t["plan"] == "free" and t["is_owner"] is True and len(t["people"]) == 1
-    assert t["can_manage"] is True
     r = c.post("/team/invite", json={"email": em("a@x.com"), "role": "manager"}, headers=H(tok))
-    assert r.status_code == 201, r.text
+    assert r.status_code == 402, r.text  # no business plan, no people
+    assert pick(tok).json()["plan"] == "business"
+    assert c.get("/team", headers=H(tok)).json()["can_manage"] is True
 
 
 def test_invite_then_join_by_logging_in():
@@ -210,8 +210,8 @@ def test_free_signup_lands_on_free_with_nothing_to_pay():
     p = c.get("/plan", headers=H(tok)).json()
     assert p["plan"] == "free" and p["last_payment"] is None
     assert c.get("/team", headers=H(tok)).json()["plan"] == "free"
-    # and the team works on it: no plan stands in the way
-    assert c.post("/team/invite", json={"email": em("a@x.com"), "role": "manager"}, headers=H(tok)).status_code == 201
+    # and free really is the free plan: the team is not on it
+    assert c.post("/team/invite", json={"email": em("a@x.com"), "role": "manager"}, headers=H(tok)).status_code == 402
 
 
 def test_business_signup_ends_on_business_with_the_payment_recorded():

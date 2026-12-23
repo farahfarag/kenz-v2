@@ -46,12 +46,18 @@ export function WeeklyCard() {
 
 /** The Intelligence block: net profit this month, the product that earns most and the one that loses,
  *  whether expenses went up, and a simple forecast. The server does the arithmetic; nothing here is invented. */
-export function IntelligenceCard() {
+export function IntelligenceCard({ onUpgrade, allowed }: { onUpgrade: () => void; allowed: boolean }) {
   useLang()
   const [d, setD] = useState<Intel | null>(null)
   const [err, setErr] = useState('')
-  // KENZ-NOPLANS: this card used to be a PRO lock. It reads the store's own numbers, so it is open.
-  useEffect(() => { api<Intel>('/summary/intelligence').then(setD).catch((x) => setErr((x as Error).message)) }, [])
+  useEffect(() => { if (allowed) api<Intel>('/summary/intelligence').then(setD).catch((x) => setErr((x as Error).message)) }, [allowed])
+  if (!allowed) {
+    return <div className="card kz-lockedcard kz-intel" role="button" tabIndex={0} onClick={onUpgrade} aria-label={t('Kenz Intelligence — متاح في PRO')}>
+      <div className="card-head"><h3><Icon name="trend" size={16} /> Kenz Intelligence</h3></div>
+      <div className="kz-lc-lock"><Icon name="lock" size={14} /> {t('متاح في PRO')}</div>
+      <p className="muted">{t('أرقام متجرك تتحول لإجابات: مين بيكسب، مين بيخسر، والمصاريف، وتوقع الشهر الجاي.')}</p>
+    </div>
+  }
   return <div className="card kz-intel">
     <div className="card-head"><h3><Icon name="trend" size={16} /> Kenz Intelligence</h3><span className="muted">{t('من أرقام متجرك')}</span></div>
     {err && <div className="err">{err}</div>}

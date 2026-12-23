@@ -255,6 +255,7 @@ const EN: Record<string, string> = {
   "بجهز ملخص الأسبوع...": "Preparing this week's summary...",
   "مكتوب من كنز على أرقام متجرك": "Written by Kenz from your store's numbers",
   "من أرقام متجرك مباشرة": "Straight from your store's numbers",
+  "متاح في PRO": "Available on PRO",
   "أرقام متجرك تتحول لإجابات: مين بيكسب، مين بيخسر، والمصاريف، وتوقع الشهر الجاي.": "Your numbers turned into answers: what earns, what loses, your expenses and next month's forecast.",
   "من أرقام متجرك": "From your store's numbers",
   "بحسب...": "Calculating...",

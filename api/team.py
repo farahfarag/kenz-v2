@@ -1,4 +1,4 @@
-"""Kenz team: more than one person on the same store.
+"""Kenz team: more than one person on the same store (the BUSINESS plan).
 
 Three roles:
   owner   - the store's owner. Everything, and the only one who adds, changes or removes people.
@@ -9,8 +9,7 @@ Three roles:
 The rules are enforced here, on the server, for every request that reaches a store route, so a
 hidden button is never the only thing standing between the orders person and the profit numbers.
 
-Plans: there is no subscription any more (KENZ-NOPLANS). The store keeps a `plan` column for old
-rows, but nothing reads it to allow or refuse anything. Inviting people is the owner's call only.
+Plan: a store has a plan (free | pro | business). Inviting and managing people needs business.
 """
 import json
 import os
@@ -320,6 +319,11 @@ def _plan(store: m.Store) -> str:
     return (getattr(store, "plan", None) or "free").lower()
 
 
+def _need_business(store: m.Store):
+    if _plan(store) != "business":
+        raise HTTPException(402, "الناس على المتجر دي في باقة BUSINESS. بدّل الباقة الأول.")
+
+
 def _people(db: Session, store: m.Store, me_id: int) -> list:
     owner = db.get(m.User, store.owner_id)
     out = [{"id": 0, "name": (owner.name if owner else "") or "صاحب المتجر",
@@ -342,9 +346,8 @@ def get_team(user: m.User = Depends(_current), db: Session = Depends(get_db)):
     if not store:
         raise HTTPException(409, "Create your store first")
     plan = _plan(store)
-    # KENZ-NOPLANS: adding people is no longer a paid feature. The owner manages the store's team.
     return {"plan": plan, "role": role, "is_owner": role == "owner",
-            "can_manage": role == "owner",
+            "can_manage": role == "owner" and plan == "business",
             "people": _people(db, store, user.id),
             "caps": sorted(caps_for(role)), "caps_ar": CAP_AR}
 
@@ -393,6 +396,7 @@ def invite(body: InviteIn, user: m.User = Depends(_current), db: Session = Depen
         raise HTTPException(409, "Create your store first")
     if role != "owner":
         raise HTTPException(403, "الإضافة والتغيير لصاحب المتجر بس.")
+    _need_business(store)
     email = body.email.lower()
     if email == (user.email or "").lower():
         raise HTTPException(422, "ده إيميلك أنت، أنت أصلاً صاحب المتجر.")
@@ -419,6 +423,7 @@ def set_role(mid: int, body: RoleIn, user: m.User = Depends(_current), db: Sessi
         raise HTTPException(409, "Create your store first")
     if role != "owner":
         raise HTTPException(403, "تغيير الأدوار لصاحب المتجر بس.")
+    _need_business(store)
     row = db.get(StoreMember, mid)
     if not row or row.store_id != store.id:
         raise HTTPException(404, "الشخص ده مش على المتجر.")
@@ -434,6 +439,7 @@ def remove_person(mid: int, user: m.User = Depends(_current), db: Session = Depe
         raise HTTPException(409, "Create your store first")
     if role != "owner":
         raise HTTPException(403, "الشيل لصاحب المتجر بس.")
+    _need_business(store)
     row = db.get(StoreMember, mid)
     if not row or row.store_id != store.id:
         raise HTTPException(404, "الشخص ده مش على المتجر.")

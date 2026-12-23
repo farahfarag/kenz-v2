@@ -3,6 +3,7 @@ import { Icon, LangPill, ThemeSettings } from './theme'
 import { useState } from 'react'
 import { api } from './api'
 import { resizeImage } from './shared'
+import { Subscription } from './plan'
 
 export type MeT = { id: number; email: string; name: string; role: string; avatar_url: string; created_at: string }
 
@@ -19,7 +20,7 @@ export function Avatar({ me, name, size = 38 }: { me: MeT | null; name: string; 
 
 const fmtDate = (s: string) => s ? new Date(s).toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }) : ''
 
-export function Profile({ me, onChange }: { me: MeT; onChange: (m: MeT) => void }) {
+export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; onChange: (m: MeT) => void; onPlanChanged?: () => void; highlight?: boolean }) {
   const [name, setName] = useState(me.name)
   const [photo, setPhoto] = useState(me.avatar_url)
   const [m1, setM1] = useState(''); const [m2, setM2] = useState(''); const [m3, setM3] = useState('')
@@ -48,6 +49,7 @@ export function Profile({ me, onChange }: { me: MeT; onChange: (m: MeT) => void 
       <Avatar me={{ ...me, avatar_url: photo }} name={name} size={84} />
       <div><h2>{me.name}</h2><div className="muted" dir="ltr">{me.email}</div><div className="muted">{role} · معانا من {fmtDate(me.created_at)}</div></div>
     </div>
+    <Subscription highlight={highlight} onChanged={onPlanChanged} />
     <div className="card"><ThemeSettings /></div>
     <div className="card">
       <h3>اللغة</h3>
