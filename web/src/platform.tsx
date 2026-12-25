@@ -29,8 +29,6 @@ const ST_AR: Record<string, string> = { due: 'مستحق', claimed: 'التاج�
 const ST_EN: Record<string, string> = { due: 'Due', claimed: 'Merchant says sent', paid: 'Received' }
 
 export function PlatformPage({ onExit }: { onExit?: () => void }) {
-  const ar = useLang() !== 'en'
-  const t = (a: string, e: string) => (ar ? a : e)
   const [open, setOpen] = useState(!!ownerKey.get())
   const lock = () => { ownerKey.clear(); setOpen(false) }
   if (!open) return <OwnerGate onOpen={() => setOpen(true)} onBack={onExit} />
@@ -91,7 +89,7 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
   const [shops, setShops] = useState<StoreRow[]>([])
   const [pick, setPick] = useState<number | null>(null)
   const [pts, setPts] = useState<Point[]>([])
-  const [cfg, setCfg] = useState<Settings | null>(null)
+  const [, setCfg] = useState<Settings | null>(null)
   const [days, setDays] = useState('')
   const [editStore, setEditStore] = useState<number | null>(null)
   const [mode, setMode] = useState('per_store')
@@ -303,7 +301,7 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
             </div>)}
           </div>}
       {editStore !== null && <div className="kz-days-edit">
-        <b>{t('أيام التسوية لـ ')} {shops.find((s) => s.id === editStore)?.name}</b>
+        <b>{t('أيام التسوية لـ ', 'Settlement days for ')}{shops.find((s) => s.id === editStore)?.name}</b>
         <DaysPicker value={shops.find((s) => s.id === editStore)?.days ?? ''}
           onChange={(v) => saveCfg({ days: v, store_id: editStore })} />
         <button type="button" className="btn-sm" onClick={() => setEditStore(null)}>{t('تم', 'Done')}</button>
