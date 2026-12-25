@@ -30,6 +30,9 @@ class Store(Base):
     deposit_percent: Mapped[int] = mapped_column(Integer, default=30)
     plan: Mapped[str] = mapped_column(String, default="free")  # KENZ-TEAM: free | pro | business
     contacts: Mapped[str] = mapped_column(Text, default="")  # KENZ-ADDITIONS: JSON [{"p":"whatsapp","v":"010..."}]
+    # KENZ-SHIPPING: what delivery costs the buyer, set by the seller; free_shipping_over 0 = never free
+    shipping_fee: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    free_shipping_over: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
 
 
 class Product(Base):
@@ -75,6 +78,13 @@ class Order(Base):
     status_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # KENZ-NOTE: what the customer wrote in the optional notes box at checkout
     note: Mapped[str] = mapped_column(Text, default="")
+    # KENZ-COMMISSION: the platform's share of a marketplace sale, frozen at the rate in force when the
+    # order was placed (see commission.py). A seller never sees these two fields.
+    commission_percent: Mapped[float] = mapped_column(Numeric(5, 2), default=0)
+    commission_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # KENZ-SHIPPING: where it goes and what delivery cost, kept on the order the way it was that day
+    governorate: Mapped[str] = mapped_column(String, default="")
+    shipping_fee: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
 
 
 class OrderItem(Base):
@@ -116,4 +126,17 @@ class OtpCode(Base):
     tries: Mapped[int] = mapped_column(Integer, default=0)
     used: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Coupon(Base):
+    """KENZ-COUPON: a discount code a store makes for itself. The code is unique across Kenz, so a
+    buyer typing it needs nothing else, and the store it belongs to is the store that pays for it."""
+    __tablename__ = "coupons"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id"))
+    code: Mapped[str] = mapped_column(String, unique=True)
+    percent: Mapped[int] = mapped_column(Integer, default=10)
+    active: Mapped[int] = mapped_column(Integer, default=1)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

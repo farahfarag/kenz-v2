@@ -24,7 +24,7 @@ def test_payment_options_flow():
     assert ok.status_code == 200 and ok.json()["payment_methods"] == ["cod", "deposit", "online"]
     cart = c.post("/cart", json={"product_id": p["id"], "quantity": 2}, headers=H(b)).json()
     assert cart["payment"]["options"] == ["cod", "deposit", "online"]
-    info = {"customer_name": "Sara", "customer_phone": "01000000", "address": "Cairo"}
+    info = {"customer_name": "Sara", "customer_phone": "01000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة"}
     r = c.post("/checkout", json={**info, "payment_method": "deposit"}, headers=H(b)).json()["orders"][0]
     assert r["payment_status"] == "deposit_pending" and r["deposit_due"] == 50 and "InstaPay" in r["deposit_info"]
     paid = c.patch(f"/orders/{r['id']}/payment", json={"status": "deposit_received"}, headers=H(s))

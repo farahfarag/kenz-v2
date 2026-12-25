@@ -74,7 +74,7 @@ def test_buyer_order_disappears_from_their_own_list():
     c.post("/store", json={"name": "D", "slug": "dd", "description": ""}, headers=H(s))
     p = c.post("/products", json={"name": "Bag", "price": 200, "cost": 90, "quantity": 4}, headers=H(s)).json()
     c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
-    co = c.post("/checkout", json={"customer_name": "Nour", "customer_phone": "01000000000", "address": "Cairo"}, headers=H(b))
+    co = c.post("/checkout", json={"customer_name": "Nour", "customer_phone": "01000000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة"}, headers=H(b))
     oid = co.json()["orders"][0]["id"]
     assert len(c.get("/my-orders", headers=H(b)).json()) == 1
     assert c.delete(f"/orders/{oid}", headers=H(s)).status_code == 200

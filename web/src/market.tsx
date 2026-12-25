@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
 import { useBackState, navBackTag } from './nav'
 import { successCheck } from './fx'
-import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, type OrderT } from './shared'
+import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, GOVERNORATES, type OrderT } from './shared'
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
 import { Empty, catAr, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
@@ -14,7 +14,8 @@ import { Hairline, SkeletonCards, usePending } from './kz-load'
 import { StoreShare } from './intel'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
-type Cart = { items: { id: number; product_id: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; payment?: { options: string[]; stores: { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number }[] } }
+type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number }
+type Cart = { items: { id: number; product_id: number; store_id?: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; subtotal?: number; shipping?: number; grand_total?: number; payment?: { options: string[]; stores: StoreShip[] } }
 type View = 'shop' | 'cart' | 'orders' | 'settings'
 const CAT_ICON: Record<string, string> = { 'ملابس': 'shirt', 'إكسسوارات': 'ring', 'شنط': 'bag' }
 
@@ -373,7 +374,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
 }
 
 function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reload: () => void; setCart: (c: Cart) => void; onDone: () => void; onShop: () => void }) {
-  const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '' })
+  // KENZ-SHIPPING: the buyer now says which governorate and the full address, and the cart shows the
+  // delivery price before paying. The server works the same number out again and keeps it on the order.
+  const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', governorate: '' })
   const [err, setErr] = useState('')
   const [pm, setPm] = useState('cod')
   const [proof, setProof] = useState('')          // KENZ-PROOF: the transfer receipt, as a small JPEG data URL
@@ -384,7 +387,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   // KENZ-ADDITIONS: one demo coupon. The server owns the percent and applies it at checkout,
   // so what the cart shows and what the order records are the same number.
   const [cp, setCp] = useState('')
-  const [cpInfo, setCpInfo] = useState<{ code: string; percent: number } | null>(null)
+  const [cpInfo, setCpInfo] = useState<{ code: string; percent: number; store_id?: number; store_name?: string } | null>(null)
   const [cpErr, setCpErr] = useState('')
   const [cpBusy, setCpBusy] = useState(false)
   const [have,setHave]=useState<Record<number,number>>({});const lh=()=>api<{id:number;quantity:number}[]>('/public/products')
@@ -394,14 +397,21 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const sh=cart.items.filter((i)=>i.quantity>av(i))
   async function tr(i:{id:number;product_id:number;color?:string;quantity:number}){const t=Math.min(i.quantity,av(i))
     setCart(await api<Cart>(`/cart/${i.id}`,'DELETE'));if(t>0)setCart(await api<Cart>('/cart','POST',{product_id:i.product_id,quantity:t,color:i.color||''}));lh()}
-  const disc = cpInfo ? Math.round((cart.total * cpInfo.percent) / 100) : 0
-  const net = Math.max(0, cart.total - disc)
+  // KENZ-COUPON: a code belongs to one store, so it comes off that store's items only, never off the
+  // whole cart. The delivery is not discounted either.
+  const cpStore = cpInfo?.store_id ?? 0
+  const cpBase = cpStore ? cart.items.filter((i) => i.store_id === cpStore).reduce((a, i) => a + i.line_total, 0) : 0
+  const disc = cpInfo && cpBase ? Math.round((cpBase * cpInfo.percent) / 100) : 0
+  const shipRows = cart.payment?.stores ?? []
+  const shipping = cart.shipping ?? shipRows.reduce((a, s) => a + (s.shipping ?? 0), 0)
+  const goods = cart.subtotal ?? cart.total
+  const net = Math.max(0, goods - disc) + shipping
   async function applyCp() {
     const code = cp.trim()
     setCpErr('')
     if (!code) { setCpInfo(null); return }
     setCpBusy(true)
-    try { setCpInfo(await api<{ code: string; percent: number }>(`/coupon/${encodeURIComponent(code)}`)) }
+    try { setCpInfo(await api<{ code: string; percent: number; store_id: number; store_name: string }>(`/coupon/${encodeURIComponent(code)}`)) }
     catch (x) { setCpInfo(null); setCpErr((x as Error).message || 'الكوبون ده مش شغال') }
     setCpBusy(false)
   }
@@ -426,6 +436,8 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     e.preventDefault(); setErr('')
     if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتب بيانات الكارت كاملة (ده دفع تجريبي)'); return }
     if (sh.length) { setErr(`الكمية مش متاحة: ${sh.map((i) => `${i.name} — المتاح ${av(i)} وفي سلتك ${i.quantity}`).join(' · ')}`); return }
+    if (!f.governorate) { setErr(t('اختار المحافظة اللي الطلب يروحها')); return }
+    if (f.address.trim().length < 6) { setErr(t('اكتب العنوان بالتفصيل: الشارع ورقم العمارة وأقرب علامة')); return }
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
       if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
@@ -443,13 +455,26 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <button type="button" className="btn-sm" onClick={applyCp} disabled={cpBusy}>{cpBusy ? '...' : 'تطبيق'}</button>
       </div>
       {cpErr && <div className="err">{cpErr}</div>}
-      {cpInfo && <div className="ok-inline">كوبون {cpInfo.code}: خصم {cpInfo.percent}%</div>}
-      {cpInfo && <div className="row kz-disc"><span className="muted">قبل الخصم</span><b>{egp(cart.total)}</b></div>}
-      {cpInfo && <div className="row kz-disc"><span className="muted">خصم {cpInfo.percent}%</span><b className="kz-minus">−{egp(disc)}</b></div>}
-      <div className="row"><h3>الإجمالي</h3><b className="big sm">{egp(net)}</b></div>
-      <label>الاسم<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
-      <label>التليفون<input required dir="ltr" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} /></label>
-      <label>العنوان<input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
+      {cpInfo && <div className="ok-inline">{cpInfo.store_name
+        ? `${t('كوبون')} ${cpInfo.code} · ${t('خصم')} ${cpInfo.percent}% ${t('على منتجات')} ${cpInfo.store_name}`
+        : `${t('كوبون')} ${cpInfo.code} · ${t('خصم')} ${cpInfo.percent}%`}</div>}
+      {cpInfo && <div className="row kz-disc"><span className="muted">{t('قبل الخصم')}</span><b>{egp(goods)}</b></div>}
+      {cpInfo && <div className="row kz-disc"><span className="muted">{t('خصم')} {cpInfo.percent}%</span><b className="kz-minus">−{egp(disc)}</b></div>}
+      {shipRows.map((s) => <div key={s.store_id} className="row kz-disc">
+        <span className="muted">{t('الشحن')}{shipRows.length > 1 ? ` · ${s.name}` : ''}</span>
+        <b>{(s.shipping ?? 0) === 0 ? t('مجاني') : egp(s.shipping ?? 0)}</b>
+      </div>)}
+      <div className="row"><h3>{t('الإجمالي')}</h3><b className="big sm">{egp(net)}</b></div>
+      <div className="muted kz-ship-note">{t('الدفع عند الاستلام: بتحاسب المندوب بقيمة الطلب والشحن لما يوصلك.')}</div>
+      <label>{t('الاسم')}<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
+      <label>{t('التليفون')}<input required dir="ltr" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} /></label>
+      <label>{t('المحافظة')}
+        <select required value={f.governorate} onChange={(e) => setF({ ...f, governorate: e.target.value })}>
+          <option value="">{t('اختار المحافظة')}</option>
+          {GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+      </label>
+      <label>{t('العنوان بالتفصيل')}<input required minLength={6} placeholder={t('الشارع ورقم العمارة وأقرب علامة')} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
       <div className="paybox"><h3 className="kz-pay-h">{t('طريقة الدفع')}</h3>
         <div className="kz-pay-list">
           {opts.map((k) => <label key={k} className={'check payopt' + (pm === k ? ' on' : '')}><input type="radio" name="pm" checked={pm === k} onChange={() => setPm(k)} />{PAYM[k]}</label>)}

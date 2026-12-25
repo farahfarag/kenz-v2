@@ -25,7 +25,7 @@ def test_full_flow():
     c.post("/cart", json={"product_id": p1["id"], "quantity": 2}, headers=H(b))
     cart = c.post("/cart", json={"product_id": p2["id"], "quantity": 1}, headers=H(b)).json()
     assert cart["total"] == 250
-    co = c.post("/checkout", json={"customer_name": "Sara", "customer_phone": "01000000", "address": "Cairo"}, headers=H(b))
+    co = c.post("/checkout", json={"customer_name": "Sara", "customer_phone": "01000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة"}, headers=H(b))
     assert co.status_code == 201 and len(co.json()["orders"]) == 2
     assert len(c.get("/orders", headers=H(s1)).json()) == 2 and len(c.get("/orders", headers=H(s2)).json()) == 1
     assert len(c.get("/my-orders", headers=H(b)).json()) == 2
@@ -67,7 +67,7 @@ def test_colors():
     c.post("/cart", json={"product_id": p["id"], "quantity": 1, "color": "أزرق"}, headers=H(s))
     r = c.post("/cart", json={"product_id": p["id"], "quantity": 1, "color": "أحمر"}, headers=H(s)).json()
     assert sorted(i["color"] for i in r["items"]) == ["أحمر", "أزرق"]
-    o = c.post("/checkout", json={"customer_name": "فرح محمد", "customer_phone": "01001234567", "address": "دمياط شارع البحر"}, headers=H(s)).json()
+    o = c.post("/checkout", json={"customer_name": "فرح محمد", "customer_phone": "01001234567", "address": "دمياط شارع البحر", "governorate": "دمياط"}, headers=H(s)).json()
     assert sorted(i["color"] for i in o["orders"][0]["items"]) == ["أحمر", "أزرق"]
 
 

@@ -17,19 +17,21 @@ const Expenses = lazy(() => import('./seller2').then((m) => ({ default: m.Expens
 const Analytics = lazy(() => import('./seller2').then((m) => ({ default: m.Analytics })))
 const Team = lazy(() => import('./team').then((m) => ({ default: m.Team })))
 import { Profile, Avatar, type MeT } from './profile'
-import { PlanStep, planName, PRICES, planAllows, planFor, LockChip, LockedPage, type PlanId, type Feature } from './plan'
+import { PlanStep, planName, PRICES, PLANS, planAllows, planFor, LockChip, LockedPage, type PlanId, type Feature } from './plan'
+import { Coupons } from './coupons'  // KENZ-COUPON: the codes a store makes for itself
 import { OtpLogin } from './otp'
 import { t, useLang, getLang } from './i18n'
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
+import { PlatformPage } from './platform' // KENZ-COMMISSION
 import { HeroVisual } from './herovisual' // KENZ-HERO-ANIM
 import { successCheck } from './fx'
 import { OrderDetail } from './orderdetail' // KENZ-ORDER-VIEW
 import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
 
-type Page = 'profile' | 'products' | 'orders' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team'
+type Page = 'profile' | 'products' | 'orders' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team' | 'platform' | 'coupons'
 
 // what each screen needs before it is worth opening (the server checks it again)
-const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'products', orders: 'orders', expenses: 'expenses', analytics: 'money', store: 'settings' }
+const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'products', orders: 'orders', expenses: 'expenses', analytics: 'money', store: 'settings', coupons: 'settings' }
 const ALL_CAPS = ['products', 'orders', 'expenses', 'money', 'settings', 'people']
 const may = (p: string, caps: string[]) => !PAGE_CAP[p] || caps.includes(PAGE_CAP[p])
 
@@ -116,9 +118,9 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   const [peekStore, setPeekStore] = useState('')
   const [me, setMe] = useState<MeT | null>(null)
   const [navOpen, setNavOpen] = useState(false)
-  const [who, setWho] = useState<{ plan: string; role: string; caps: string[] } | null>(null)
+  const [who, setWho] = useState<{ plan: string; role: string; caps: string[]; platform_owner?: boolean } | null>(null)
   const [flash, setFlash] = useState(false)
-  const loadWho = () => api<{ plan: string; role: string; caps: string[] }>('/team/whoami').then(setWho).catch(() => {})
+  const loadWho = () => api<{ plan: string; role: string; caps: string[]; platform_owner?: boolean }>('/team/whoami').then(setWho).catch(() => {})
   useEffect(() => { api('/store').then(setStore).catch(() => setStore(null)); api<MeT>('/me').then(setMe).catch(() => {}) }, [])
   useEffect(() => { loadWho() }, [])
   // KENZ-FAST: once the first screen is up, the screens this person may open are loaded quietly in
@@ -155,7 +157,10 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   if (store === undefined) return <Shell onLogout={onLogout}><p>بيحمل...</p></Shell>
   if (store === null) return <Shell onLogout={onLogout}><Onboarding onDone={setStore} /></Shell>
   if (peek) return <Sus><Market onLogin={() => setPeek(false)} onLogout={onLogout} onHome={() => setPeek(false)} initialStore={peekStore} /></Sus>
-  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
+  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['coupons', 'الكوبونات', 'tag'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team'],
+    // KENZ-COMMISSION: her own page. Only her accounts have platform_owner, and the server answers
+    // "not found" to everybody else, so the tab is a convenience, not the lock.
+    ...(who?.platform_owner ? [['platform', 'عمولة كنز', 'trend'] as [Page, string, string]] : [])]
   // a person's permissions hide a screen; a plan shows it locked. Those are different things.
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
   const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
@@ -194,8 +199,11 @@ function Seller({ onLogout }: { onLogout: () => void }) {
               : page === 'products' ? <Products />
                 : page === 'orders' ? <Orders canCreate={!who || who.caps.includes('products')} />
                   : page === 'expenses' ? <Expenses />
-                    : page === 'store' ? <StoreProfile store={store} onSaved={setStore} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
-                      : page === 'team' ? <Team /> : <Analytics />}
+                    : page === 'coupons' ? <Coupons />
+                      : page === 'store' ? <StoreProfile store={store} onSaved={setStore} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
+                      : page === 'team' ? <Team />
+                        : page === 'platform' ? (who?.platform_owner ? <PlatformPage /> : <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />)
+                          : <Analytics />}
       </Sus></div>
     </main>
   </div>
@@ -235,10 +243,15 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
         <div className="row line"><span>− المصاريف</span><b>{egp(sum.expenses)}</b></div>
         <div className="row line"><span><b>= صافي الربح</b></span><b className="pos">{egp(sum.net_profit)}</b></div>
         <div className="muted">هامش الربح {margin}%</div>
-        <h4>الربح يوم بيوم (آخر 14 يوم)</h4>
-        <div className="dlist">{daily.filter((d) => d.sales || d.expenses).map((d) => <div key={d.date} className="row line"><span>{d.date}</span><span className="muted">مبيعات {egp(d.sales)} · مصاريف {egp(d.expenses)}</span><b>{egp(d.profit)}</b></div>)}
-          {!daily.some((d) => d.sales || d.expenses) && <p className="muted">مفيش حركة لسه.</p>}</div>
-        <button className="link" onClick={() => { setDetail(null); go('analytics') }}>فتح صفحة التحليلات ←</button>
+        {money ? <>
+          <h4>الربح يوم بيوم (آخر 14 يوم)</h4>
+          <div className="dlist">{daily.filter((d) => d.sales || d.expenses).map((d) => <div key={d.date} className="row line"><span>{d.date}</span><span className="muted">مبيعات {egp(d.sales)} · مصاريف {egp(d.expenses)}</span><b>{egp(d.profit)}</b></div>)}
+            {!daily.some((d) => d.sales || d.expenses) && <p className="muted">مفيش حركة لسه.</p>}</div>
+          <button className="link" onClick={() => { setDetail(null); go('analytics') }}>فتح صفحة التحليلات ←</button>
+        </> : <>
+          <div className="kz-basic-note"><Icon name="lock" size={14} /> <span>التفصيل يوم بيوم، هامش الربح، والتحليلات المتقدمة في <b>{planFor('reports')}</b>. الرقم اللي فوق متاح على كل الباقات.</span></div>
+          <button className="primary" onClick={() => { setDetail(null); onGo() }}>افتح التقارير مع {planFor('reports')}</button>
+        </>}
       </>}
       </div>
       <div className="dlg-foot"><button type="button" onClick={() => setDetail(null)}>إغلاق</button></div>
@@ -246,12 +259,9 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     <div className="kpis">
       <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('sales')}><i className="ic blue"><Icon name="cart" size={22} /></i><div><b><Count to={sum.sales} suffix=" ج" /></b><span>إجمالي المبيعات</span></div></div>
       <div className="kpi click" role="button" tabIndex={0} onClick={() => go('orders')}><i className="ic purple"><Icon name="box" size={22} /></i><div><b><Count to={sum.orders} /></b><span>عدد الطلبات</span></div></div>
-      {money
-        ? <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
-        : <div className="kpi click locked" role="button" tabIndex={0} onClick={onGo} aria-label="صافي الربح — متاح في PRO">
-          <i className="ic muted"><Icon name="trend" size={22} /></i>
-          <div><b>—</b><span>صافي الربح <LockChip feature="reports" /></span></div>
-        </div>}
+      {/* KENZ-PROFIT-BASIC: the number itself is on every plan now. What stays on PRO is the day by day
+          breakdown, the margin card, the 14 day chart and Kenz Intelligence. */}
+      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
     </div>
     <div className="two kz-two">
       <WeeklyCard />
@@ -315,7 +325,9 @@ const CONTACT_FIELDS: { k: string; label: string; ph: string }[] = [
 
 function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: any) => void; preview: () => void }) {
   const [f, setF] = useState({ name: store.name as string, description: (store.description ?? '') as string, logo_url: (store.logo_url ?? '') as string,
-    payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number })
+    payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number,
+    // KENZ-SHIPPING: what delivery costs, and when it is free
+    shipping_fee: Number(store.shipping_fee ?? 50), free_shipping_over: Number(store.free_shipping_over ?? 0) })
   const togglePay = (k: string) => setF((x) => ({ ...x, payment_methods: x.payment_methods.includes(k) ? x.payment_methods.filter((m) => m !== k) : [...x.payment_methods, k] }))
   // KENZ-ADDITIONS: the accounts buyers can reach her on, one box per platform, empty = hidden
   const [ct, setCt] = useState<Record<string, string>>(() => {
@@ -366,6 +378,17 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
         {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
+      </div>
+      {/* KENZ-SHIPPING: the seller prices delivery here, and the buyer sees the same number in the cart */}
+      <div className="card">
+        <div className="card-head"><h4 className="card-t">الشحن والتوصيل</h4></div>
+        <p className="muted">سعر الشحن بيظهر للعميل في السلة قبل ما يدفع، وبيتسجل على الطلب نفسه. الفلوس بتتحصّل من العميل عند الاستلام، مش من كنز.</p>
+        <label>سعر الشحن للطلب (ج)<input type="number" min={0} max={2000} step="0.5" dir="ltr" value={f.shipping_fee}
+          onChange={(e) => setF({ ...f, shipping_fee: Number(e.target.value) })} /></label>
+        <label>شحن مجاني للطلبات فوق (ج) — سيبها 0 لو مش عايز
+          <input type="number" min={0} step="10" dir="ltr" value={f.free_shipping_over}
+            onChange={(e) => setF({ ...f, free_shipping_over: Number(e.target.value) })} /></label>
+        <div className="muted">العميل بيختار المحافظة ويكتب العنوان بالتفصيل في السلة، والاتنين بيتسجلوا على الطلب.</div>
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
@@ -734,6 +757,29 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   </section>
 }
 
+// KENZ-PLANS-VISIBLE: the plans and the commission belong on the public site, not only inside the
+// account. The rate is read from the server (/platform/rate) so the number here is the same number the
+// orders are priced at, and changing it in one setting changes this line too.
+function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
+  const [rate, setRate] = useState<number | null>(null)
+  useEffect(() => { api<{ percent: number }>('/platform/rate').then((d) => setRate(d.percent)).catch(() => setRate(5)) }, [])
+  return <section className="kz-pricing">
+    <h2>{ar ? 'باقات كنز' : 'Kenz plans'}</h2>
+    <p className="kz-price-lead">{ar ? 'ابدأ مجاناً، وطلّع الباقة لما المتجر يكبر.' : 'Start free, move up when the store grows.'}</p>
+    <div className="kz-price-row">
+      {PLANS.map((p) => <div key={p.id} className={'kz-price-card' + (p.id === 'pro' ? ' top' : '')}>
+        <b className="kz-price-name">{p.name}</b>
+        <span className="kz-price-num">{PRICES[p.id] ? <>{PRICES[p.id]} <small>{ar ? 'ج / شهر' : 'EGP / month'}</small></> : (ar ? 'مجاناً' : 'Free')}</span>
+        <span className="kz-price-line">{ar ? p.line : ({ free: 'Start without paying anything', pro: 'When the store starts moving', business: 'More than one person on the store' } as Record<string, string>)[p.id]}</span>
+      </div>)}
+    </div>
+    <div className="kz-price-fee"><Icon name="cart" size={16} /> {ar
+      ? <>وعمولة كنز <b>{rate ?? 5}%</b> على كل عملية بيع في السوق. مفيش أي رسوم تانية، وبتتحسب على سعر المنتجات من غير الشحن.</>
+      : <>Plus a <b>{rate ?? 5}%</b> Kenz commission on every marketplace sale. No other fees, and it comes off the goods, not the delivery.</>}</div>
+    <button className="primary kz-price-cta" onClick={onStart}>{ar ? 'ابدأ دلوقتي ←' : 'Get started →'}</button>
+  </section>
+}
+
 function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => void }) {
   const ar = useLang() === 'ar' // KENZ-LANG: the whole landing follows the language switch
   return <div className="landing" dir={ar ? 'rtl' : 'ltr'}><div className="blobs" aria-hidden="true"><i className="blob b1" /><i className="blob b2" /><i className="blob b3" /></div>
@@ -750,5 +796,6 @@ function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => v
       {[['shop', 'Kenz Store', ar ? 'إدارة متجرك بسهولة' : 'Run your store with ease'], ['bag', 'Kenz Market', ar ? 'اكتشف واشتري' : 'Discover and buy'], ['chart', 'Kenz Intelligence', ar ? 'تابع أداءك وأرباحك' : 'Track how you are doing']].map(([i, t, d], n) =>
         <div key={t} className="part" style={{ animationDelay: `${n * 120}ms` }}><span><Icon name={i} size={24} /></span><b>{t}</b><small>{d}</small></div>)}
     </section>
+    <PricingStrip ar={ar} onStart={onStart} />
   </div>
 }

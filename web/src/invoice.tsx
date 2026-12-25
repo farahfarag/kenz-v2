@@ -12,8 +12,10 @@ const LANG = localStorage.getItem('sp_lang') === 'en' ? 'en' : 'ar'
 
 type Inv = {
   store: { name: string; slug: string; logo_url: string; description: string; contacts: { p: string; v: string }[]; deposit_info: string; deposit_percent: number }
-  order: { id: number; date: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; payment_method: string; payment_status: string; note: string; has_proof: boolean }
+  order: { id: number; date: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; payment_method: string; payment_status: string; note: string; has_proof: boolean; governorate?: string }
   items: { name: string; color: string; quantity: number; unit_price: number; line_total: number }[]
+  subtotal?: number
+  shipping?: number
   total: number
   deposit_due: number
 }
@@ -25,6 +27,7 @@ const AR: Record<string, string> = {
   print: 'تحميل PDF', hint: 'هتفتح نافذة الطباعة: اختار «Save as PDF» وينزل الملف على جهازك.',
   none: 'مفيش', login: 'افتح الفاتورة من داخل حسابك على كنز.', loading: 'بجهز الفاتورة...', missing: 'الطلب مش موجود',
   details: 'بيانات الطلب', delivery: 'عنوان التوصيل', items_h: 'المنتجات', pay: 'الدفع', subtotal: 'الإجمالي الفرعي',
+  shipping: 'الشحن', governorate: 'المحافظة',
   deposit_pct: 'نسبة العربون', deposit_to: 'العربون يتبعت على', proof: 'صورة التحويل', source: 'مصدر الطلب',
   empty_addr: 'مفيش عنوان مسجل على الطلب ده', updated: 'آخر تحديث', store_contacts: 'تواصل مع المتجر',
 }
@@ -35,6 +38,7 @@ const EN: Record<string, string> = {
   print: 'Download PDF', hint: 'The print window opens: choose "Save as PDF" and the file lands on your device.',
   none: 'None', login: 'Open the invoice from inside your Kenz account.', loading: 'Preparing the invoice...', missing: 'Order not found',
   details: 'Order details', delivery: 'Delivery address', items_h: 'Items', pay: 'Payment', subtotal: 'Subtotal',
+  shipping: 'Delivery', governorate: 'Governorate',
   deposit_pct: 'Deposit percent', deposit_to: 'Send the deposit to', proof: 'Transfer receipt', source: 'Order source',
   empty_addr: 'No address recorded on this order', updated: 'Last update', store_contacts: 'Contact the store',
 }
@@ -105,6 +109,7 @@ function Invoice() {
 
       <section className="inv-addr">
         <h3>{T.delivery}</h3>
+        {d.order.governorate && <div className="inv-line"><span>{T.governorate}</span><b>{d.order.governorate}</b></div>}
         <p>{d.order.address || T.empty_addr}</p>
       </section>
 
@@ -134,6 +139,7 @@ function Invoice() {
             </tr>)}
           </tbody>
         </table>
+        {(d.shipping ?? 0) > 0 && <div className="inv-total inv-sub"><span>{T.shipping}</span><b>{money(d.shipping!)}</b></div>}
         <div className="inv-total"><span>{T.total}</span><b>{money(d.total)}</b></div>
       </section>
 

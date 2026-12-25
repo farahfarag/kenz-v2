@@ -33,8 +33,12 @@ def test_chat_uses_own_data_and_hides_phone(monkeypatch):
     def fake(contents, key, lang="ar", system=None):
         seen["lang"] = lang; seen["prompt"] = contents[-1]["parts"][0]["text"]; seen["n"] = len(contents); seen["system"] = system; return "بعتي 400 جنيه"
     monkeypatch.setattr(a, "_call_gemini", fake)
+    # KENZ-LANG-ANSWER: the question decides the answer language, so an Arabic question on an English
+    # screen is answered in Arabic, and an English question on an Arabic screen in English.
     r = c.post("/assistant/chat", json={"message": "بعت كام؟", "lang": "en", "history": [{"role": "user", "text": "hi"}, {"role": "assistant", "text": "yo"}]}, headers=H(s))
-    assert r.status_code == 200 and r.json() == {"reply": "بعتي 400 جنيه"} and seen["n"] == 3 and seen["lang"] == "en"
+    assert r.status_code == 200 and r.json() == {"reply": "بعتي 400 جنيه"} and seen["n"] == 3 and seen["lang"] == "ar"
+    r2 = c.post("/assistant/chat", json={"message": "how much did I sell today?", "lang": "ar"}, headers=H(s))
+    assert r2.status_code == 200 and seen["lang"] == "en"
     snap = json.loads(seen["prompt"].split("\n", 1)[1].split("\n\nسؤال")[0])
     assert snap["today"] == {"sales": 400.0, "orders": 1}
     assert snap["this_month"]["expenses"] == 40 and snap["this_month"]["net_profit"] == 400 - 240 - 40
@@ -68,7 +72,7 @@ def buyer_with_order(p):
     N[0] += 1
     b = reg(f"buy{N[0]}@x.com", "buyer")
     assert c.post("/cart", json={"product_id": p["id"], "quantity": 2}, headers=H(b)).status_code == 201
-    r = c.post("/checkout", json={"customer_name": "Sara", "customer_phone": "01011112222", "address": "Cairo",
+    r = c.post("/checkout", json={"customer_name": "Sara", "customer_phone": "01011112222", "address": "Cairo 12 Nile St", "governorate": "القاهرة",
                                   "payment_method": "cod"}, headers=H(b))
     assert r.status_code == 201
     return b, r.json()["orders"][0]["id"]

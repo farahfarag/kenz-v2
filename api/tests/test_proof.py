@@ -7,7 +7,7 @@ from main import app
 c = TestClient(app)
 H = lambda t: {"Authorization": f"Bearer {t}"}
 IMG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPDs0NDP/wAALCAABAAEBAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJQA/9k="
-INFO = {"customer_name": "Mai", "customer_phone": "01011112222", "address": "Cairo"}
+INFO = {"customer_name": "Mai", "customer_phone": "01011112222", "address": "Cairo 12 Nile St", "governorate": "القاهرة"}
 _n = [0]
 
 

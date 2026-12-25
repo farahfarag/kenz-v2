@@ -37,7 +37,7 @@ export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/public/img/') ? 
 export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
 export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }
 
-export type OrderT = { payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
+export type OrderT = { subtotal?: number; shipping_fee?: number; governorate?: string; payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
 
 export type ColorT = { name: string; hex: string; image_url: string }
 
@@ -58,3 +58,10 @@ export function resizeImage(file: File, max = 480, quality = 0.75): Promise<stri
 
 export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', online: 'دفع أونلاين (تجريبي)' }
 export const PAYS: Record<string, string> = { unpaid: 'لسه مدفوعش', deposit_pending: 'مستني العربون', deposit_received: 'العربون وصل', paid: 'مدفوع' }
+
+/** KENZ-SHIPPING: the governorates a buyer picks from at checkout. The server keeps the same list
+ *  (api/main.py GOVERNORATES) and refuses anything that is not on it. */
+export const GOVERNORATES = ['القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية',
+  'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'شمال سيناء', 'جنوب سيناء',
+  'بني سويف', 'الفيوم', 'المنيا', 'أسيوط', 'سوهاج', 'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر',
+  'الوادي الجديد', 'مطروح']

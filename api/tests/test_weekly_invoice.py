@@ -22,7 +22,7 @@ def shop():
     p = c.post("/products", json={"name": "Linen Shirt", "price": 400, "cost": 250, "quantity": 5}, headers=H(s)).json()
     b = reg(f"weekly-b-{t}@x.com", "buyer")
     c.post("/cart", json={"product_id": p["id"], "quantity": 2}, headers=H(b))
-    o = c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo"},
+    o = c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة"},
                headers=H(b)).json()["orders"][0]
     return s, b, p, o
 
@@ -91,7 +91,7 @@ def test_the_invoice_shows_the_deposit_and_the_note():
     p = c.post("/products", json={"name": "Bag", "price": 1000, "quantity": 3}, headers=H(s)).json()
     b = reg(f"inv-b-{t}@x.com", "buyer")
     c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
-    o = c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo",
+    o = c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة",
                                   "payment_method": "deposit", "note": "كلميني قبل الشحن"}, headers=H(b)).json()["orders"][0]
     d = c.get(f"/orders/{o['id']}/invoice", headers=H(s)).json()
     assert d["deposit_due"] == 300 and d["order"]["payment_method"] == "deposit"
@@ -109,7 +109,7 @@ def test_the_intelligence_block_answers_from_the_real_numbers():
     b = reg(f"intel-b-{t}@x.com", "buyer")
     for pid in (good["id"], bad["id"]):
         c.post("/cart", json={"product_id": pid, "quantity": 2}, headers=H(b))
-    c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo"}, headers=H(b))
+    c.post("/checkout", json={"customer_name": "Mai", "customer_phone": "01000000", "address": "Cairo 12 Nile St", "governorate": "القاهرة"}, headers=H(b))
     c.post("/expenses", json={"category": "Ads", "amount": 100}, headers=H(s))
     d = c.get("/summary/intelligence", headers=H(s)).json()
     assert d["month"]["sales"] == 1000 and d["month"]["expenses"] == 100

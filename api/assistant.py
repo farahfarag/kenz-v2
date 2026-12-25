@@ -290,7 +290,7 @@ def status_shortcut(body, cred, db: Session):
     if kind != "buyer" or not is_status_question(body.message):
         return None
     _log(f"order status answered from the database (buyer {user.id})")
-    return order_status_reply(db, user, body.lang)
+    return order_status_reply(db, user, lang_of(body.message, body.lang))
 
 
 # KENZ-WEEKLY: a short weekly summary in the cat's voice, from the store's real numbers.
@@ -436,8 +436,33 @@ def assistant_weekly(refresh: int = 0, lang: str = "ar", cred: HTTPAuthorization
     return {"text": text, "source": source, "stats": st, "cached": False}
 
 
-LANG_LINE = {"ar": "لو لغة السؤال مش واضحة (رقم أو كلمة واحدة)، رد بالعربي.",
-             "en": "If the language of the question is unclear (a number, a single word), answer in English."}
+# KENZ-LANG-ANSWER: the line the model is given about language. It is chosen from the question itself
+# (see lang_of below), so an English question gets English even when the whole screen is Arabic.
+LANG_LINE = {"ar": "السؤال اللي جاي بالعربي: رد بالعربي بس، بنفس لغة السؤال. لو السؤال مش واضح (رقم أو كلمة واحدة)، رد بالعربي.",
+             "en": "The question below is in English: answer in English only, even though this instruction and the store data are written in Arabic. If the question is unclear (a number, a single word), answer in English."}
+
+
+# KENZ-LANG-ANSWER: the question decides the language of the answer, not the language of the screen.
+# A screen set to Arabic used to pull every answer back to Arabic, so an English question came back in
+# Arabic. The question itself is read here, and that is what the model is told to answer in.
+AR_LETTERS = set("ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ٠١٢٣٤٥٦٧٨٩")
+
+
+def lang_of(text: str, fallback: str = "ar") -> str:
+    """'ar' or 'en', from the words the person actually wrote."""
+    ar = sum(1 for ch in (text or "") if ch in AR_LETTERS)
+    en = sum(1 for ch in (text or "") if ch.isascii() and ch.isalpha())
+    if ar and en:
+        return "ar" if ar >= en else "en"
+    if ar:
+        return "ar"
+    if en:
+        return "en"
+    return "en" if fallback == "en" else "ar"
+
+
+def answer_rule(lang: str) -> str:
+    return "The question below is in English: answer in English only." if lang == "en" else "السؤال اللي تحت بالعربي: رد بالعربي بس."
 
 
 RESERVE = 14.0     # the last model in the chain always keeps at least this much of the budget
@@ -740,6 +765,7 @@ def _prepare(body: "ChatIn", request: Request, cred, db: Session):
         print("[assistant] no GEMINI_API_KEY in api/.env: the assistant cannot answer", flush=True)
         raise _fail(503, "مش قادر أجاوب دلوقتي، جرّب تاني بعد شوية",
                   "I can't answer that right now, try again in a moment.")
+    lang = lang_of(body.message, body.lang)   # KENZ-LANG-ANSWER: the question decides, not the screen
     kind, user, store = _who(cred, db)
     if kind == "guest":
         _limit("g:" + (request.client.host if request.client else "?"), 40)
@@ -780,8 +806,8 @@ def _prepare(body: "ChatIn", request: Request, cred, db: Session):
     else:
         contents.append({"role": "user", "parts": [{"text": data}]})
     hist_chars = sum(len(c["parts"][0]["text"]) for c in contents)
-    _log(f"chat role={kind} lang={body.lang} turns={len(contents)} data_chars={len(data)} history_chars={max(0, hist_chars - len(data))} dropped={','.join(dropped) if dropped else 'none'}")
-    return key, contents, system
+    _log(f"chat role={kind} lang={lang} (screen {body.lang}) turns={len(contents)} data_chars={len(data)} history_chars={max(0, hist_chars - len(data))} dropped={','.join(dropped) if dropped else 'none'}")
+    return key, contents, system, lang
 
 
 @router.post("/assistant/chat")
@@ -790,8 +816,8 @@ def assistant_chat(body: ChatIn, request: Request, cred: HTTPAuthorizationCreden
     quick = status_shortcut(body, cred, db)
     if quick is not None:
         return {"reply": quick}
-    key, contents, system = _prepare(body, request, cred, db)
-    return {"reply": _call_gemini(contents, key, body.lang, system)}
+    key, contents, system, lang = _prepare(body, request, cred, db)
+    return {"reply": _call_gemini(contents, key, lang, system)}
 
 
 @router.post("/assistant/chat/stream")
@@ -803,8 +829,8 @@ def assistant_chat_stream(body: ChatIn, request: Request, cred: HTTPAuthorizatio
     if quick is not None:
         return StreamingResponse(iter([quick]), media_type="text/plain; charset=utf-8",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-    key, contents, system = _prepare(body, request, cred, db)
-    gen = _stream_gemini(contents, key, body.lang, system)
+    key, contents, system, lang = _prepare(body, request, cred, db)
+    gen = _stream_gemini(contents, key, lang, system)
     try:
         first = next(gen)
     except StopIteration:

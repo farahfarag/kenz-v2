@@ -106,6 +106,8 @@ const ICONS: Record<string, ReactNode> = {
   ring: <><circle cx="12" cy="15.5" r="5" /><path d="M9 8.5h6L13.5 5h-3z" /></>,
   users: <><circle cx="9" cy="8" r="3.4" /><path d="M3 20c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6" /><path d="M16.2 4.9a3.2 3.2 0 0 1 0 6.2M17.6 14.7c2.1.6 3.4 2.3 3.4 4.6" /></>,
   lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" /><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7" /><path d="M12 14.6v2.2" /></>,
+  // KENZ-COUPON: a ticket for the discount codes page
+  tag: <><path d="M3.6 12.4V5.2a1.6 1.6 0 0 1 1.6-1.6h7.2l8 8-8.8 8.8z" /><circle cx="8.4" cy="8.4" r="1.5" /></>,
 }
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return <svg className="kzic" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"

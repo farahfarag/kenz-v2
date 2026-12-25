@@ -357,8 +357,9 @@ def whoami(user: m.User = Depends(_current), db: Session = Depends(get_db)):
     store, role, _row = store_and_role(db, user)
     if not store:
         raise HTTPException(409, "Create your store first")
+    from commission import is_owner  # KENZ-COMMISSION: the platform page is for the owner's own accounts
     return {"plan": _plan(store), "role": role, "is_owner": role == "owner",
-            "caps": sorted(caps_for(role))}
+            "caps": sorted(caps_for(role)), "platform_owner": is_owner(user)}
 
 
 def _send_invite(to: str, store_name: str, role_ar: str) -> bool:

@@ -31,7 +31,14 @@ def _migrate():
                  ("stores", "deposit_percent", "INTEGER DEFAULT 30"), ("stores", "contacts", "TEXT DEFAULT ''"),
                  ("orders", "payment_method", "VARCHAR DEFAULT 'cod'"), ("orders", "payment_status", "VARCHAR DEFAULT 'unpaid'"),
                  ("orders", "payment_proof", "TEXT DEFAULT ''"), ("orders", "status_updated_at", "TIMESTAMP"),
-                 ("orders", "note", "TEXT DEFAULT ''")]
+                 ("orders", "note", "TEXT DEFAULT ''"),
+                 ("orders", "commission_percent", "NUMERIC(5,2) DEFAULT 0"),
+                 ("orders", "commission_amount", "NUMERIC(10,2) DEFAULT 0"),
+                 # KENZ-SHIPPING: delivery is priced by the store and kept on the order
+                 ("stores", "shipping_fee", "NUMERIC(10,2) DEFAULT 0"),
+                 ("stores", "free_shipping_over", "NUMERIC(10,2) DEFAULT 0"),
+                 ("orders", "governorate", "VARCHAR DEFAULT ''"),
+                 ("orders", "shipping_fee", "NUMERIC(10,2) DEFAULT 0")]
     with engine.begin() as con:
         for table, (col, ddl) in want.items():
             if col not in [c["name"] for c in insp.get_columns(table)]:
@@ -87,7 +94,6 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer), db: Sessi
     # KENZ-TEAM: an invited person joins the store the moment they log in, whatever way they logged in
     if user.role != "seller":
         try:
-            import team as _team
             user = _team.promote(db, user)
         except Exception as _x:
             print("TEAM promote failed:", type(_x).__name__, _x)
@@ -202,29 +208,39 @@ def market_stats(pid: int) -> dict:
     return {"rating": round(min(5.0, stars), 1), "reviews": 3 + _seed(pid, "reviews") % 25}
 
 
-COUPONS = {"KENZ10": 10}  # KENZ-ADDITIONS: the one working demo code, 10% off the cart
+# KENZ-COUPON: the codes are made by the stores themselves now, in the coupons table (see coupons.py).
+# The one hardcoded demo code is gone with them.
+
+# KENZ-SHIPPING: the governorates a buyer picks from, and what the store charges to each one.
+GOVERNORATES = ("القاهرة", "الجيزة", "الإسكندرية", "القليوبية", "الشرقية", "الدقهلية", "الغربية", "المنوفية",
+                "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء",
+                "بني سويف", "الفيوم", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر",
+                "الوادي الجديد", "مطروح")
 
 
-def coupon_percent(code: str) -> int:
-    return COUPONS.get((code or "").strip().upper(), 0)
-
-
-@app.get("/coupon/{code}")
-def check_coupon(code: str):
-    pct = coupon_percent(code)
-    if not pct:
-        raise HTTPException(404, "الكوبون ده مش شغال")
-    return {"code": (code or "").strip().upper(), "percent": pct}
+def shipping_of(store: "m.Store", subtotal: float) -> float:
+    """What one store charges to deliver one order: its flat fee, or nothing once the order is big
+    enough. A store that set no fee ships free, and free_shipping_over 0 means "never free"."""
+    fee = float(store.shipping_fee or 0)
+    over = float(store.free_shipping_over or 0)
+    if fee <= 0:
+        return 0.0
+    if over > 0 and subtotal >= over:
+        return 0.0
+    return round(fee, 2)
 
 
 def order_out(db: Session, o: m.Order, proof: bool = False):
     """One order as the API shows it. proof=True adds the receipt image itself (the seller's own list);
     everywhere else only has_proof is sent, so a list of orders stays small."""
     items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
-    total = sum(float(i.unit_price) * i.quantity for i in items)
+    subtotal = sum(float(i.unit_price) * i.quantity for i in items)
+    ship = float(o.shipping_fee or 0)
+    total = round(subtotal + ship, 2)
     st = db.get(m.Store, o.store_id)
     pm = o.payment_method or "cod"
     out = {"payment_method": pm, "payment_status": o.payment_status or "unpaid",
+           "subtotal": round(subtotal, 2), "shipping_fee": ship, "governorate": o.governorate or "",
            "deposit_due": round(total * (st.deposit_percent or 30) / 100) if pm == "deposit" and st else 0,
            "deposit_info": (st.deposit_info or "") if pm == "deposit" and st else "",
            "id": o.id, "store_id": o.store_id, "store_name": st.name if st else "",
@@ -316,8 +332,9 @@ class CheckoutIn(BaseModel):
     payment_method: Literal["cod", "deposit", "online"] = "cod"
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=5)
-    address: str = Field(min_length=3)
-    coupon: str = ""  # KENZ-ADDITIONS: optional demo discount code
+    address: str = Field(min_length=6)
+    governorate: str = Field(default="", max_length=40)  # KENZ-SHIPPING: which governorate it goes to
+    coupon: str = ""  # KENZ-COUPON: a code the store itself made (see coupons.py)
     proof_image: str = Field(default="", max_length=1_200_000)  # KENZ-PROOF: transfer receipt (deposit only)
     note: str = Field(default="", max_length=500)  # KENZ-NOTE: optional note from the customer
 
@@ -458,6 +475,7 @@ def create_store(body: StoreIn, user: m.User = Depends(current_user), db: Sessio
 def get_store(s: m.Store = Depends(seller_store)):
     return {"id": s.id, "name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url,
             "payment_methods": methods_of(s), "deposit_info": s.deposit_info or "", "deposit_percent": s.deposit_percent or 30,
+            "shipping_fee": float(s.shipping_fee or 0), "free_shipping_over": float(s.free_shipping_over or 0),
             "contacts": contacts_of(s)}
 
 
@@ -477,6 +495,9 @@ class StoreEditIn(BaseModel):
     deposit_info: str = Field(default="", max_length=300)
     deposit_percent: int = Field(default=30, ge=5, le=90)
     contacts: Optional[list[ContactIn]] = None  # KENZ-ADDITIONS: WhatsApp / Instagram / Facebook / Telegram / TikTok
+    # KENZ-SHIPPING: what delivery costs and when it is free. None keeps what the store already has.
+    shipping_fee: Optional[float] = Field(default=None, ge=0, le=2000)
+    free_shipping_over: Optional[float] = Field(default=None, ge=0, le=1_000_000)
 
 
 @app.put("/store")
@@ -486,6 +507,11 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
     if "deposit" in pm and not body.deposit_info.strip():
         raise HTTPException(422, "اكتب بيانات استلام العربون (رقم أو حساب)")
     s.payment_methods = ",".join(pm); s.deposit_info = body.deposit_info.strip(); s.deposit_percent = body.deposit_percent
+    # KENZ-SHIPPING: a screen that does not send them leaves the saved delivery settings alone
+    if body.shipping_fee is not None:
+        s.shipping_fee = round(body.shipping_fee, 2)
+    if body.free_shipping_over is not None:
+        s.free_shipping_over = round(body.free_shipping_over, 2)
     # KENZ-ADDITIONS: keep only known platforms with a value, so a stray row cannot show up on the store page.
     # None means the screen did not send this field, and the saved accounts stay as they are.
     if body.contacts is not None:
@@ -573,6 +599,7 @@ def low_stock(s: m.Store = Depends(seller_store), db: Session = Depends(get_db))
 def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int = 0, **fields) -> m.Order:
     o = m.Order(store_id=store_id, **fields)
     db.add(o); db.flush()
+    order_total = 0.0
     for it in items:
         p = db.get(m.Product, it.product_id)
         if not p or p.store_id != store_id or not p.active:
@@ -582,6 +609,12 @@ def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int 
         price = round(float(p.price) * (100 - discount) / 100, 2) if discount else p.price  # KENZ-ADDITIONS: coupon
         db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=price, unit_cost=p.cost, color=pick_color(p, it.color)))
         move_stock(db, p, -it.quantity, f"order {o.id}")
+        order_total += float(price) * it.quantity
+    # KENZ-COMMISSION: a sale that came through the market carries the platform's share, frozen at the
+    # rate in force right now. An order the seller recorded themselves carries none.
+    if (o.source or "") in MARKET_SOURCES:
+        o.commission_percent = commission_percent()
+        o.commission_amount = commission_for(order_total, o.commission_percent)
     return o
 
 
@@ -682,10 +715,12 @@ def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = De
                       "deposit_percent": s.deposit_percent or 30},
             "order": {"id": o.id, "date": o.created_at.isoformat(), "customer_name": o.customer_name,
                       "customer_phone": o.customer_phone, "address": o.address, "status": o.status,
+                      "governorate": o.governorate or "",
                       "source": o.source, "payment_method": pm, "payment_status": o.payment_status or "unpaid",
                       "note": o.note or "", "has_proof": bool(o.payment_proof)},
-            "items": rows, "total": round(total, 2),
-            "deposit_due": round(total * (s.deposit_percent or 30) / 100) if pm == "deposit" else 0}
+            "items": rows, "subtotal": round(total, 2), "shipping": float(o.shipping_fee or 0),
+            "total": round(total + float(o.shipping_fee or 0), 2),
+            "deposit_due": round((total + float(o.shipping_fee or 0)) * (s.deposit_percent or 30) / 100) if pm == "deposit" else 0}
 
 
 # ---------- seller: expenses + profit ----------
@@ -844,9 +879,19 @@ def get_cart(b: m.User = Depends(buyer), db: Session = Depends(get_db)):
                       "price": float(p.price), "quantity": c.quantity, "line_total": float(p.price) * c.quantity})
     stores = [db.get(m.Store, sid) for sid in sorted({i["store_id"] for i in items})]
     opts = [x for x in PAY if all(x in methods_of(s) for s in stores)] if stores else ["cod"]
-    pay = {"options": opts, "stores": [{"store_id": s.id, "name": s.name, "methods": methods_of(s), "deposit_info": s.deposit_info or "",
-                                        "deposit_percent": s.deposit_percent or 30} for s in stores]}
-    return {"items": items, "total": sum(i["line_total"] for i in items), "payment": pay}
+    # KENZ-SHIPPING: each store in the cart prices its own delivery, and the buyer sees it before paying
+    rows = []
+    for s in stores:
+        sub = sum(i["line_total"] for i in items if i["store_id"] == s.id)
+        rows.append({"store_id": s.id, "name": s.name, "methods": methods_of(s), "deposit_info": s.deposit_info or "",
+                     "deposit_percent": s.deposit_percent or 30, "subtotal": sub,
+                     "shipping_fee": float(s.shipping_fee or 0), "free_shipping_over": float(s.free_shipping_over or 0),
+                     "shipping": shipping_of(s, sub)})
+    pay = {"options": opts, "stores": rows}
+    sub_total = sum(i["line_total"] for i in items)
+    ship_total = sum(r["shipping"] for r in rows)
+    return {"items": items, "total": sub_total, "subtotal": sub_total, "shipping": ship_total,
+            "grand_total": round(sub_total + ship_total, 2), "payment": pay}
 
 
 @app.delete("/cart/{cid}")
@@ -864,6 +909,12 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     cart = db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)).all()
     if not cart:
         raise HTTPException(400, "Cart is empty")
+    # KENZ-SHIPPING: a delivery address with a governorate is required, because the market promises delivery
+    gov = (body.governorate or "").strip()
+    if gov not in GOVERNORATES:
+        raise HTTPException(422, "اختار المحافظة اللي الطلب يروحها")
+    if len((body.address or "").strip()) < 6:
+        raise HTTPException(422, "اكتب العنوان بالتفصيل: الشارع ورقم العمارة وأقرب علامة")
     by_store: dict[int, list[ItemIn]] = {}
     for c in cart:
         p = db.get(m.Product, c.product_id)
@@ -872,9 +923,10 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
         if body.payment_method not in methods_of(db.get(m.Store, sid)):
             raise HTTPException(400, "طريقة الدفع دي مش متاحة عند أحد المتاجر في السلة")
     status = {"cod": "unpaid", "deposit": "deposit_pending", "online": "paid"}[body.payment_method]
-    # KENZ-ADDITIONS: a code that is not in COUPONS stops the order instead of quietly charging full price
-    pct = coupon_percent(body.coupon)
-    if (body.coupon or "").strip() and not pct:
+    # KENZ-COUPON: a code that is off, unknown, or for a store that is not in this cart stops the order
+    # instead of quietly charging full price.
+    cp = usable_coupon(db, body.coupon) if (body.coupon or "").strip() else None
+    if (body.coupon or "").strip() and (not cp or cp.store_id not in by_store):
         raise HTTPException(400, "الكوبون ده مش شغال")
     # KENZ-PROOF: the transfer receipt the buyer attached. It belongs to a deposit (a transfer of money),
     # so it is kept only for that method; cash on delivery has nothing to transfer.
@@ -884,11 +936,23 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     if body.payment_method != "deposit":
         proof = ""
     try:
-        orders = [create_order(db, sid, items, discount=pct, customer_id=b.id, customer_name=body.customer_name,
-                               customer_phone=body.customer_phone, address=body.address, source="website",
-                               payment_method=body.payment_method, payment_status=status, payment_proof=proof,
-                               note=(body.note or "").strip()[:500])
-                  for sid, items in by_store.items()]
+        orders = []
+        for sid, items in by_store.items():
+            st = db.get(m.Store, sid)
+            pct = cp.percent if (cp and cp.store_id == sid) else 0
+            # the delivery price is worked out here, from the goods after any discount, never from the page
+            sub = 0.0
+            for it in items:
+                p = db.get(m.Product, it.product_id)
+                price = round(float(p.price) * (100 - pct) / 100, 2) if pct else float(p.price)
+                sub += price * it.quantity
+            orders.append(create_order(db, sid, items, discount=pct, customer_id=b.id, customer_name=body.customer_name,
+                                       customer_phone=body.customer_phone, address=body.address, governorate=gov,
+                                       shipping_fee=shipping_of(st, sub), source="website",
+                                       payment_method=body.payment_method, payment_status=status, payment_proof=proof,
+                                       note=(body.note or "").strip()[:500]))
+        if cp:
+            cp.uses = (cp.uses or 0) + 1
         for c in cart:
             db.delete(c)
         db.commit()
@@ -931,6 +995,12 @@ from livestock import router as _live_stock_router  # noqa: E402
 app.include_router(_live_stock_router)
 
 # KENZ-TEAM: more than one person on a store (see team.py)
+# KENZ-COMMISSION: the platform's share of marketplace sales, and the owner-only page that shows it
+from commission import router as _commission_router, MARKET_SOURCES, commission_percent, commission_for  # noqa: E402
+app.include_router(_commission_router)
+# KENZ-COUPON: the discount codes the stores make themselves
+from coupons import router as _coupon_router, usable as usable_coupon  # noqa: E402
+app.include_router(_coupon_router)
 import team as _team  # noqa: E402
 app.include_router(_team.router)
 _team.install(app)

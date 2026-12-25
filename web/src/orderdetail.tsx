@@ -88,6 +88,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
             <span>{t('عنوان التوصيل')}</span>
             {o.address && <button type="button" className="kz-od-copy" onClick={() => copy('address')}>{copied === 'address' ? t('اتنسخ') : t('نسخ')}</button>}
           </div>
+          {o.governorate && <div className="kz-od-gov">{t('المحافظة')}: <b>{o.governorate}</b></div>}
           <p>{o.address || t('مفيش عنوان مسجل على الطلب ده')}</p>
         </div>
       </section>
@@ -119,6 +120,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
             </tr>)}
           </tbody>
         </table>
+        {(o.shipping_fee ?? 0) > 0 && <div className="kz-od-total kz-od-sub"><span>{t('الشحن')}</span><b>{egp(o.shipping_fee!)}</b></div>}
         <div className="kz-od-total"><span>{t('الإجمالي')}</span><b>{egp(o.total)}</b></div>
       </section>
 
