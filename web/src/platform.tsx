@@ -1,31 +1,151 @@
 import { useEffect, useState } from 'react'
-import { api } from './api'
-import { egp } from './shared'
+import { api, ownerKey } from './api'
+import { egp2, imgSrc, DaysPicker, daysLabel } from './shared'
 import { useLang } from './i18n'
 import { Icon } from './theme'
 
 /** KENZ-COMMISSION: the platform's own page - what Kenz earns from the market, and nothing else.
- *  It is for the owner's accounts only (the list lives in api/.env as PLATFORM_OWNER_EMAILS). The
- *  server answers "not found" to everyone else, so a seller cannot open it even with the address,
- *  and the commission never appears on a seller's screen. */
+ *  KENZ-OWNER-GATE: it opens only from the button inside the owner's own account, and only after her
+ *  password. The server answers "not found" to everyone else and to a locked panel, so the screen is
+ *  never the lock - the server is.
+ *  KENZ-SETTLEMENT: three settlement points a month per merchant, what each one came to, and whether
+ *  the money has arrived. Money never moves through the site: this page is the record. */
 
-type Row = { id: number; store_name: string; customer_name: string; created_at: string; status: string
-  source: string; total: number; percent: number; commission: number; market: boolean; counted: boolean }
-type Summary = { percent: number; currency: string; total: number; this_month: number
+type StoreRow = { id: number; name: string; slug: string; plan: string; owner_email: string; demo: boolean
+  orders: number; orders_counted: number; sales: number; commission: number; due: number
+  owed: number; paid: number; blocked: boolean; days: string; next_due_at: string; last_order_at: string }
+type Row = { id: number; store_id: number; store_name: string; customer_name: string; created_at: string; status: string
+  source: string; goods: number; shipping: number; total: number; percent: number; commission: number
+  market: boolean; counted: boolean; confirmed: boolean; has_proof: boolean; payment_method: string }
+type Summary = { percent: number; currency: string; total: number; today: number; this_month: number
   orders_count: number; stores_count: number; rows: Row[] }
+type Point = { id: number; store_id: number; store_name: string; due_at: string; amount: number; carried: number
+  total: number; orders_count: number; status: string; claimed_at: string; paid_at: string }
+type Settings = { mode: string; days: string; per_store: Record<string, string> }
 
 const STATUS_AR: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلّم', canceled: 'ملغي' }
 const STATUS_EN: Record<string, string> = { new: 'New', shipped: 'Shipped', delivered: 'Delivered', canceled: 'Canceled' }
+const ST_AR: Record<string, string> = { due: 'مستحق', claimed: 'التاجر بيقول حوّل', paid: 'اتسلم' }
+const ST_EN: Record<string, string> = { due: 'Due', claimed: 'Merchant says sent', paid: 'Received' }
 
-export function PlatformPage() {
+export function PlatformPage({ onExit }: { onExit?: () => void }) {
   const ar = useLang() !== 'en'
+  const t = (a: string, e: string) => (ar ? a : e)
+  const [open, setOpen] = useState(!!ownerKey.get())
+  const lock = () => { ownerKey.clear(); setOpen(false) }
+  if (!open) return <OwnerGate onOpen={() => setOpen(true)} onBack={onExit} />
+  return <OwnerPanel onLock={lock} onExit={onExit} />
+}
+
+/** The password screen. The first time it asks her to choose the password (stored on the server as a
+ *  hash, never in the page); after that it only asks for it. */
+function OwnerGate({ onOpen, onBack }: { onOpen: () => void; onBack?: () => void }) {
+  const ar = useLang() !== 'en'
+  const t = (a: string, e: string) => (ar ? a : e)
+  const [isSet, setIsSet] = useState<boolean | null>(null)
+  const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<{ set: boolean }>('/platform/gate').then((r) => setIsSet(r.set)).catch((x) => setErr((x as Error).message))
+  }, [])
+  async function go(e: React.FormEvent) {
+    e.preventDefault(); setErr('')
+    if (busy) return
+    if (!isSet && pw !== pw2) { setErr(t('كلمتين السر مش زي بعض', 'The two passwords are not the same')); return }
+    setBusy(true)
+    try {
+      const r = isSet
+        ? await api<{ key: string }>('/platform/gate/open', 'POST', { password: pw })
+        : await api<{ key: string }>('/platform/gate/set', 'POST', { password: pw })
+      ownerKey.set(r.key); onOpen()
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  return <section className="kz-gate-wrap">
+    <form className="card kz-gate" onSubmit={go}>
+      <div className="kz-gate-ic"><Icon name="lock" size={22} /></div>
+      <h2>{isSet === false ? t('لوحة المالكة — أول مرة', 'Owner panel — first time') : t('لوحة المالكة', 'Owner panel')}</h2>
+      <p className="muted">{isSet === false
+        ? t('اختار كلمة سر للوحة. بتتحفظ على السيرفر مشفّرة، ومش بتظهر في أي مكان تاني.', 'Choose the panel password. It is kept on the server as a hash and never shown anywhere.')
+        : t('اكتب كلمة سر اللوحة عشان تفتح.', 'Enter the panel password to open it.')}</p>
+      <label>{isSet === false ? t('كلمة السر الجديدة (6 حروف على الأقل)', 'New password (6 characters or more)') : t('كلمة السر', 'Password')}
+        <input type="password" autoFocus required minLength={isSet === false ? 6 : 1} dir="ltr" autoComplete="current-password"
+          value={pw} onChange={(e) => setPw(e.target.value)} />
+      </label>
+      {isSet === false && <label>{t('أكد كلمة السر', 'Confirm the password')}
+        <input type="password" required minLength={6} dir="ltr" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+      </label>}
+      {err && <div className="err">{err}</div>}
+      <div className="kz-gate-acts">
+        <button className="primary" disabled={busy || isSet === null}>{busy ? '...' : t('افتح', 'Open')}</button>
+        {onBack && <button type="button" className="btn-sm" onClick={onBack}>{t('رجوع', 'Back')}</button>}
+      </div>
+    </form>
+  </section>
+}
+
+function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => void }) {
+  const ar = useLang() !== 'en'
+  const t = (a: string, e: string) => (ar ? a : e)
   const [d, setD] = useState<Summary | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => {
-    api<Summary>('/platform/summary').then(setD).catch((x) => setErr((x as Error).message))
-  }, [])
-  const t = (a: string, e: string) => (ar ? a : e)
-  // KENZ-DEMO-MARKET: four Damietta shops so a first merchant does not land on an empty market
+  const [shops, setShops] = useState<StoreRow[]>([])
+  const [pick, setPick] = useState<number | null>(null)
+  const [pts, setPts] = useState<Point[]>([])
+  const [cfg, setCfg] = useState<Settings | null>(null)
+  const [days, setDays] = useState('')
+  const [editStore, setEditStore] = useState<number | null>(null)
+  const [mode, setMode] = useState('per_store')
+  const [cfgMsg, setCfgMsg] = useState('')
+  const [proof, setProof] = useState<{ id: number; image: string } | null>(null)
+  const [busy, setBusy] = useState('')
+  // KENZ-SETTLE-ACCOUNT: where the merchants send the commission - her own number, saved on the server
+  const [pay, setPay] = useState<{ instapay: string; vodafone: string; whatsapp: string; set: boolean } | null>(null)
+  const [payMsg, setPayMsg] = useState('')
+
+  const load = () => {
+    api<{ stores: StoreRow[] }>('/platform/stores', 'GET', undefined, true).then((r) => setShops(r.stores)).catch(() => setShops([]))
+    api<Summary>('/platform/summary', 'GET', undefined, true).then(setD).catch((x) => setErr((x as Error).message))
+    api<{ rows: Point[] }>('/platform/settlements', 'GET', undefined, true).then((r) => setPts(r.rows)).catch(() => setPts([]))
+    api<{ instapay: string; vodafone: string; whatsapp: string; set: boolean }>('/platform/pay-accounts', 'GET', undefined, true).then(setPay).catch(() => {})
+    api<Settings>('/platform/settlement-settings', 'GET', undefined, true)
+      .then((r) => { setCfg(r); setMode(r.mode); setDays(r.days) }).catch(() => {})
+  }
+  useEffect(load, [])
+
+  async function saveCfg(next: { mode?: string; days?: string; store_id?: number }) {
+    setCfgMsg('')
+    try {
+      const r = await api<Settings>('/platform/settlement-settings', 'POST', { mode: next.mode ?? mode, days: next.days ?? '', store_id: next.store_id ?? null })
+      setCfg(r); setMode(r.mode); setDays(r.days); setCfgMsg(t('اتحفظ', 'Saved')); load()
+    } catch (x) { setCfgMsg((x as Error).message) }
+  }
+  async function savePay() {
+    if (!pay) return
+    setPayMsg('')
+    try { const r = await api<{ instapay: string; vodafone: string; whatsapp: string; set: boolean }>('/platform/pay-accounts', 'POST',
+      { instapay: pay.instapay, vodafone: pay.vodafone, whatsapp: pay.whatsapp }); setPay(r); setPayMsg(t('اتحفظ', 'Saved')) }
+    catch (x) { setPayMsg((x as Error).message) }
+  }
+  async function paid(p: Point) {
+    if (busy) return
+    if (!confirm(t(`تأكدي إن ${egp2(p.total)} وصلوا من ${p.store_name}؟ هيتسجلوا مدفوعين والنقطة دي تتقفل.`,
+      `Confirm ${egp2(p.total)} arrived from ${p.store_name}? It is logged as received and this point closes.`))) return
+    setBusy('p' + p.id)
+    try { await api(`/platform/settlements/${p.id}/paid`, 'POST', {}); load() }
+    catch (x) { setErr((x as Error).message) } finally { setBusy('') }
+  }
+  async function undo(p: Point) {
+    if (busy) return
+    setBusy('u' + p.id)
+    try { await api(`/platform/settlements/${p.id}/undo`, 'POST', {}); load() }
+    catch (x) { setErr((x as Error).message) } finally { setBusy('') }
+  }
+  async function showProof(r: Row) {
+    try {
+      const got = await api<{ image: string }>(`/platform/orders/${r.id}/proof`, 'GET', undefined, true)
+      if (got.image) setProof({ id: r.id, image: got.image })
+    } catch (x) { setErr((x as Error).message) }
+  }
   const [demoBusy, setDemoBusy] = useState(false)
   const [demoMsg, setDemoMsg] = useState('')
   async function demo(method: 'POST' | 'DELETE') {
@@ -37,26 +157,164 @@ export function PlatformPage() {
       setDemoMsg(method === 'POST'
         ? t(`تم: ${r.stores} متجر جديد و${r.products ?? 0} منتج.`, `Done: ${r.stores} new shops and ${r.products ?? 0} products.`)
         : t(`اتمسح ${r.stores} متجر تجريبي.`, `${r.stores} demo shops removed.`))
+      load()
     } catch (x) { setDemoMsg((x as Error).message) } finally { setDemoBusy(false) }
   }
 
-  if (err) return <section><div className="card"><div className="err">{err}</div></div></section>
+  if (err) return <section><div className="card"><div className="err">{err}</div><button className="btn-sm" onClick={onLock}>{t('اقفل اللوحة', 'Lock the panel')}</button></div></section>
   if (!d) return <div className="kz-boot" aria-busy="true" />
+
+  const rows = pick === null ? d.rows : d.rows.filter((r) => r.store_id === pick)
+  const owedAll = shops.reduce((n, s) => n + s.owed, 0)
+  const paidAll = shops.reduce((n, s) => n + s.paid, 0)
+  const stopped = shops.filter((s) => s.blocked)
+  const openPts = pts.filter((p) => p.status !== 'paid')
 
   return <section className="kz-platform">
     <div className="card kz-plat-hero">
       <div>
-        <div className="muted kz-plat-kicker">{t('عمولة كنز على السوق', 'Kenz commission on the market')}</div>
-        <div className="kz-plat-total">{egp(d.total)}</div>
-        <div className="muted">{t(`من ${d.orders_count} طلب سوق عند ${d.stores_count} متجر`, `from ${d.orders_count} market orders across ${d.stores_count} stores`)}</div>
+        <div className="muted kz-plat-kicker">{t('إجمالي عمولة كنز', 'Kenz commission, all time')}</div>
+        <div className="kz-plat-total">{egp2(d.total)}</div>
+        <div className="muted">{t(`من ${d.orders_count} طلب عند ${d.stores_count} متجر`, `from ${d.orders_count} orders across ${d.stores_count} stores`)}</div>
+        <div className="kz-plat-today">{t('النهاردة', 'Today')} <b>{egp2(d.today)}</b> · {t('الشهر ده', 'This month')} <b>{egp2(d.this_month)}</b></div>
       </div>
-      <div className="kz-plat-rate"><b>{d.percent}%</b><span>{t('النسبة الحالية', 'Current rate')}</span></div>
+      <div className="kz-plat-side">
+        <div className="kz-plat-rate"><b>{d.percent}%</b><span>{t('النسبة الحالية', 'Current rate')}</span></div>
+        <div className="kz-plat-lock">
+          <button type="button" className="btn-sm" onClick={onLock}>{t('اقفل اللوحة', 'Lock')}</button>
+          {onExit && <button type="button" className="btn-sm" onClick={onExit}>{t('رجوع', 'Back')}</button>}
+        </div>
+      </div>
+    </div>
+
+    {/* KENZ-SETTLEMENT: the money the merchants owe, what has arrived, and who is stopped */}
+    <div className="card kz-settle">
+      <div className="card-head">
+        <h3>{t('التسويات', 'Settlements')} <span className="cnt">{openPts.length}</span></h3>
+        <span className="muted">{t('تلات مرات في الشهر لكل تاجر', 'Three times a month, per merchant')}</span>
+      </div>
+      <div className="kz-set-tiles">
+        <div className="kz-set-tile"><b>{egp2(owedAll)}</b><span>{t('مستحق عند التجار', 'Owed by merchants')}</span></div>
+        <div className="kz-set-tile"><b>{egp2(paidAll)}</b><span>{t('اتسلم', 'Received')}</span></div>
+        <div className={'kz-set-tile' + (stopped.length ? ' warn' : '')}><b>{stopped.length}</b><span>{t('متاجر واقفة لحد السداد', 'Shops stopped until paid')}</span></div>
+      </div>
+      <div className="kz-set-cfg">
+        <div className="kz-set-cfg-days">
+          <b>{mode === 'global' ? t('أيام التسوية للكل', 'Settlement days for everyone') : t('أيام التسوية الافتراضية', 'Default settlement days')}</b>
+          <DaysPicker value={days} onChange={(v) => { setDays(v); saveCfg({ days: v, mode }) }} />
+        </div>
+        <label>{t('كل تاجر يحدد أيامه؟', 'Each merchant picks their own?')}
+          <select value={mode} onChange={(e) => { setMode(e.target.value); saveCfg({ mode: e.target.value, days }) }}>
+            <option value="per_store">{t('أيوه', 'Yes')}</option>
+            <option value="global">{t('لأ', 'No')}</option>
+          </select>
+        </label>
+        {cfgMsg && <span className={cfgMsg.startsWith('اتحفظ') || cfgMsg.startsWith('Saved') ? 'ok' : 'err'}>{cfgMsg}</span>}
+      </div>
+      {/* KENZ-SETTLE-ACCOUNT: the number a merchant transfers the commission to. It lives here, on the
+          server, and shows up on one screen only: the merchant's own settlement screen. */}
+      <div className="kz-set-acc">
+        <div>
+          <b>{t('حساب استلام العمولة', 'Where the commission is received')}</b>
+          <p className="muted">{t('ده الرقم اللي التجار بيحوّلوا عليه الـ5%. مش مكتوب في الكود، وبيتغير من هنا في أي وقت، والتاجر بيشوفه على شاشة السداد بتاعته بس.',
+            'This is the number merchants transfer the 5% to. It is not in the code, it can be changed here at any time, and a merchant only sees it on their own payment screen.')}</p>
+        </div>
+        <div className="kz-set-acc-fields">
+          <label>{t('فودافون كاش', 'Vodafone Cash')}
+            <input dir="ltr" value={pay?.vodafone ?? ''} placeholder={t('مثال 0100…', 'e.g. 0100…')}
+              onChange={(e) => setPay({ instapay: pay?.instapay ?? '', vodafone: e.target.value, whatsapp: pay?.whatsapp ?? '', set: true })} />
+          </label>
+          <label>{t('إنستاباي', 'InstaPay')}
+            <input dir="ltr" value={pay?.instapay ?? ''} placeholder={t('العنوان أو الرقم', 'Address or number')}
+              onChange={(e) => setPay({ vodafone: pay?.vodafone ?? '', instapay: e.target.value, whatsapp: pay?.whatsapp ?? '', set: true })} />
+          </label>
+          <label>{t('واتساب الاشتراك', 'Subscription WhatsApp')}
+            <input dir="ltr" value={pay?.whatsapp ?? ''} placeholder={t('مثال 2010…', 'e.g. 2010…')}
+              onChange={(e) => setPay({ instapay: pay?.instapay ?? '', vodafone: pay?.vodafone ?? '', whatsapp: e.target.value, set: true })} />
+          </label>
+          <button type="button" className="btn-sm primary" onClick={savePay}>{t('حفظ الرقم', 'Save')}</button>
+          {payMsg && <span className={payMsg.startsWith('اتحفظ') || payMsg.startsWith('Saved') ? 'ok' : 'err'}>{payMsg}</span>}
+          {pay && !pay.set && <span className="err">{t('لسه مش متحدد — التاجر بيتقاله إنه مش متحدد.', 'Not set yet — the merchant is told so.')}</span>}
+        </div>
+      </div>
+      <p className="muted kz-set-hint">{t('التسوية تلات مرات في الشهر. كل نقطة بتاخد المستحق من آخر تسوية، واليوم نفسه بيتحسب في النقطة اللي بعده. المتجر اللي ما دفعش بيتوقف عن استقبال طلبات جديدة لحد ما الفلوس تتأكد، والمبلغ يفضل مستحق.',
+        'Settled three times a month. Each point takes everything owed since the last one, and the day itself is counted in the next point. A shop that has not paid stops taking new orders until the money is confirmed, and the amount stays owed.')}</p>
+      {openPts.length === 0 ? <p className="muted">{t('مفيش نقط تسوية مستحقة دلوقتي.', 'No settlement point is due right now.')}</p>
+        : <div className="tbl kz-set-tbl">
+            <div className="tbl-h"><span>{t('المتجر', 'Store')}</span><span>{t('اليوم', 'Day')}</span><span>{t('الفترة دي', 'This period')}</span><span>{t('مترحّل', 'Carried')}</span><span>{t('المطلوب', 'Due')}</span><span>{t('الحالة', 'State')}</span><span>{t('إجراء', 'Action')}</span></div>
+            {openPts.map((p) => <div key={p.id} className="tbl-r">
+              <span className="kz-plat-who"><b>{p.store_name}</b><small>{p.orders_count ? t(`${p.orders_count} طلب`, `${p.orders_count} orders`) : t('مفيش طلبات', 'no orders')}</small></span>
+              <span className="num" dir="ltr">{p.due_at}</span>
+              <span className="num">{egp2(p.amount)}</span>
+              <span className="num">{p.carried ? egp2(p.carried) : '—'}</span>
+              <span className="num"><b>{egp2(p.total)}</b></span>
+              <span><span className={'badge st-' + p.status}>{ar ? ST_AR[p.status] : ST_EN[p.status]}</span></span>
+              <span className="acts">
+                <button type="button" className="btn-sm primary" disabled={busy === 'p' + p.id} onClick={() => paid(p)}>
+                  {busy === 'p' + p.id ? '...' : t('استلمت الفلوس', 'Money received')}
+                </button>
+              </span>
+            </div>)}
+          </div>}
+      {pts.some((p) => p.status === 'paid') && <>
+        <div className="kz-set-paid-h">{t('اتسلم قبل كده', 'Received before')}</div>
+        <div className="tbl kz-set-tbl kz-set-done">
+          <div className="tbl-h"><span>{t('المتجر', 'Store')}</span><span>{t('اليوم', 'Day')}</span><span>{t('الفترة دي', 'This period')}</span><span>{t('مترحّل', 'Carried')}</span><span>{t('اتسلم', 'Received')}</span><span>{t('الحالة', 'State')}</span><span>{t('إجراء', 'Action')}</span></div>
+          {pts.filter((p) => p.status === 'paid').map((p) => <div key={p.id} className="tbl-r">
+            <span className="kz-plat-who"><b>{p.store_name}</b><small>{p.paid_at ? p.paid_at.slice(0, 10) : ''}</small></span>
+            <span className="num" dir="ltr">{p.due_at}</span>
+            <span className="num">{egp2(p.amount)}</span>
+            <span className="num">—</span>
+            <span className="num"><b>{egp2(p.amount)}</b></span>
+            <span><span className="badge st-paid">{ar ? ST_AR.paid : ST_EN.paid}</span></span>
+            <span className="acts"><button type="button" className="btn-sm" disabled={busy === 'u' + p.id} onClick={() => undo(p)}>{t('تراجع', 'Undo')}</button></span>
+          </div>)}
+        </div>
+      </>}
+    </div>
+
+    {/* every store: what it sold, what it owes, what it has paid, and its own days */}
+    <div className="card kz-shops">
+      <div className="card-head">
+        <h3>{t('المتاجر على كنز', 'Stores on Kenz')} <span className="cnt">{shops.length}</span></h3>
+        <button type="button" className="btn-sm" onClick={() => setPick(null)}>{t('كل المتاجر', 'All stores')}</button>
+      </div>
+      {shops.length === 0 ? <p className="muted">{t('مفيش متاجر لسه.', 'No stores yet.')}</p>
+        : <div className="tbl kz-shops-tbl">
+            <div className="tbl-h"><span>{t('المتجر', 'Store')}</span><span>{t('الطلبات', 'Orders')}</span><span>{t('المبيعات', 'Sales')}</span><span>{t('عمولة كنز', 'Commission')}</span><span>{t('مستحق', 'Owed')}</span><span>{t('اتسلم', 'Paid')}</span><span>{t('أيام التسوية', 'Settlement days')}</span></div>
+            {shops.map((s) => <div key={s.id} className={'tbl-r kz-shop-row' + (pick === s.id ? ' on' : '') + (s.blocked ? ' stopped' : '')}>
+              <span className="kz-plat-who">
+                <button type="button" className="kz-shop-pick" onClick={() => setPick(pick === s.id ? null : s.id)}>
+                  <b>{s.name}{s.demo ? ' · تجريبي' : ''}</b>
+                </button>
+                <small>{s.owner_email} · {s.plan}{s.blocked ? ' · ' + t('واقف لحد السداد', 'stopped until paid') : ''}</small>
+              </span>
+              <span className="num">{s.orders_counted}</span>
+              <span className="num">{egp2(s.sales)}</span>
+              <span className="num">{egp2(s.commission)}</span>
+              <span className="num"><b>{s.owed ? egp2(s.owed) : '—'}</b></span>
+              <span className="num">{s.paid ? egp2(s.paid) : '—'}</span>
+              <span className="num kz-days-cell">
+                {s.demo ? <span className="muted">{t('تجريبي', 'demo')}</span>
+                  : <button type="button" className="kz-days-btn" onClick={() => setEditStore(editStore === s.id ? null : s.id)}>
+                      {daysLabel(s.days)} <span aria-hidden="true">✎</span>
+                    </button>}
+              </span>
+            </div>)}
+          </div>}
+      {editStore !== null && <div className="kz-days-edit">
+        <b>{t('أيام التسوية لـ ')} {shops.find((s) => s.id === editStore)?.name}</b>
+        <DaysPicker value={shops.find((s) => s.id === editStore)?.days ?? ''}
+          onChange={(v) => saveCfg({ days: v, store_id: editStore })} />
+        <button type="button" className="btn-sm" onClick={() => setEditStore(null)}>{t('تم', 'Done')}</button>
+      </div>}
+      {pick !== null && <p className="muted kz-shops-hint">{t('تحت: سجل العمولة بتاع المتجر ده لوحده. اضغط «كل المتاجر» ترجع للكل.', 'Below: this one store’s commission log. Press “All stores” to go back.')}</p>}
     </div>
 
     <div className="card kz-demo-market">
       <div>
         <b>{t('السوق التجريبي', 'The demo market')}</b>
-        <p className="muted">{t('أربع متاجر دمياط (أثاث، كتان، هدوم، حلويات) بمنتجات وأسعار وصور، عشان أول تاجر يفتح السوق يلاقي حاجة. كلهم مكتوب عليهم «متجر تجريبي» وبيتمسحوا بزرار واحد.', 'Four Damietta shops (furniture, linen, clothes, sweets) with products, prices and pictures, so the first merchant finds a market that is not empty. Each one says it is a demo, and one button takes them all away.')}</p>
+        <p className="muted">{t('أربع متاجر دمياط (أثاث، كتان، هدوم، حلويات) بمنتجات وأسعار وصور، عشان أول تاجر يفتح السوق يلاقي حاجة. كلهم مكتوب عليهم «متجر تجريبي» وبيتمسحوا بزرار واحد، ومش بيدخلوا في التسويات.', 'Four Damietta shops (furniture, linen, clothes, sweets) with products, prices and pictures, so the first merchant finds a market that is not empty. Each one says it is a demo, one button takes them all away, and they are never part of a settlement.')}</p>
       </div>
       <div className="kz-demo-acts">
         <button className="primary" disabled={demoBusy} onClick={() => demo('POST')}>{demoBusy ? '...' : t('املا السوق', 'Fill the market')}</button>
@@ -65,36 +323,39 @@ export function PlatformPage() {
       {demoMsg && <div className="muted kz-demo-msg">{demoMsg}</div>}
     </div>
 
-    <div className="kpis kz-plat-kpis">
-      <div className="kpi"><i className="ic green"><Icon name="trend" size={22} /></i><div><b>{egp(d.this_month)}</b><span>{t('الشهر ده', 'This month')}</span></div></div>
-      <div className="kpi"><i className="ic blue"><Icon name="list" size={22} /></i><div><b>{d.orders_count}</b><span>{t('طلبات السوق', 'Market orders')}</span></div></div>
-      <div className="kpi"><i className="ic purple"><Icon name="shop" size={22} /></i><div><b>{d.stores_count}</b><span>{t('متاجر عليها عمولة', 'Stores with commission')}</span></div></div>
-    </div>
-
     <div className="card">
       <div className="card-head">
-        <h3>{t('الطلبات وعمولة كل طلب', 'Orders and each order’s commission')}</h3>
+        <h3>{pick === null ? t('الطلبات وعمولة كل طلب', 'Orders and each order’s commission')
+          : t(`سجل عمولة ${shops.find((s) => s.id === pick)?.name ?? ''}`, `Commission log: ${shops.find((s) => s.id === pick)?.name ?? ''}`)}</h3>
         <span className="muted">{t('الصفحة دي ليك لوحدك', 'This page is yours only')}</span>
       </div>
-      {d.rows.length === 0
-        ? <p className="muted">{t('مفيش طلبات لسه.', 'No orders yet.')}</p>
+      {rows.length === 0 ? <p className="muted">{t('مفيش طلبات لسه.', 'No orders yet.')}</p>
         : <div className="tbl tbl-plat">
-          <div className="tbl-h"><span>{t('الطلب', 'Order')}</span><span>{t('الإجمالي', 'Total')}</span><span>{t('النسبة', 'Rate')}</span><span>{t('العمولة', 'Commission')}</span></div>
-          {d.rows.map((r) => <div key={r.id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
+          <div className="tbl-h"><span>{t('الطلب', 'Order')}</span><span>{t('المنتجات', 'Goods')}</span><span>{t('التوصيل', 'Delivery')}</span><span>{t('الإجمالي', 'Total')}</span><span>{t('النسبة', 'Rate')}</span><span>{t('العمولة', 'Commission')}</span><span>{t('التحويل', 'Receipt')}</span></div>
+          {rows.map((r) => <div key={r.id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
             <span className="kz-plat-who">
               <b>#{r.id} {r.customer_name}</b>
-              <small>{r.store_name} · {r.created_at.slice(0, 10)}</small>
+              <small>{r.store_name} · {r.created_at.slice(0, 10)}{!r.counted ? ` · ${ar ? STATUS_AR[r.status] : STATUS_EN[r.status]}` : ''}</small>
             </span>
-            <span className="num">{egp(r.total)}</span>
-            <span className="num kz-plat-pct">{r.market ? `${r.percent}%` : '—'}</span>
-            <span className="num">
-              {r.market ? egp(r.commission) : <span className="muted">{t('مش طلب سوق', 'not a market order')}</span>}
-              {r.market && !r.counted && <small className="muted"> · {ar ? STATUS_AR[r.status] : STATUS_EN[r.status]}</small>}
-            </span>
+            <span className="num">{egp2(r.goods)}</span>
+            <span className="num">{r.shipping ? egp2(r.shipping) : '—'}</span>
+            <span className="num">{egp2(r.total)}</span>
+            <span className="num kz-plat-pct">{r.percent ? `${r.percent}%` : '—'}</span>
+            <span className="num">{!r.counted ? <span className="muted">—</span>
+              : r.confirmed ? <b>{egp2(r.commission)}</b>
+                : <span className="muted kz-wait">{t('مستنية تأكيد المبلغ', 'not confirmed yet')}</span>}</span>
+            <span className="num">{r.has_proof
+              ? <button type="button" className="btn-sm kz-proof-btn" onClick={() => showProof(r)}>{t('صورة التحويل', 'Receipt')}</button>
+              : <span className="muted">—</span>}</span>
           </div>)}
         </div>}
-      <p className="muted kz-plat-note">{t('العمولة بتتحسب على طلبات السوق بس، وبتتسجل بنسبة اليوم اللي الطلب اتعمل فيه، فلو النسبة اتغيرت بعدين الطلبات القديمة بتفضل زي ما هي. الطلبات اللي التاجر بيسجلها بنفسه من انستجرام أو واتساب مش عليها عمولة، والطلب الملغي مش بيدخل في الإجمالي.',
-        'Commission is on market orders only, recorded at the rate of the day the order was placed, so changing the rate later leaves old orders as they are. Orders the seller records themselves from Instagram or WhatsApp carry none, and a canceled order is not counted in the total.')}</p>
+      <p className="muted kz-plat-note">{t('العمولة 5% من سعر المنتجات من غير التوصيل، وبتتسجل على كل طلب وقت ما يتأكد استلام المبلغ، بنسبة اليوم ده، فلو النسبة اتغيرت بعدين الطلبات اللي بعدها بتتسجل بالنسبة الجديدة. الطلب الملغي مش بيدخل في الإجمالي. الأرقام مكتوبة بالقروش عشان مجموع الصفوف يساوي الإجمالي بالظبط.',
+        'Commission is 5% of the goods without the delivery, recorded on every order when its money is confirmed at that day’s rate, so a later change of rate only affects the orders after it. A canceled order is not counted. Amounts are written to the piastre so a column adds up to its total exactly.')}</p>
     </div>
+
+    {proof && <div className="kz-zoom" role="dialog" aria-modal="true" onClick={() => setProof(null)}>
+      <img src={imgSrc(proof.image)} alt={t('صورة التحويل', 'Transfer receipt')} onClick={(e) => e.stopPropagation()} />
+      <button type="button" className="kz-zoom-x" onClick={() => setProof(null)}>{t('إغلاق', 'Close')}</button>
+    </div>}
   </section>
 }

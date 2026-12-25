@@ -15,6 +15,16 @@ export const auth = {
 
 export class NetError extends Error {}
 
+/** KENZ-OWNER-GATE: the unlock key the owner panel's password screen hands back. It lives in session
+ *  storage, so closing the tab locks the panel again, and it is sent with every read and write so the
+ *  server can answer a panel request only when the panel is open. */
+const OWNER_KEY = 'kenz_owner_key'
+export const ownerKey = {
+  get() { return sessionStorage.getItem(OWNER_KEY) ?? '' },
+  set(k: string) { sessionStorage.setItem(OWNER_KEY, k); dropCache() },
+  clear() { sessionStorage.removeItem(OWNER_KEY); dropCache() },
+}
+
 /* KENZ-FAST: a screen keeps what it already loaded.
    Every read is remembered, so going back to a screen shows its numbers at once and the fresh copy
    arrives quietly behind it - no spinner for something the app already has. A write empties the
@@ -41,7 +51,8 @@ async function raw<T = any>(path: string, method = 'GET', body?: unknown): Promi
   try {
     res = await fetch(BASE + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        ...(ownerKey.get() ? { 'X-Kenz-Key': ownerKey.get() } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {

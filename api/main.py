@@ -1,4 +1,4 @@
-import json, hashlib, hmac, os, secrets
+import json, hashlib, hmac, os, re, secrets
 from datetime import datetime, date, timedelta
 from typing import Literal, Optional
 
@@ -16,6 +16,8 @@ from db import Base, engine, get_db
 import models as m
 
 import envload  # noqa: E402,F401  (reads api/.env if it exists)
+import settlement as settle  # noqa: E402  KENZ-SETTLEMENT
+from ownerpanel import router as owner_router  # noqa: E402  KENZ-OWNER-GATE
 SECRET = os.getenv("SECRET_KEY") or "dev-secret-change-me"
 Base.metadata.create_all(engine)
 
@@ -39,7 +41,12 @@ def _migrate():
                  ("stores", "free_shipping_over", "NUMERIC(10,2) DEFAULT 0"),
                  ("stores", "shipping_zones", "TEXT DEFAULT ''"),
                  ("orders", "governorate", "VARCHAR DEFAULT ''"),
-                 ("orders", "shipping_fee", "NUMERIC(10,2) DEFAULT 0")]
+                 ("orders", "shipping_fee", "NUMERIC(10,2) DEFAULT 0"),
+                 # KENZ-TRANSFER: the merchant's InstaPay address and Vodafone Cash number
+                 ("stores", "instapay", "VARCHAR DEFAULT ''"),
+                 ("stores", "vodafone_cash", "VARCHAR DEFAULT ''"),
+                 # KENZ-COMMISSION-DUE: the moment the money was confirmed on an order
+                 ("orders", "commission_at", "TIMESTAMP")]
     with engine.begin() as con:
         for table, (col, ddl) in want.items():
             if col not in [c["name"] for c in insp.get_columns(table)]:
@@ -174,7 +181,7 @@ def product_out(p: m.Product):
 
 
 def methods_of(s: m.Store) -> list:
-    got = [x for x in (s.payment_methods or "cod").split(",") if x in ("cod", "deposit", "online")]
+    got = [x for x in (s.payment_methods or "cod").split(",") if x in PAY]
     return got or ["cod"]
 
 
@@ -254,9 +261,11 @@ def shipping_of(store: "m.Store", subtotal: float, governorate: str = "") -> flo
     return round(fee, 2)
 
 
-def order_out(db: Session, o: m.Order, proof: bool = False):
+def order_out(db: Session, o: m.Order, proof: bool = False, money: bool = False):
     """One order as the API shows it. proof=True adds the receipt image itself (the seller's own list);
-    everywhere else only has_proof is sent, so a list of orders stays small."""
+    everywhere else only has_proof is sent, so a list of orders stays small.
+    KENZ-COMMISSION-VISIBLE: money=True adds the store's own commission on this order. Only the store
+    that owns the order is ever answered with it; a buyer's copy never carries it."""
     items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
     subtotal = sum(float(i.unit_price) * i.quantity for i in items)
     ship = float(o.shipping_fee or 0)
@@ -277,6 +286,10 @@ def order_out(db: Session, o: m.Order, proof: bool = False):
            "total": total}
     if proof:
         out["payment_proof"] = o.payment_proof or ""
+    if money:
+        out["commission_percent"] = float(o.commission_percent or 0)
+        out["commission_amount"] = round(float(o.commission_amount or 0), 2)
+        out["commission_at"] = o.commission_at.isoformat() if o.commission_at else ""
     return out
 
 
@@ -353,7 +366,7 @@ class ExpenseIn(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    payment_method: Literal["cod", "deposit", "online"] = "cod"
+    payment_method: Literal["cod", "deposit", "online", "instapay", "vodafone"] = "cod"
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=5)
     address: str = Field(min_length=6)
@@ -496,15 +509,19 @@ def create_store(body: StoreIn, user: m.User = Depends(current_user), db: Sessio
 
 
 @app.get("/store")
-def get_store(s: m.Store = Depends(seller_store)):
+def get_store(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
     return {"id": s.id, "name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url,
             "payment_methods": methods_of(s), "deposit_info": s.deposit_info or "", "deposit_percent": s.deposit_percent or 30,
             "shipping_fee": float(s.shipping_fee or 0), "free_shipping_over": float(s.free_shipping_over or 0),
             "shipping_zones": zones_of(s),
+            "instapay": s.instapay or "", "vodafone_cash": s.vodafone_cash or "",
+            "settlement_blocked": settle.blocked(db, s.id), "settlement_owed": settle.owed_total(db, s.id),
             "contacts": contacts_of(s)}
 
 
-PAY = ("cod", "deposit", "online")
+# KENZ-TRANSFER: cod and the demo card, plus the two ways a buyer really sends money to the merchant
+PAY = ("cod", "deposit", "online", "instapay", "vodafone")
+TRANSFER = ("instapay", "vodafone")
 
 
 class ContactIn(BaseModel):
@@ -516,7 +533,7 @@ class StoreEditIn(BaseModel):
     name: str = Field(min_length=1)
     description: str = ""
     logo_url: str = ""
-    payment_methods: list[Literal["cod", "deposit", "online"]] = Field(default=["cod"], min_length=1)
+    payment_methods: list[Literal["cod", "deposit", "online", "instapay", "vodafone"]] = Field(default=["cod"], min_length=1)
     deposit_info: str = Field(default="", max_length=300)
     deposit_percent: int = Field(default=30, ge=5, le=90)
     contacts: Optional[list[ContactIn]] = None  # KENZ-ADDITIONS: WhatsApp / Instagram / Facebook / Telegram / TikTok
@@ -524,6 +541,9 @@ class StoreEditIn(BaseModel):
     shipping_fee: Optional[float] = Field(default=None, ge=0, le=2000)
     free_shipping_over: Optional[float] = Field(default=None, ge=0, le=1_000_000)
     shipping_zones: Optional[dict[str, float]] = None  # KENZ-SHIPPING-ZONES: per-governorate prices
+    # KENZ-TRANSFER: where a buyer sends an InstaPay or Vodafone Cash transfer
+    instapay: str = Field(default="", max_length=120)
+    vodafone_cash: str = Field(default="", max_length=40)
 
 
 @app.put("/store")
@@ -532,6 +552,13 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
     pm = [x for x in PAY if x in body.payment_methods]
     if "deposit" in pm and not body.deposit_info.strip():
         raise HTTPException(422, "اكتب بيانات استلام العربون (رقم أو حساب)")
+    # KENZ-TRANSFER: a transfer method without a number to transfer to would leave the buyer stuck
+    if "instapay" in pm and len(body.instapay.strip()) < 3:
+        raise HTTPException(422, "اكتب حساب إنستاباي اللي العميل يحوّل عليه")
+    if "vodafone" in pm and len(re.sub(r"\D", "", body.vodafone_cash)) < 9:
+        raise HTTPException(422, "اكتب رقم فودافون كاش اللي العميل يحوّل عليه")
+    s.instapay = body.instapay.strip()[:120]
+    s.vodafone_cash = body.vodafone_cash.strip()[:40]
     s.payment_methods = ",".join(pm); s.deposit_info = body.deposit_info.strip(); s.deposit_percent = body.deposit_percent
     # KENZ-SHIPPING: a screen that does not send them leaves the saved delivery settings alone
     if body.shipping_fee is not None:
@@ -557,7 +584,7 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
         s.contacts = json.dumps([{"p": c.p.strip().lower(), "v": c.v.strip()} for c in body.contacts
                                  if c.p.strip().lower() in CONTACT_PLATFORMS and c.v.strip()], ensure_ascii=False)
     db.commit()
-    return get_store(s)
+    return get_store(s, db)
 
 
 def product_data(body: ProductIn) -> dict:
@@ -649,11 +676,11 @@ def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int 
         db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=price, unit_cost=p.cost, color=pick_color(p, it.color)))
         move_stock(db, p, -it.quantity, f"order {o.id}")
         order_total += float(price) * it.quantity
-    # KENZ-COMMISSION: a sale that came through the market carries the platform's share, frozen at the
-    # rate in force right now. An order the seller recorded themselves carries none.
-    if (o.source or "") in MARKET_SOURCES:
-        o.commission_percent = commission_percent()
-        o.commission_amount = commission_for(order_total, o.commission_percent)
+    # KENZ-COMMISSION: every order carries the platform's share, frozen at the rate in force right now
+    # and stored on the order itself, so the number on the owner's page never has to be recalculated
+    # from a rate that has since changed.
+    o.commission_percent = commission_percent()
+    o.commission_amount = commission_for(order_total, o.commission_percent)
     return o
 
 
@@ -673,11 +700,59 @@ def seller_orders(status: Optional[str] = None, s: m.Store = Depends(seller_stor
     q = select(m.Order).where(m.Order.store_id == s.id).order_by(m.Order.id.desc())
     if status:
         q = q.where(m.Order.status == status)
-    return [order_out(db, o, proof=True) for o in db.scalars(q)]
+    return [order_out(db, o, proof=True, money=True) for o in db.scalars(q)]
+
+
+# KENZ-BULK-CONFIRM: she is not going to confirm every transfer one by one. Today's transfers can be
+# confirmed in one press, and the button says how many and how much before she presses it.
+def _transfers_today(db: Session, s: m.Store):
+    from commission import CAIRO_OFFSET_HOURS
+    from datetime import datetime as _dt, timedelta as _td
+    today = (_dt.utcnow() + _td(hours=CAIRO_OFFSET_HOURS)).date()
+    out = []
+    for o in db.scalars(select(m.Order).where(m.Order.store_id == s.id,
+                                              m.Order.payment_status == "transfer_pending")).all():
+        if (o.created_at + _td(hours=CAIRO_OFFSET_HOURS)).date() != today:
+            continue
+        items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+        out.append((o, sum(float(i.unit_price) * i.quantity for i in items) + float(o.shipping_fee or 0)))
+    return out
+
+
+@app.get("/orders/transfers/today")
+def transfers_today(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    rows = _transfers_today(db, s)
+    return {"count": len(rows), "total": round(sum(t for _, t in rows), 2)}
+
+
+@app.post("/orders/transfers/today/confirm")
+def confirm_transfers_today(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Every order of hers waiting on a transfer today becomes paid. The receipt stays on each order;
+    the one-by-one confirm is still there for the odd one that came in after this press."""
+    rows = _transfers_today(db, s)
+    for o, _ in rows:
+        o.payment_status = "paid"
+        _stamp_commission(db, o)
+    db.commit()
+    return {"confirmed": len(rows), "total": round(sum(t for _, t in rows), 2)}
+
+
+def _stamp_commission(db: Session, o: m.Order) -> None:
+    """KENZ-COMMISSION-DUE: the moment an order is marked paid, the platform's 5% of the goods becomes
+    owed. Stamped once, at the rate in force then, so a later change of rate never rewrites an old order."""
+    if (o.payment_status or "") != "paid" or o.commission_at is not None:
+        return
+    items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+    goods = sum(float(i.unit_price) * i.quantity for i in items)
+    if goods <= 0:
+        return
+    o.commission_percent = commission_percent()
+    o.commission_amount = commission_for(goods, o.commission_percent)
+    o.commission_at = datetime.utcnow()
 
 
 class PayStatusIn(BaseModel):
-    status: Literal["unpaid", "deposit_received", "paid"]
+    status: Literal["unpaid", "deposit_pending", "deposit_received", "transfer_pending", "paid"]
 
 
 @app.patch("/orders/{oid}/payment")
@@ -686,8 +761,9 @@ def set_payment(oid: int, body: PayStatusIn, s: m.Store = Depends(seller_store),
     if not o or o.store_id != s.id:
         raise HTTPException(404, "Order not found")
     o.payment_status = body.status
+    _stamp_commission(db, o)
     db.commit()
-    return order_out(db, o)
+    return order_out(db, o, money=True)
 
 
 @app.patch("/orders/{oid}/status")
@@ -874,6 +950,7 @@ def public_store(slug: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Store not found")
     n = db.scalar(select(func.count()).select_from(m.Product).where(m.Product.store_id == s.id, m.Product.active == 1, m.Product.quantity > 0))
     return {"name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url, "product_count": n,
+            "orders_paused": settle.blocked(db, s.id),   # KENZ-SETTLEMENT: a shop stopped until its 5% is paid
             "contacts": contacts_of(s)}
 
 
@@ -922,11 +999,15 @@ def get_cart(b: m.User = Depends(buyer), governorate: str = "", db: Session = De
     rows = []
     for s in stores:
         sub = sum(i["line_total"] for i in items if i["store_id"] == s.id)
+        ship = shipping_of(s, sub, governorate)
         rows.append({"store_id": s.id, "name": s.name, "methods": methods_of(s), "deposit_info": s.deposit_info or "",
                      "deposit_percent": s.deposit_percent or 30, "subtotal": sub,
                      "shipping_fee": float(zones_of(s).get(governorate, s.shipping_fee or 0)),
                      "free_shipping_over": float(s.free_shipping_over or 0),
-                     "shipping": shipping_of(s, sub, governorate), "zoned": governorate in zones_of(s)})
+                     "shipping": ship, "zoned": governorate in zones_of(s),
+                     # KENZ-TRANSFER: what to transfer and where, per store
+                     "instapay": s.instapay or "", "vodafone_cash": s.vodafone_cash or "",
+                     "total": round(sub + ship, 2)})
     pay = {"options": opts, "stores": rows}
     sub_total = sum(i["line_total"] for i in items)
     ship_total = sum(r["shipping"] for r in rows)
@@ -962,7 +1043,15 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     for sid in by_store:
         if body.payment_method not in methods_of(db.get(m.Store, sid)):
             raise HTTPException(400, "طريقة الدفع دي مش متاحة عند أحد المتاجر في السلة")
-    status = {"cod": "unpaid", "deposit": "deposit_pending", "online": "paid"}[body.payment_method]
+    # KENZ-SETTLEMENT: a merchant who has not paid a settlement point does not take new orders until
+    # the money is confirmed. Nothing of theirs is touched; the shop opens again on confirmation.
+    for sid in by_store:
+        if settle.blocked(db, sid):
+            st = db.get(m.Store, sid)
+            raise HTTPException(422, f"متجر {st.name if st else ''} مش بيستقبل طلبات جديدة دلوقتي. جرّب تاني بعد شوية.")
+    # KENZ-TRANSFER: a transfer the buyer says they made is not paid money until the merchant sees it
+    status = {"cod": "unpaid", "deposit": "deposit_pending", "online": "paid",
+              "instapay": "transfer_pending", "vodafone": "transfer_pending"}[body.payment_method]
     # KENZ-COUPON: a code that is off, unknown, or for a store that is not in this cart stops the order
     # instead of quietly charging full price.
     cp = usable_coupon(db, body.coupon) if (body.coupon or "").strip() else None
@@ -973,7 +1062,9 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     proof = (body.proof_image or "").strip()
     if proof and not proof.startswith("data:image/"):
         raise HTTPException(422, "الصورة مش مقروءة. ارفعيها تاني")
-    if body.payment_method != "deposit":
+    # KENZ-TRANSFER-OPTIONAL: the receipt is a help, not a toll gate. A transfer order goes through
+    # without a picture; the merchant still confirms the money before it counts as paid.
+    if body.payment_method not in ("deposit",) + TRANSFER:
         proof = ""
     try:
         orders = []
@@ -1001,9 +1092,110 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     return {"orders": [order_out(db, o) for o in orders]}
 
 
+# ---------- KENZ-ORDER-CHAT: the buyer and the store's owner, about one order ----------
+class MsgIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+def _thread_for(db: Session, oid: int, user: m.User):
+    """The order and which side of it this person is on. Anyone else gets "not found": a stranger cannot
+    learn that an order exists, let alone read it."""
+    o = db.get(m.Order, oid)
+    if not o:
+        raise HTTPException(404, "Order not found")
+    st = db.get(m.Store, o.store_id)
+    if st and st.owner_id == user.id:
+        return o, "seller"
+    if o.customer_id == user.id:
+        return o, "buyer"
+    raise HTTPException(404, "Order not found")
+
+
+@app.get("/orders/{oid}/messages")
+def order_messages(oid: int, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    o, role = _thread_for(db, oid, user)
+    rows = db.scalars(select(m.OrderMessage).where(m.OrderMessage.order_id == o.id)
+                      .order_by(m.OrderMessage.id)).all()
+    return {"order_id": o.id, "me": role, "store_name": (db.get(m.Store, o.store_id).name if db.get(m.Store, o.store_id) else ""),
+            "messages": [{"id": x.id, "role": x.role, "body": x.body,
+                          "created_at": x.created_at.isoformat(), "mine": x.role == role} for x in rows]}
+
+
+@app.post("/orders/{oid}/messages", status_code=201)
+def send_order_message(oid: int, body: MsgIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    o, role = _thread_for(db, oid, user)
+    text = " ".join(body.body.split())
+    if not text:
+        raise HTTPException(422, "اكتب رسالة الأول")
+    msg = m.OrderMessage(order_id=o.id, user_id=user.id, role=role, body=text)
+    db.add(msg); db.commit()
+    return {"id": msg.id, "role": role, "body": msg.body, "created_at": msg.created_at.isoformat(), "mine": True}
+
+
 @app.get("/my-orders")
 def my_orders(b: m.User = Depends(buyer), db: Session = Depends(get_db)):
     return [order_out(db, o) for o in db.scalars(select(m.Order).where(m.Order.customer_id == b.id).order_by(m.Order.id.desc()))]
+
+
+@app.get("/commission/mine")
+def my_commission(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """KENZ-COMMISSION-VISIBLE: this store's own 5%, order by order, and its total. It answers only for
+    the store the token belongs to, so no seller can see another store's numbers."""
+    rows = []
+    total = 0.0
+    due = 0.0
+    pending = 0.0
+    for o in db.scalars(select(m.Order).where(m.Order.store_id == s.id).order_by(m.Order.id.desc())).all():
+        amount = float(o.commission_amount or 0)
+        items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+        goods = sum(float(i.unit_price) * i.quantity for i in items)
+        counted = o.status != "canceled"
+        if counted and o.commission_at:      # owed only once the money on that order was confirmed
+            total += amount
+            due += amount
+        elif counted:
+            pending += amount
+        rows.append({"order_id": o.id, "date": o.created_at.isoformat(), "goods": round(goods, 2),
+                     "shipping": round(float(o.shipping_fee or 0), 2),
+                     "percent": float(o.commission_percent or 0), "commission": round(amount, 2),
+                     "confirmed": bool(o.commission_at), "status": o.status, "counted": counted})
+    return {"percent": commission_percent(), "total": round(total, 2), "due": round(due, 2),
+            "pending": round(pending, 2), "orders_count": len(rows), "rows": rows}
+
+
+# ---------- KENZ-SETTLEMENT: what this merchant owes, and when ----------
+@app.get("/settlements/mine")
+def my_settlements(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Today, this week, everything owed, and every settlement point with its own amount and state.
+    Only the store the token belongs to, so no merchant sees another merchant's money."""
+    return settle.merchant_view(db, s)
+
+
+class SettlementDaysIn(BaseModel):
+    days: str = ""
+
+
+@app.post("/settlements/days")
+def set_my_settlement_days(body: SettlementDaysIn, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """KENZ-SETTLEMENT-DAYS: each merchant picks their own three days. «10,20,last» means the 10th, the
+    20th and the last day of the month; an empty box brings the default back."""
+    settle.set_days(db, body.days, s.id)
+    settle.sync_store(db, s)
+    return settle.merchant_view(db, s)
+
+
+@app.post("/settlements/{sid}/claim")
+def claim_settlement(sid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """The merchant says they have sent the money. It is logged against them at once, and the owner
+    confirms it in her own panel - the money itself never moves through the site."""
+    row = db.get(m.Settlement, sid)
+    if not row or row.store_id != s.id:
+        raise HTTPException(404, "Not found")
+    if row.status != "paid":
+        row.status = "claimed"
+        row.claimed_at = datetime.utcnow()
+        db.commit()
+    return {"ok": True, "settlement": settle.as_dict(db, row), "blocked": settle.blocked(db, s.id)}
 
 
 @app.get("/summary/daily")
@@ -1038,6 +1230,39 @@ app.include_router(_live_stock_router)
 # KENZ-COMMISSION: the platform's share of marketplace sales, and the owner-only page that shows it
 from commission import router as _commission_router, MARKET_SOURCES, commission_percent, commission_for  # noqa: E402
 app.include_router(_commission_router)
+app.include_router(owner_router)  # KENZ-OWNER-GATE: the password in front of the panel
+
+
+def _fill_commission():
+    """KENZ-COMMISSION-BACKFILL: orders placed before the commission was recorded on the order carry
+    zero. Fill them once, at the rate in force now, so the owner's page does not open on a row of zeros.
+    Only orders with nothing recorded are touched, so a restart after the first one changes nothing, and
+    an order whose commission was recorded stays exactly as it was recorded."""
+    from sqlalchemy import select as _select
+    from db import SessionLocal
+    pct = commission_percent()
+    filled = 0
+    with SessionLocal() as db:
+        for o in db.scalars(_select(m.Order)).all():
+            if float(o.commission_percent or 0) or float(o.commission_amount or 0):
+                continue
+            items = db.scalars(_select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+            goods = sum(float(i.unit_price) * i.quantity for i in items)
+            if goods <= 0:
+                continue
+            o.commission_percent = pct
+            o.commission_amount = commission_for(goods, pct)
+            filled += 1
+        if filled:
+            db.commit()
+    if filled:
+        print(f"commission filled on {filled} older order(s) at {pct}%")
+
+
+_fill_commission()
+# KENZ-SHOPCAT: the cat hears an order and looks at a picture (voice and photo in the marketplace)
+from shopcat import router as _shopcat_router  # noqa: E402
+app.include_router(_shopcat_router)
 # KENZ-COUPON: the discount codes the stores make themselves
 from coupons import router as _coupon_router, usable as usable_coupon  # noqa: E402
 app.include_router(_coupon_router)

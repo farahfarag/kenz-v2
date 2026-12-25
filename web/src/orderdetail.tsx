@@ -2,7 +2,8 @@
 // payment, deposit and note in one place, instead of a row that only shows a summary.
 import { useEffect, useState } from 'react'
 import { t, getLang } from './i18n'
-import { egp, STATUS, SOURCE, PAYM, PAYS, imgSrc, type OrderT } from './shared'
+import { egp, egp2, STATUS, SOURCE, PAYM, PAYS, imgSrc, type OrderT } from './shared'
+import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
 
 const day = (iso: string) => {
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
@@ -29,6 +30,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
   onDelete: () => void
 }) {
   const [copied, setCopied] = useState('')
+  const [chat, setChat] = useState(false)   // KENZ-ORDER-CHAT: talking to the buyer about this order
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', key)
@@ -97,8 +99,18 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         <h3>{t('الدفع')}</h3>
         <Row k={t('طريقة الدفع')} v={PAYM[pm] ?? pm} />
         <Row k={t('حالة الدفع')} v={PAYS[ps] ?? ps} />
+        {/* KENZ-COMMISSION-VISIBLE: her own 5% on her own order, and when it became owed */}
+        {!!o.commission_amount && <Row k={t('عمولة كنز على الطلب ده')} v={<>
+          <b>{egp2(o.commission_amount)}</b> <span className="muted">({o.commission_percent}%)</span>
+          {o.commission_at ? <span className="muted"> · {t('اتخصمت لما اتأكد المبلغ')}</span>
+            : <span className="muted"> · {t('بتتخصم لما يتأكد استلام المبلغ')}</span>}
+        </>} />}
         {!!o.deposit_due && o.deposit_due > 0 && <Row k={t('العربون المطلوب')} v={egp(o.deposit_due)} />}
         {pm === 'deposit' && o.deposit_info && <Row k={t('العربون يتبعت على')} v={<span dir="ltr">{o.deposit_info}</span>} />}
+        {/* KENZ-TRANSFER: the buyer says they transferred; the money counts when she confirms it */}
+        {ps === 'transfer_pending' && <div className="note kz-tr-wait">{o.has_proof
+          ? t('العميل بيقول إنه حوّل. بص على صورة التحويل اللي تحت، ولو الفلوس وصلت اضغط «استلمت المبلغ» من قايمة الطلبات عشان الطلب يبقى مدفوع.')
+          : t('العميل بيقول إنه حوّل من غير صورة تحويل. بص على الحساب، ولو الفلوس وصلت اضغط «استلمت المبلغ» من قايمة الطلبات عشان الطلب يبقى مدفوع.')}</div>}
         {o.has_proof && o.payment_proof && <div className="kz-od-proof">
           <button type="button" onClick={() => onZoom(imgSrc(o.payment_proof))}>
             <img src={imgSrc(o.payment_proof)} alt={t('صورة التحويل')} loading="lazy" />
@@ -137,9 +149,11 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         {o.status === 'new' && <button type="button" className="btn-sm" onClick={() => onStatus('shipped')}>{t('اتشحن')}</button>}
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm" onClick={() => onStatus('delivered')}>{t('اتسلم')}</button>}
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm danger" onClick={() => onStatus('canceled')}>{t('إلغاء')}</button>}
+        <button type="button" className="btn-sm" onClick={() => setChat(true)}>{t('اتواصل مع العميل')}</button>
         <button type="button" className="btn-sm kz-od-inv" onClick={onInvoice}>{t('فاتورة PDF')}</button>
         <button type="button" className="btn-sm danger kz-od-del" onClick={onDelete}>{t('مسح الاوردر')}</button>
       </footer>
+      {chat && <OrderThread orderId={o.id} onClose={() => setChat(false)} />}
     </div>
   </div>
 }

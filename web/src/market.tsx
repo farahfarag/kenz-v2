@@ -5,6 +5,7 @@ import { api, auth } from './api'
 import { useBackState, navBackTag } from './nav'
 import { successCheck } from './fx'
 import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, GOVERNORATES, type OrderT } from './shared'
+import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
 import { Empty, catAr, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
@@ -14,7 +15,9 @@ import { Hairline, SkeletonCards, usePending } from './kz-load'
 import { StoreShare } from './intel'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
-type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number }
+type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number
+  // KENZ-TRANSFER: where to send the money and the exact amount for this store
+  instapay?: string; vodafone_cash?: string; total?: number }
 type Cart = { items: { id: number; product_id: number; store_id?: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; subtotal?: number; shipping?: number; grand_total?: number; payment?: { options: string[]; stores: StoreShip[] } }
 type View = 'shop' | 'cart' | 'orders' | 'settings'
 const CAT_ICON: Record<string, string> = { 'ملابس': 'shirt', 'إكسسوارات': 'ring', 'شنط': 'bag' }
@@ -453,8 +456,12 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
       if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
-      await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '', proof_image: pm === 'deposit' ? proof : '', note }); setPaying(false)
-      successCheck(t(pm === 'online' ? 'تم الدفع (تجريبي) وتأكيد طلبك' : 'تم تأكيد طلبك')); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
+      const transfer = pm === 'instapay' || pm === 'vodafone'
+      await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '',
+        proof_image: (pm === 'deposit' || transfer) ? proof : '', note }); setPaying(false)
+      successCheck(t(pm === 'online' ? 'تم الدفع (تجريبي) وتأكيد طلبك'
+        : transfer ? 'تم إرسال الطلب، والمتجر هيأكد المبلغ' : 'تم تأكيد طلبك'))
+      window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
   return <div className="mbody single page"><h2>السلة</h2>
@@ -494,12 +501,24 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         </div>
         {opts.length === 1 && cart.payment && cart.payment.stores.length > 1 && <div className="muted">دي الطريقة المتاحة عند كل المتاجر اللي في سلتك</div>}
         {pm === 'deposit' && cart.payment?.stores.map((s) => <div key={s.store_id} className="note">{`عربون ${s.deposit_percent}% لمتجر ${s.name}:`} <b dir="ltr">{s.deposit_info}</b><div className="muted">أرسل العربون وبعدين البائع يأكد استلامه.</div></div>)}
+        {(pm === 'instapay' || pm === 'vodafone') && <div className="note kz-transfer">
+          <b>{pm === 'instapay' ? t('حوّل على إنستاباي') : t('حوّل على فودافون كاش')}</b>
+          <div className="muted">{t('حوّل المبلغ بالظبط وبعدين أكد الطلب. الطلب مايتعدّش مدفوع غير لما المتجر يشوف التحويل ويأكده، ولو حبيت ارفع صورة التحويل تحت.')}</div>
+          {/* the amount is the one the server priced for the governorate she picked, not the one from
+              before she picked it - a transfer for the wrong number is money out of her pocket */}
+          {shipRows.map((s) => <div key={s.store_id} className="kz-tr-row">
+            <span className="kz-tr-name">{s.name}</span>
+            <b className="kz-tr-num" dir="ltr">{pm === 'instapay' ? s.instapay : s.vodafone_cash}</b>
+            <b className="kz-tr-amt">{egp(s.total ?? (s.subtotal ?? 0) + (s.shipping ?? 0))}</b>
+          </div>)}
+          {shipRows.length > 1 && <div className="muted">{t('سلتك فيها أكتر من متجر: حوّل لكل متجر المبلغ اللي جنبه.')}</div>}
+        </div>}
         {pm === 'online' && <div className="note kz-demo-pay"><b>{t('دفع أونلاين تجريبي')}</b>
           <div className="muted">{t('مفيش بوابة دفع متوصلة ومفيش فلوس بتتخصم: البيانات هنا بتتقرا على جهازك بس، والطلب بيتسجل كمدفوع عشان تجرب.')}</div>
         </div>}
-        {pm === 'deposit' && <div className="kz-proof">
+        {(pm === 'deposit' || pm === 'instapay' || pm === 'vodafone') && <div className="kz-proof">
           <b>{t('صورة التحويل (اختياري)')}</b>
-          <div className="muted">{t('لو حوّلت العربون، ارفع صورة التحويل عشان البائع يشوفها مع الطلب.')}</div>
+          <div className="muted">{t('لو حبيت، ارفع صورة التحويل والمتجر هيشوفها مع الطلب. من غيرها الطلب بيعدي عادي، والمتجر بيأكد المبلغ لما يشوفه.')}</div>
           {proof
             ? <div className="kz-proof-prev">
                 <img src={proof} alt={t('صورة التحويل')} />
@@ -518,7 +537,10 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحب تقولها للبائع: المقاس، وقت التسليم، لون تاني...')} />
       </label>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `${t('ادفع')} ${egp(net)} · ${t('تجريبي')}` : t('تأكيد الطلب')}</button>
+      <button className="primary" disabled={paying || sh.length > 0}>
+        {paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...')
+          : pm === 'online' ? `${t('ادفع')} ${egp(net)} · ${t('تجريبي')}`
+          : (pm === 'instapay' || pm === 'vodafone') ? t('أكدت إني حوّلت') : t('تأكيد الطلب')}</button>
     </form>}
   </div>
 }
@@ -526,6 +548,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
 function MyOrders() {
   useLang()
   const [orders, setOrders] = useState<OrderT[]>([])
+  const [chat, setChat] = useState<number | null>(null)   // KENZ-ORDER-CHAT: the order being talked about
   useEffect(() => { api<OrderT[]>('/my-orders').then(setOrders) }, [])
   return <div className="mbody single page orders-page">
     <h2 className="page-t">{t('طلباتي')}</h2>
@@ -536,7 +559,9 @@ function MyOrders() {
         <span className={'badge ' + o.status}>{t(STATUS[o.status])}</span>
       </div>
       <div className="ord-line"><span className="muted">{t('الإجمالي')}</span><b className="ord-total">{egp(o.total)}</b></div>
+      <div className="ord-line"><span className="muted">{t('المتجر')}</span><span>{(o as any).store_name || '—'}</span></div>
       {o.address && <div className="ord-line"><span className="muted">{t('العنوان')}</span><span>{o.address}</span></div>}
+      <button type="button" className="btn-sm kz-th-open" onClick={() => setChat(o.id)}>{t('اتواصل مع المتجر')}</button>
       <div className="payline">
         <span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{t(PAYS[o.payment_status ?? 'unpaid'])}</span>
         <span className="muted">{t(PAYM[o.payment_method ?? 'cod'])}</span>
@@ -547,5 +572,6 @@ function MyOrders() {
         <div className="payinfo-h">{t('ابعت المبلغ على الرقم ده، وأول ما يوصل الطلب هيتأكد.')}</div>
       </div>}
     </div>)}
+    {chat !== null && <OrderThread orderId={chat} onClose={() => setChat(null)} />}
   </div>
 }

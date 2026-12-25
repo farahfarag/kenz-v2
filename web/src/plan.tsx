@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FOOTER_EMAIL } from './Assistant'
 import { api } from './api'
 import { Icon } from './theme'
 import { curLabel } from './shared'
@@ -87,12 +88,47 @@ export function PlanCards({ value, onPick, busy, current }: { value: PlanId | nu
   </div>
 }
 
+// KENZ-SUBSCRIBE: paying for a plan for real. The money goes to the platform's own InstaPay address or
+// Vodafone Cash number (they live in the API's environment, never in this page), and the merchant sends
+// the transfer on WhatsApp. Nothing here claims a subscription is active: a person opens it by hand.
+type SubInfo = { currency: string; prices: Record<string, number>; whatsapp: string; instapay: string; vodafone: string }
+
+export function SubscribeBox({ plan }: { plan: PlanId }) {
+  const [info, setInfo] = useState<SubInfo | null>(null)
+  const [said, setSaid] = useState(false)
+  useEffect(() => { api<SubInfo>('/platform/subscribe').then(setInfo).catch(() => setInfo(null)) }, [])
+  if (!info || !PRICES[plan]) return null
+  const price = info.prices?.[plan] ?? PRICES[plan]
+  const name = planName(plan)
+  // the message she sends carries the plan, its price, and where she transferred it
+  const accts = [info.instapay && `إنستاباي ${info.instapay}`, info.vodafone && `فودافون كاش ${info.vodafone}`].filter(Boolean).join(' أو ')
+  const text = `عايزة أشترك في باقة ${name} — ${price} ${curLabel()} في الشهر` + (accts ? `. هحوّل على ${accts}` : '')
+  const wa = info.whatsapp ? `https://wa.me/${info.whatsapp.replace(/[^\d]/g, '')}?text=${encodeURIComponent(text)}` : ''
+  const any = !!(info.instapay || info.vodafone || wa)
+  return <div className="card kz-subl">
+    <div className="kz-subl-h"><b>اشترك في باقة {name}</b><span>{price} {curLabel()} / شهر</span></div>
+    {!any && <p className="muted">{`الحساب اللي بيتحوّل عليه لسه مش متظبط. كلّمنا على ${FOOTER_EMAIL} ونبعتلك بيانات التحويل، أو حوّل على حساب المتجر اللي في «متجري».`}</p>}
+    {any && <>
+      <p className="muted">حوّل {price} {curLabel()} على واحد من الحسابين دول، وبعدين ابعتلنا صورة التحويل على واتساب. الباقة بتتفتح بإيد أول ما نشوف التحويل.</p>
+      {info.instapay && <div className="kz-subl-row"><span>إنستاباي</span><b dir="ltr">{info.instapay}</b><b>{price} {curLabel()}</b></div>}
+      {info.vodafone && <div className="kz-subl-row"><span>فودافون كاش</span><b dir="ltr">{info.vodafone}</b><b>{price} {curLabel()}</b></div>}
+      {wa && <a className="kz-subl-wa" href={wa} target="_blank" rel="noopener noreferrer" onClick={() => setSaid(true)}>
+        <svg viewBox="0 0 24 24" width={17} height={17} fill="currentColor" aria-hidden="true"><path d="M12 2a9.9 9.9 0 0 0-8.5 15L2 22l5.2-1.4A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20zm4.5-5.7c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-1.9-1.2 7.2 7.2 0 0 1-1.3-1.7c-.1-.2 0-.3.1-.4l.4-.5.2-.4v-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11 11 0 0 0 4.3 3.8c1.6.6 2.2.7 3 .6a2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .2-1.2z" /></svg> كلّمنا على واتساب — الرسالة جاهزة
+      </a>}
+      {said && <div className="muted kz-subl-note">لو الواتساب مفتحش، الرقم مكتوب فوق: ابعت عليه صورة التحويل.</div>}
+      <div className="muted kz-subl-note">ولو مش عايز واتساب، ابعت صورة التحويل على {FOOTER_EMAIL} — نفس الحاجة.</div>
+    </>}
+  </div>
+}
+
 /** Choosing a payment method and saying she paid. The gateway is still a demo, and it says so. */
 export function PayStep({ plan, busy, onPay, onBack }: { plan: PlanId; busy?: boolean; onPay: (method: string) => void; onBack?: () => void }) {
   const [method, setMethod] = useState('instapay')
   const price = PRICES[plan]
   return <div className="kz-pay">
     <h3>الدفع</h3>
+    {/* KENZ-SUBSCRIBE: the real way to subscribe, above the demo that only records a choice */}
+    <SubscribeBox plan={plan} />
     <div className="kz-bill">
       <span>باقة <b>{planName(plan)}</b> · شهري</span>
       <b>{price} {curLabel()}</b>

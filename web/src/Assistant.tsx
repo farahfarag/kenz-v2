@@ -63,6 +63,14 @@ html[data-mode=dark] .kz-st.canceled{background:#4c1d1d;color:#fecaca}
 .kz-form input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid var(--line,#d8b4fe);font:inherit;color:var(--ink,#0f1b3d);background:var(--surface2,#fff)}
 .kz-form button{border:0;border-radius:999px;padding:0 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
 .kz-form button:disabled{opacity:.5;cursor:default}
+/* KENZ-SHOPCAT: the microphone and the camera sit beside the box, quiet until she needs them */
+.kz-form .kz-mic,.kz-form .kz-cam{flex:none;width:38px;height:38px;padding:0;display:inline-grid;place-items:center;
+  border-radius:50%;background:var(--surface2,#fff) !important;color:var(--c1,#7c3aed) !important;border:1px solid var(--line,#d8b4fe) !important}
+.kz-form .kz-mic:hover,.kz-form .kz-cam:hover{background:color-mix(in srgb,var(--c1,#7c3aed) 10%,var(--surface2,#fff)) !important}
+.kz-form .kz-mic.on{background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777)) !important;color:#fff !important;
+  border-color:transparent !important;animation:kzPulse 1.4s ease-in-out infinite}
+@keyframes kzPulse{0%,100%{box-shadow:0 0 0 0 rgba(219,39,119,.45)}50%{box-shadow:0 0 0 8px rgba(219,39,119,0)}}
+@media (prefers-reduced-motion:reduce){.kz-form .kz-mic.on{animation:none}}
 .kz-hi{position:fixed;z-index:2600;max-width:min(230px,calc(100vw - 24px));will-change:transform;display:flex;flex-direction:column;gap:2px;font-size:.88rem;padding:9px 28px 9px 14px;border-radius:16px;background:var(--surface,#fff) !important;box-shadow:0 10px 30px #0005;cursor:pointer;animation:kzpop .35s ease-out}
 .kz-hi b{color:var(--ink,#1e1b4b) !important;font-weight:800}
 .kz-hi span{color:var(--muted2,#374151) !important;font-weight:500;opacity:1 !important}
@@ -217,6 +225,13 @@ const TAR = {
   e503: 'مش قادر أجاوب دلوقتي، جرّب تاني بعد شوية',
   e429: 'الأسئلة كترت على المفتاح المجاني. جرّب تاني بعد دقيقة', eAny: 'حصل خطأ. جرّب تاني بعد شوية',
   eNet: 'مش قادر أوصل دلوقتي، جرّب تاني بعد شوية',
+  // KENZ-SHOPCAT: talking and photographing
+  mic: 'اتكلم بدل ما تكتب', recStop: 'وقّف التسجيل', recOn: 'بسمعك... اتكلم وقول اللي عايزه',
+  cam: 'ابعت صورة حاجة عجبتك', heard: (t: string) => `🎙 ${t}`,
+  noMic: 'المتصفح مش سامح بالميكروفون. اسمح له من إعدادات الموقع وجرّب تاني.',
+  tooLong: 'التسجيل طال، خليته ٢٠ ثانية. جرّب تقول الحاجة في جملة قصيرة.',
+  photo: '📷 صورة',
+  eMedia: 'مش قادر أقرا الملف ده، جرّب تاني.',
   // KENZ-ORDER-STATUS: the order card the cat puts in the chat when an order's status changes
   ordTitle: (id: number) => `طلب #${id}`,
   ordStatus: { new: 'جديد، بيتجهز', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' } as Record<string, string>,
@@ -241,6 +256,12 @@ const TEN = {
   e503: "I can't answer that right now, try again in a moment.",
   e429: 'Too many questions on the free key. Wait a minute and try again.', eAny: 'The assistant is unavailable right now. Try again shortly.',
   eNet: "I can't reach it right now, try again in a moment.",
+  mic: 'Speak instead of typing', recStop: 'Stop recording', recOn: "I'm listening... say what you want",
+  cam: 'Send a picture of something you liked', heard: (t: string) => `🎙 ${t}`,
+  noMic: "The browser did not allow the microphone. Allow it in the site settings and try again.",
+  tooLong: 'That recording ran long, I kept 20 seconds. Try saying it in one short sentence.',
+  photo: '📷 Picture',
+  eMedia: "I couldn't read that file, try again.",
   ordTitle: (id: number) => `Order #${id}`,
   ordStatus: { new: 'New, being prepared', shipped: 'Shipped', delivered: 'Delivered', canceled: 'Canceled' } as Record<string, string>,
   ordUpdated: 'Updated', ordTotal: 'Total',
@@ -423,6 +444,13 @@ export function Assistant() {
   const [busy, setBusy] = useState(false)
   const [slow, setSlow] = useState(false)      // no first word yet after a few seconds: say so
   const [gotText, setGotText] = useState(false) // the answer has started to arrive
+  // KENZ-SHOPCAT: the microphone and the camera in the composer
+  const [rec, setRec] = useState(false)
+  const [mediaBusy, setMediaBusy] = useState(false)
+  const recRef = useRef<any>(null)
+  const chunksRef = useRef<any[]>([])
+  const stopT = useRef<number | null>(null)
+  const camRef = useRef<HTMLInputElement | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const greeted = useRef(false)
   // KENZ-HELLO-ONCE: one hello per visit, kept in the tab session so a page change cannot bring it back
@@ -609,6 +637,84 @@ export function Assistant() {
     if (b) { setOpen(false); (b as HTMLElement).click() }
   }
 
+  // KENZ-SHOPCAT: what comes back from the voice and the photo endpoints is a sentence plus the rows it
+  // acted on. The sentence goes in the chat exactly as the server wrote it; nothing is re-worded here.
+  async function media(url: string, body: any, said?: string) {
+    setMediaBusy(true)
+    if (said) setMsgs((m) => [...m, { role: 'user', text: said }])
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) }
+    try {
+      const res = await fetch(BASE + url, { method: 'POST', headers, body: JSON.stringify(body) })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        const det = d && d.detail
+        const raw = det && typeof det === 'object' ? (det[LANG] || det.ar || det.en || '') : typeof det === 'string' ? det : ''
+        if (raw) console.warn('[kenz assistant]', res.status, raw)
+        setMsgs((m) => [...m, { role: 'assistant', bad: true, text: res.status === 503 ? T.e503 : (raw || T.eMedia) }])
+      } else {
+        const reply = String(d.reply || '').trim()
+        // what she said comes back from the server as words: show it as her line, then the answer
+        const heard = typeof d.heard === 'string' ? d.heard.trim() : ''
+        setMsgs((m) => heard
+          ? [...m, { role: 'user', text: T.heard(heard) }, { role: 'assistant', text: reply || T.eMedia }]
+          : [...m, { role: 'assistant', text: reply || T.eMedia }])
+        // the cart in the market reloads when it is opened; this tells it there is something new
+        if (Array.isArray(d.added) && d.added.length) window.dispatchEvent(new Event('cart-changed'))
+      }
+    } catch {
+      setMsgs((m) => [...m, { role: 'assistant', bad: true, text: T.eNet }])
+    } finally { setMediaBusy(false) }
+  }
+
+  async function stopRec() {
+    if (stopT.current) { window.clearTimeout(stopT.current); stopT.current = null }
+    const mr = recRef.current
+    if (mr && mr.state !== 'inactive') mr.stop()
+  }
+
+  async function startRec() {
+    if (rec || mediaBusy || busy) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setMsgs((m) => [...m, { role: 'assistant', bad: true, text: T.noMic }]); return
+    }
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) }
+    catch { setMsgs((m) => [...m, { role: 'assistant', bad: true, text: T.noMic }]); return }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((x) => MediaRecorder.isTypeSupported(x)) || ''
+    let mr: MediaRecorder
+    try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream) }
+    catch { stream.getTracks().forEach((t) => t.stop()); setMsgs((m) => [...m, { role: 'assistant', bad: true, text: T.noMic }]); return }
+    chunksRef.current = []
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunksRef.current.push(e.data) }
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop())
+      setRec(false)
+      const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]
+      const blob = new Blob(chunksRef.current, { type })
+      if (!blob.size) return
+      const fr = new FileReader()
+      fr.onload = () => { const url = String(fr.result || ''); if (url) media('/assistant/voice', { audio: url, lang: LANG }) }
+      fr.readAsDataURL(blob)
+    }
+    recRef.current = mr
+    mr.start()
+    setRec(true)
+    stopT.current = window.setTimeout(() => {
+      setMsgs((m) => [...m, { role: 'assistant', text: T.tooLong }])
+      stopRec()
+    }, 20000)
+  }
+
+  async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]; e.target.value = ''
+    if (!file || mediaBusy) return
+    const { resizeImage } = await import('./shared')
+    try {
+      const data = await resizeImage(file, 720, 0.8)
+      media('/assistant/photo', { image: data, lang: LANG }, T.photo)
+    } catch { setMsgs((m) => [...m, { role: 'assistant', bad: true, text: T.eMedia }]) }
+  }
+
   async function send(q: string) {
     q = q.trim(); if (!q || busy) return
     // seller, buyer and guest all get a real answer: the server decides what data each one may see
@@ -697,8 +803,22 @@ export function Assistant() {
         <div ref={end} />
       </div>
       <form className="kz-form" onSubmit={(e) => { e.preventDefault(); send(text) }}>
-        <input dir="auto" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder={T.placeholder} />
-        <button disabled={busy || !text.trim()}>{T.send}</button>
+        {/* KENZ-SHOPCAT: say it, or send a picture of it */}
+        <button type="button" className={'kz-mic' + (rec ? ' on' : '')} onClick={() => (rec ? stopRec() : startRec())}
+          disabled={mediaBusy || busy} aria-label={rec ? T.recStop : T.mic} title={rec ? T.recStop : T.mic}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
+            {rec ? <rect x="7" y="7" width="10" height="10" rx="2" /> : <><path d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3z" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></>}
+          </svg>
+        </button>
+        <button type="button" className="kz-cam" onClick={() => camRef.current?.click()} disabled={mediaBusy || busy}
+          aria-label={T.cam} title={T.cam}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 8.5h3l1.5-2h7L17 8.5h3v10H4z" /><circle cx="12" cy="13" r="3.2" />
+          </svg>
+        </button>
+        <input ref={camRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
+        <input dir="auto" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder={rec ? T.recOn : T.placeholder} />
+        <button disabled={busy || mediaBusy || !text.trim()}>{T.send}</button>
       </form>
     </div>}
   </div>

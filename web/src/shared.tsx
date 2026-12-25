@@ -30,6 +30,15 @@ export const egp = (n: number) => {
   return `\u2066${sign}${digits} ${curLabel()}\u2069`
 }
 
+/** KENZ-SETTLEMENT: money with its piastres, so a column of amounts adds up to the total printed
+ *  under it by hand. A whole pound still shows without «.00». */
+export const egp2 = (n: number) => {
+  const v = Math.round((Number(n) || 0) * 100) / 100
+  const digits = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+  const sign = v < 0 ? '\u200e-' : ''
+  return `\u2066${sign}${digits} ${curLabel()}\u2069`
+}
+
 /** Pictures the API keeps in the row come back as a short path; the image itself is fetched from the API
  *  origin, which the browser then caches. Anything else (a data URL, an outside link) is used as it is. */
 export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/public/img/') ? BASE.replace(/\/$/, '') + u : u)
@@ -37,7 +46,45 @@ export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/public/img/') ? 
 export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
 export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }
 
-export type OrderT = { subtotal?: number; shipping_fee?: number; governorate?: string; payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] }
+export type OrderT = { subtotal?: number; shipping_fee?: number; governorate?: string; payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] 
+  // KENZ-COMMISSION-VISIBLE: the store's own 5% on this order (seller's copy only)
+  commission_percent?: number; commission_amount?: number; commission_at?: string }
+
+/** KENZ-SETTLEMENT: what a merchant owes, and every settlement point with its own amount and state. */
+export type SettleT = { mode: string; days: string; days_set: boolean; today: number; week: number; owed: number
+  paid: number; blocked: boolean; next_due_at: string
+  pay: { instapay: string; vodafone: string; set: boolean }
+  points: { id: number; due_at: string; amount: number; carried: number; total: number; orders_count: number
+    status: string; claimed_at: string; paid_at: string }[] }
+
+/** KENZ-SETTLEMENT-DAYS: the three settlement days, the way a merchant reads them. The stored value
+ *  is still a plain list underneath, but nobody ever sees it as one. */
+export const DAY_CHOICES = [
+  { key: '10', ar: 'يوم ١٠', en: 'The 10th' },
+  { key: '20', ar: 'يوم ٢٠', en: 'The 20th' },
+  { key: 'last', ar: 'آخر الشهر', en: 'Month end' },
+]
+const daysOn = (s: string) => new Set((s || '').split(',').map((x) => x.trim()).filter(Boolean))
+export const daysLabel = (s: string) => {
+  const on = daysOn(s)
+  const ar = getLang() !== 'en'
+  const parts = DAY_CHOICES.filter((d) => on.has(d.key)).map((d) => (ar ? d.ar : d.en))
+  if (!parts.length) return ar ? 'لسه مش متحددة' : 'not set yet'
+  return parts.join(ar ? ' و' : ' and ')
+}
+export function DaysPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const on = daysOn(value)
+  const ar = getLang() !== 'en'
+  const toggle = (k: string) => {
+    const next = new Set(on)
+    if (next.has(k)) next.delete(k); else next.add(k)
+    onChange(DAY_CHOICES.filter((d) => next.has(d.key)).map((d) => d.key).join(','))
+  }
+  return <div className="kz-days">
+    {DAY_CHOICES.map((d) => <button type="button" key={d.key} aria-pressed={on.has(d.key)}
+      className={'kz-day' + (on.has(d.key) ? ' on' : '')} onClick={() => toggle(d.key)}>{ar ? d.ar : d.en}</button>)}
+  </div>
+}
 
 export type ColorT = { name: string; hex: string; image_url: string }
 
@@ -56,8 +103,8 @@ export function resizeImage(file: File, max = 480, quality = 0.75): Promise<stri
   })
 }
 
-export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', online: 'دفع أونلاين (تجريبي)' }
-export const PAYS: Record<string, string> = { unpaid: 'لسه مدفوعش', deposit_pending: 'مستني العربون', deposit_received: 'العربون وصل', paid: 'مدفوع' }
+export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', online: 'دفع أونلاين (تجريبي)', instapay: 'إنستاباي', vodafone: 'فودافون كاش' }
+export const PAYS: Record<string, string> = { unpaid: 'لسه مدفوعش', deposit_pending: 'مستني العربون', deposit_received: 'العربون وصل', transfer_pending: 'مستني تأكيد المبلغ', paid: 'مدفوع' }
 
 /** KENZ-SHIPPING: the governorates a buyer picks from at checkout. The server keeps the same list
  *  (api/main.py GOVERNORATES) and refuses anything that is not on it. */

@@ -20,7 +20,7 @@ export function Avatar({ me, name, size = 38 }: { me: MeT | null; name: string; 
 
 const fmtDate = (s: string) => s ? new Date(s).toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }) : ''
 
-export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; onChange: (m: MeT) => void; onPlanChanged?: () => void; highlight?: boolean }) {
+export function Profile({ me, onChange, onPlanChanged, highlight, onOpenPanel }: { me: MeT; onChange: (m: MeT) => void; onPlanChanged?: () => void; highlight?: boolean; onOpenPanel?: () => void }) {
   const [name, setName] = useState(me.name)
   const [photo, setPhoto] = useState(me.avatar_url)
   const [m1, setM1] = useState(''); const [m2, setM2] = useState(''); const [m3, setM3] = useState('')
@@ -49,6 +49,15 @@ export function Profile({ me, onChange, onPlanChanged, highlight }: { me: MeT; o
       <Avatar me={{ ...me, avatar_url: photo }} name={name} size={84} />
       <div><h2>{me.name}</h2><div className="muted" dir="ltr">{me.email}</div><div className="muted">{role} · معانا من {fmtDate(me.created_at)}</div></div>
     </div>
+    {/* KENZ-OWNER-GATE: the panel lives behind this button, inside her own account, and asks for her
+        password before it opens. Nobody else sees the button, and the server refuses them anyway. */}
+    {onOpenPanel && <div className="card kz-owner-entry">
+      <div>
+        <h3>لوحة المالكة</h3>
+        <p className="muted">كل المتاجر، كل الطلبات، وعمولة كنز لكل طلب، والتسويات. بتفتح بكلمة سر بتاعتك انتي بس.</p>
+      </div>
+      <button type="button" className="primary" onClick={onOpenPanel}>افتح لوحة المالكة</button>
+    </div>}
     <Subscription highlight={highlight} onChanged={onPlanChanged} />
     <div className="card"><ThemeSettings /></div>
     <div className="card">

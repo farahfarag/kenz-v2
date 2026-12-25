@@ -7,7 +7,7 @@ import { Empty, catAr } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
-import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, egp2, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, DaysPicker, daysLabel, type ColorT, type OrderT, type SummaryT, type SettleT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -157,10 +157,9 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   if (store === undefined) return <Shell onLogout={onLogout}><p>بيحمل...</p></Shell>
   if (store === null) return <Shell onLogout={onLogout}><Onboarding onDone={setStore} /></Shell>
   if (peek) return <Sus><Market onLogin={() => setPeek(false)} onLogout={onLogout} onHome={() => setPeek(false)} initialStore={peekStore} /></Sus>
-  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['coupons', 'الكوبونات', 'tag'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team'],
-    // KENZ-COMMISSION: her own page. Only her accounts have platform_owner, and the server answers
-    // "not found" to everybody else, so the tab is a convenience, not the lock.
-    ...(who?.platform_owner ? [['platform', 'عمولة كنز', 'trend'] as [Page, string, string]] : [])]
+  // KENZ-OWNER-GATE: the owner panel is not a tab any more. It opens from the button inside her own
+  // account, and then asks for the password - the server refuses it to everyone else either way.
+  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['coupons', 'الكوبونات', 'tag'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
   // a person's permissions hide a screen; a plan shows it locked. Those are different things.
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
   const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
@@ -194,7 +193,8 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <div key={page} className="page"><Sus>
         {isLocked(page)
           ? <LockedPage feature={ALL_TABS.find((x) => x[0] === page)![3]!} onGo={goUpgrade} />
-          : page === 'profile' ? (me ? <Profile me={me} onChange={setMe} onPlanChanged={loadWho} highlight={flash} /> : <p>بيحمل...</p>)
+          : page === 'profile' ? (me ? <Profile me={me} onChange={setMe} onPlanChanged={loadWho} highlight={flash}
+              onOpenPanel={who?.platform_owner ? () => setPage('platform') : undefined} /> : <p>بيحمل...</p>)
             : page === 'dashboard' ? <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />
               : page === 'products' ? <Products />
                 : page === 'orders' ? <Orders canCreate={!who || who.caps.includes('products')} />
@@ -202,7 +202,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
                     : page === 'coupons' ? <Coupons />
                       : page === 'store' ? <StoreProfile store={store} onSaved={setStore} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
                       : page === 'team' ? <Team />
-                        : page === 'platform' ? (who?.platform_owner ? <PlatformPage /> : <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />)
+                        : page === 'platform' ? (who?.platform_owner ? <PlatformPage onExit={() => setPage('profile')} /> : <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />)
                           : <Analytics />}
       </Sus></div>
     </main>
@@ -327,7 +327,9 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   const [f, setF] = useState({ name: store.name as string, description: (store.description ?? '') as string, logo_url: (store.logo_url ?? '') as string,
     payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number,
     // KENZ-SHIPPING: what delivery costs, and when it is free
-    shipping_fee: Number(store.shipping_fee ?? 0), free_shipping_over: Number(store.free_shipping_over ?? 0) })
+    shipping_fee: Number(store.shipping_fee ?? 0), free_shipping_over: Number(store.free_shipping_over ?? 0),
+    // KENZ-TRANSFER: where a buyer sends an InstaPay or Vodafone Cash transfer
+    instapay: (store.instapay ?? '') as string, vodafone_cash: (store.vodafone_cash ?? '') as string })
   // KENZ-SHIPPING-ZONES: one price per governorate. An empty box means "this one costs the flat fee".
   const [zones, setZones] = useState<Record<string, string>>(() => {
     const m: Record<string, string> = {}
@@ -350,6 +352,8 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   async function save(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
     if (f.payment_methods.length === 0) { setMsg('اختر طريقة دفع واحدة على الأقل'); return }
+    if (f.payment_methods.includes('instapay') && f.instapay.trim().length < 3) { setMsg('اكتب حساب إنستاباي اللي العميل يحوّل عليه'); return }
+    if (f.payment_methods.includes('vodafone') && f.vodafone_cash.replace(/\D/g, '').length < 9) { setMsg('اكتب رقم فودافون كاش اللي العميل يحوّل عليه'); return }
     const zoneNums: Record<string, number> = {}
     for (const [k, v] of Object.entries(zones)) { const n = Number(v); if (v.trim() !== '' && n >= 0) zoneNums[k] = n }
     try { onSaved(await api('/store', 'PUT', { ...f, shipping_zones: zoneNums, contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
@@ -379,13 +383,19 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
       <div className="card">
         <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
         <div className="pay-tiles">
-          {(['cod', 'deposit', 'online'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
+          {(['cod', 'deposit', 'online', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
           <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
+        {/* KENZ-TRANSFER: the buyer sends the money here, then uploads the receipt */}
+        {f.payment_methods.includes('instapay') && <label>حساب إنستاباي اللي العميل يحوّل عليه (الرقم أو الـ IPA)
+          <input value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
+        {f.payment_methods.includes('vodafone') && <label>رقم فودافون كاش اللي العميل يحوّل عليه
+          <input value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
+        {(f.payment_methods.includes('instapay') || f.payment_methods.includes('vodafone')) && <div className="muted">العميل بيشوف الرقم ده والمبلغ بالظبط في السلة، بيحوّل، وبيرفع صورة التحويل. الطلب بيفضل «مستني تأكيد المبلغ» لحد ما تأكدي انتي إن الفلوس وصلت.</div>}
         {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
       </div>
       {/* KENZ-SHIPPING: the seller prices delivery here, and the buyer sees the same number in the cart */}
@@ -437,7 +447,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
   const [step, setStep] = useState<'plan' | 'store'>('plan')
   const [plan, setPlan] = useState<PlanId>('free')
   const [method, setMethod] = useState<string | null>(null)
-  const [f, setF] = useState({ name: '', slug: '', description: '', logo_url: '', payment_methods: ['cod'] as string[], deposit_info: '', deposit_percent: 30 })
+  const [f, setF] = useState({ name: '', slug: '', description: '', logo_url: '', payment_methods: ['cod'] as string[], deposit_info: '', deposit_percent: 30, instapay: '', vodafone_cash: '' })
   const [ct, setCt] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -451,6 +461,8 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
     e.preventDefault(); setErr('')
     if (f.payment_methods.length === 0) { setErr('اختر طريقة دفع واحدة على الأقل'); return }
     if (f.payment_methods.includes('deposit') && !f.deposit_info.trim()) { setErr('اكتب بيانات استلام العربون (رقم أو حساب)'); return }
+    if (f.payment_methods.includes('instapay') && f.instapay.trim().length < 3) { setErr('اكتب حساب إنستاباي اللي العميل يحوّل عليه'); return }
+    if (f.payment_methods.includes('vodafone') && f.vodafone_cash.replace(/\D/g, '').length < 9) { setErr('اكتب رقم فودافون كاش اللي العميل يحوّل عليه'); return }
     setBusy(true)
     try {
       await api('/store', 'POST', { name: f.name, slug: f.slug, description: f.description, logo_url: f.logo_url })
@@ -459,6 +471,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
       try {
         await api('/store', 'PUT', { name: f.name, description: f.description, logo_url: f.logo_url, payment_methods: f.payment_methods,
           deposit_info: f.deposit_info, deposit_percent: f.deposit_percent,
+          instapay: f.instapay, vodafone_cash: f.vodafone_cash,
           contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })
       } catch { /* the store is made either way; the details can be fixed in the settings */ }
       if (plan !== 'free') {
@@ -499,13 +512,17 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
       <div className="card">
         <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
         <div className="pay-tiles">
-          {(['cod', 'deposit', 'online'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
+          {(['cod', 'deposit', 'online', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
           <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
           <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
+        {f.payment_methods.includes('instapay') && <label>حساب إنستاباي اللي العميل يحوّل عليه
+          <input value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
+        {f.payment_methods.includes('vodafone') && <label>رقم فودافون كاش اللي العميل يحوّل عليه
+          <input value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
         {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
       </div>
       <div className="card">
@@ -698,8 +715,44 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [del, setDel] = useState<OrderT | null>(null)  // KENZ-DELETE: the order waiting for a yes
   const [delBusy, setDelBusy] = useState(false)        // KENZ-DELETE-FEEDBACK: one delete at a time, and it says so
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
+  // KENZ-COMMISSION-VISIBLE: her own 5%, order by order, and its total - only her store's
+  const [cm, setCm] = useState<{ percent: number; total: number; due: number; pending?: number; rows: { order_id: number; date: string; goods: number; shipping?: number; percent: number; commission: number; confirmed: boolean; counted: boolean }[] } | null>(null)
+  const [cmOpen, setCmOpen] = useState(false)
+  const loadCm = () => api<any>('/commission/mine').then(setCm).catch(() => setCm(null))
+  // KENZ-SETTLEMENT: what she owes, when the next point is, and whether the shop is stopped
+  const [st, setSt] = useState<SettleT | null>(null)
+  const [daysDraft, setDaysDraft] = useState('')
+  const [daysMsg, setDaysMsg] = useState('')
+  const [claimBusy, setClaimBusy] = useState(0)
+  const loadSt = () => api<SettleT>('/settlements/mine', 'GET', undefined, true).then((r) => { setSt(r); setDaysDraft(r.days) }).catch(() => setSt(null))
+  async function claim(id: number) {
+    if (claimBusy) return
+    if (!confirm(t('تأكيد إنك حوّلت المبلغ؟ هيتسجل عند كنز إنك حوّلت، والمبلغ يتأكد من عندهم.'))) return
+    setClaimBusy(id)
+    try { await api(`/settlements/${id}/claim`, 'POST'); loadSt() } catch (x) { setErr((x as Error).message) } finally { setClaimBusy(0) }
+  }
+  async function saveDays(next: string) {
+    setDaysDraft(next); setDaysMsg('')
+    try { const r = await api<SettleT>('/settlements/days', 'POST', { days: next }); setSt(r); setDaysDraft(r.days); setDaysMsg(t('اتحفظ')) }
+    catch (x) { setDaysMsg((x as Error).message) }
+  }
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
-  useEffect(() => { load() }, [filter])
+  // KENZ-BULK-CONFIRM: how many transfers are waiting today, and how much money they are
+  const [tr, setTr] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
+  const [trBusy, setTrBusy] = useState(false)
+  const loadTr = () => api<{ count: number; total: number }>('/orders/transfers/today').then(setTr).catch(() => setTr({ count: 0, total: 0 }))
+  useEffect(() => { load(); loadTr(); loadCm(); loadSt() }, [filter])
+  async function confirmToday() {
+    if (trBusy || tr.count === 0) return
+    const ask = t(`هتأكد استلام المبلغ في ${tr.count} طلب، بإجمالي ${egp(tr.total)}. متأكدة إن الفلوس وصلت كلها؟`)
+    if (!confirm(ask)) return
+    setTrBusy(true)
+    try {
+      const r = await api<{ confirmed: number; total: number }>('/orders/transfers/today/confirm', 'POST')
+      successCheck(t(`تم تأكيد ${r.confirmed} طلب`))
+      load(); loadTr()
+    } catch (x) { setErr((x as Error).message) } finally { setTrBusy(false) }
+  }
   useEffect(() => { api<Product[]>('/products').then(setProducts) }, [])
   const pname = (id: number) => products.find((p) => p.id === id)?.name ?? `منتج ${id}`
   async function submit(e: React.FormEvent) {
@@ -719,6 +772,9 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     const out: { k: string; label: string; danger?: boolean; run: () => void }[] = []
     if (o.status !== 'canceled' && o.payment_status !== 'paid') {
       if (o.payment_method === 'deposit' && o.payment_status === 'deposit_pending') out.push({ k: 'dep', label: t('وصل العربون'), run: () => setPay(o, 'deposit_received') })
+      // KENZ-TRANSFER: the money is only counted when she has seen the transfer and says it arrived
+      if ((o.payment_method === 'instapay' || o.payment_method === 'vodafone') && o.payment_status === 'transfer_pending')
+        out.push({ k: 'tr', label: t('استلمت المبلغ'), run: () => setPay(o, 'paid') })
       out.push({ k: 'paid', label: t('اتدفع'), run: () => setPay(o, 'paid') })
     }
     if (o.status === 'new') out.push({ k: 'ship', label: t('اتشحن'), run: () => setStatus(o, 'shipped') })
@@ -750,7 +806,14 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
     } finally { setDelBusy(false) }
   }
   return <section>
-    <div className="bar"><h3 className="bar-t">الطلبات <span className="cnt">{orders.length}</span></h3>{canCreate && <button className="primary" onClick={() => setOpen(!open)}>{open ? 'إلغاء' : '+ طلب من إنستجرام / واتساب'}</button>}</div>
+    <div className="bar"><h3 className="bar-t">الطلبات <span className="cnt">{orders.length}</span></h3>
+      <div className="acts">
+        {tr.count > 0 && <button className="kz-bulk" disabled={trBusy} onClick={confirmToday}>
+          {trBusy ? '...' : <>{t('تأكيد كل تحويلات النهاردة')} <span className="kz-bulk-n">{tr.count}</span> · <b>{egp(tr.total)}</b></>}
+        </button>}
+        {canCreate && <button className="primary" onClick={() => setOpen(!open)}>{open ? 'إلغاء' : '+ طلب من إنستجرام / واتساب'}</button>}
+      </div>
+    </div>
     <div className="xp-chips" style={{ marginBottom: 'var(--sp-3)' }}>{['', 'new', 'shipped', 'delivered', 'canceled'].map((s) => <button key={s} className={'xp-chip' + (filter === s ? ' on' : '')} onClick={() => setFilter(s)}>{s ? STATUS[s] : 'الكل'}</button>)}</div>
     {open && <form onSubmit={submit} className="card">
       <label>اسم العميل<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
@@ -821,7 +884,83 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
         </div>
       </div>
     </div>}
-  </section>
+        {st && <div className={'card kz-set-mine' + (st.blocked ? ' stopped' : '')}>
+          <div className="card-head">
+            <h3>{t('تسوية عمولة كنز')}</h3>
+            <span className="muted">{t('أيام التسوية: ')}<b>{daysLabel(st.days)}</b></span>
+          </div>
+          {/* KENZ-SETTLEMENT: a shop stops taking new orders only while a settlement point is unpaid.
+              Nothing of hers is suspended, and the amount stays owed until the money is confirmed. */}
+          {st.blocked && <div className="kz-stop">
+            <b>{t('المتجر واقف عن استقبال طلبات جديدة لحد ما التسوية تتسدد')}</b>
+            <span>{t(`عليك ${egp2(st.owed)}. أول ما كنز تأكد إن الفلوس وصلت، الطلبات ترجع زي ما كانت. مفيش حاجة اتوقفت غير استقبال الطلبات.`)}</span>
+          </div>}
+          <div className="kz-set-tiles">
+            <div className="kz-set-tile"><b>{egp2(st.today)}</b><span>{t('عمولة النهاردة')}</span></div>
+            <div className="kz-set-tile"><b>{egp2(st.week)}</b><span>{t('عمولة الأسبوع')}</span></div>
+            <div className="kz-set-tile"><b>{egp2(st.owed)}</b><span>{t('إجمالي المستحق')}</span></div>
+          </div>
+          {st.points.length === 0
+            ? <p className="muted">{t('لسه مفيش نقط تسوية. أول نقطة تتحسب في ')} <b>{st.next_due_at ? st.next_due_at.slice(0, 10) : '—'}</b></p>
+            : <div className="tbl kz-myset-tbl">
+                <div className="tbl-h"><span>{t('اليوم')}</span><span>{t('الفترة دي')}</span><span>{t('مترحّل')}</span><span>{t('المطلوب')}</span><span>{t('الحالة')}</span><span>{t('إجراء')}</span></div>
+                {st.points.map((p) => <div key={p.id} className={'tbl-r' + (p.status === 'paid' ? ' kz-set-row-paid' : '')}>
+                  <span className="num" dir="ltr">{p.due_at}</span>
+                  <span className="num">{egp2(p.amount)}</span>
+                  <span className="num">{p.carried ? egp2(p.carried) : '—'}</span>
+                  <span className="num"><b>{egp2(p.total)}</b></span>
+                  <span><span className={'badge st-' + p.status}>{p.status === 'paid' ? t('اتسددت') : p.status === 'claimed' ? t('مستنية تأكيد كنز') : t('مستحقة')}</span></span>
+                  <span className="acts">
+                    {p.status === 'due' && <button type="button" className="btn-sm primary" disabled={claimBusy === p.id} onClick={() => claim(p.id)}>
+                      {claimBusy === p.id ? '...' : t('حوّلت المبلغ')}</button>}
+                    {p.status !== 'due' && <span className="muted">{p.status === 'claimed' ? t('مستنية التأكيد') : '✓'}</span>}
+                  </span>
+                </div>)}
+              </div>}
+          {/* KENZ-SETTLE-ACCOUNT: where to send it, as saved by Kenz right now - never typed in the page */}
+          {(st.owed > 0 || st.points.some((p) => p.status === 'due')) && <div className="kz-set-pay">
+            <b>{t('تحوّل المبلغ على')}</b>
+            {st.pay.set ? <div className="kz-set-pay-acc">
+                {st.pay.vodafone && <span dir="ltr"><b>فودافون كاش:</b> {st.pay.vodafone}</span>}
+                {st.pay.instapay && <span dir="ltr"><b>إنستاباي:</b> {st.pay.instapay}</span>}
+              </div>
+              : <span className="muted">{t('رقم التحويل لسه مش متحدد من إدارة كنز. كلّمهم قبل ما تحوّل.')}</span>}
+          </div>}
+          <div className="kz-set-days">
+            <b>{t('أيام التسوية بتاعتك')}</b>
+            <DaysPicker value={daysDraft} onChange={saveDays} />
+            {daysMsg && <span className={daysMsg.startsWith('اتحفظ') ? 'ok' : 'err'}>{daysMsg}</span>}
+          </div>
+          <p className="muted kz-set-line">{t('التسوية تلات مرات في الشهر، وكل نقطة بتاخد المستحق من آخر تسوية، واليوم نفسه بيتحسب في النقطة اللي بعده.')}</p>
+        </div>}
+        <div className="card kz-cmlog">
+        <div className="card-head">
+          <h3>{t('عمولة كنز عليّا')}</h3>
+          <button type="button" className="btn-sm" onClick={() => setCmOpen((v) => !v)}>{cmOpen ? t('اقفل') : t('شوف السجل')}</button>
+        </div>
+        {cm ? <>
+          <div className="kz-cm-tot">
+            <div><b>{egp2(cm.total)}</b><span>{t('إجمالي المستحق عليّا')}</span></div>
+            <div><b>{egp2(cm.pending ?? 0)}</b><span>{t('مستنية تأكيد المبلغ')}</span></div>
+            <div><b>{cm.percent}%</b><span>{t('النسبة الحالية')}</span></div>
+          </div>
+          {cmOpen && (cm.rows.length === 0
+            ? <p className="muted">{t('مفيش طلبات لسه.')}</p>
+            : <div className="tbl kz-cm-tbl">
+                <div className="tbl-h"><span>{t('الطلب')}</span><span>{t('المنتجات')}</span><span>{t('التوصيل')}</span><span>{t('النسبة')}</span><span>{t('العمولة')}</span><span>{t('الحالة')}</span></div>
+                {cm.rows.map((r) => <div key={r.order_id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
+                  <span><b>#{r.order_id}</b><small className="muted"> {r.date.slice(0, 10)}</small></span>
+                  <span className="num">{egp2(r.goods)}</span>
+                  <span className="num">{r.shipping ? egp2(r.shipping) : '—'}</span>
+                  <span className="num">{r.percent}%</span>
+                  <span className="num"><b>{egp2(r.commission)}</b></span>
+                  <span>{r.confirmed ? t('اتخصمت') : t('مستنية تأكيد المبلغ')}</span>
+                </div>)}
+              </div>)}
+          <p className="muted kz-cm-note">{t('العمولة 5% على سعر المنتجات من غير التوصيل، والعمود اللي فوق بيوري المنتجات والتوصيل كل واحد لوحده. الأرقام بالقروش عشان مجموع الصفوف يساوي الإجمالي بالظبط.')}</p>
+        </> : <p className="muted">...</p>}
+      </div>
+</section>
 }
 
 // KENZ-PLANS-VISIBLE: the plans and the commission belong on the public site, not only inside the

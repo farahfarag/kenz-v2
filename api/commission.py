@@ -13,7 +13,7 @@ The page and its API answer only to those addresses. Everyone else gets "not fou
 cannot reach it by guessing the address, and the commission is never sent to a seller's screen.
 """
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 import jwt
@@ -28,6 +28,7 @@ import models as m
 router = APIRouter()
 _bearer = HTTPBearer(auto_error=False)
 
+CAIRO_OFFSET_HOURS = 2  # Africa/Cairo, no daylight saving since 2023
 DEFAULT_PERCENT = 5.0
 # a sale that came through the market; a seller's own entry (instagram/whatsapp/other) is not one
 MARKET_SOURCES = ("website",)
@@ -44,16 +45,10 @@ def commission_percent() -> float:
     return max(0.0, min(100.0, value))
 
 
-def owner_emails() -> set:
-    """Who may see the platform's own page: PLATFORM_OWNER_EMAILS in api/.env, comma separated."""
-    raw = os.getenv("PLATFORM_OWNER_EMAILS") or ""
-    return {e.strip().lower() for e in raw.replace(";", ",").split(",") if e.strip()}
-
-
-def is_owner(user: Optional[m.User]) -> bool:
-    if not user:
-        return False
-    return (user.email or "").strip().lower() in owner_emails()
+# KENZ-OWNER-GATE: who the owner is, and the panel's password, live in ownerpanel.py. They are
+# imported here so the rest of the code (and team.py) keeps asking the same two names.
+from ownerpanel import is_owner, owner_emails, require_owner  # noqa: E402
+import settlement as settle  # noqa: E402  KENZ-SETTLEMENT
 
 
 def commission_for(total: float, percent: Optional[float] = None) -> float:
@@ -85,7 +80,8 @@ def _backfill() -> None:
     db = SessionLocal()
     try:
         rows = db.scalars(select(m.Order).where(m.Order.source.in_(MARKET_SOURCES),
-                                                m.Order.commission_percent == 0)).all()
+                                                m.Order.commission_percent == 0,
+                                                m.Order.payment_status == "paid")).all()
         if not rows:
             return
         pct = commission_percent()
@@ -94,6 +90,10 @@ def _backfill() -> None:
                         for i in db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all())
             o.commission_percent = pct
             o.commission_amount = commission_for(total, pct)
+            # KENZ-SETTLEMENT: money already confirmed is owed from that moment, so the settlement has
+            # a date to count it from instead of leaving it out of every period.
+            if (o.payment_status or "") == "paid":
+                o.commission_at = o.status_updated_at or o.created_at
         db.commit()
     finally:
         db.close()
@@ -103,20 +103,6 @@ _migrate()
 
 
 # ---------- the page's API ----------
-def _current(cred: HTTPAuthorizationCredentials = Depends(_bearer), db: Session = Depends(get_db)) -> m.User:
-    """The signed-in user, and only if they are on the platform owner list. Everyone else gets the
-    same "not found" a page that does not exist gets, so nothing about it leaks."""
-    if not cred or not cred.credentials:
-        raise HTTPException(404, "Not found")
-    try:
-        from main import SECRET  # noqa: E402  (main is fully loaded by the time a request arrives)
-        uid = int(jwt.decode(cred.credentials, SECRET, ["HS256"])["sub"])
-    except Exception:
-        raise HTTPException(404, "Not found")
-    user = db.get(m.User, uid)
-    if not is_owner(user):
-        raise HTTPException(404, "Not found")
-    return user
 
 
 @router.get("/platform/rate")
@@ -126,14 +112,72 @@ def public_rate():
     return {"percent": commission_percent(), "currency": "EGP"}
 
 
+# KENZ-SUBSCRIBE: the accounts a merchant transfers a plan price to, and the WhatsApp number the message
+# goes to. They are the platform's own numbers and they are NOT in this file: they are the same settings
+# the owner enters in her panel (settlement.pay_accounts). Empty means the page says the account is not
+# set yet instead of showing a number that belongs to nobody.
+PLAN_PRICES = {"pro": 199, "business": 399}
+
+
+@router.get("/platform/subscribe")
+def subscribe_info(db: Session = Depends(get_db)):
+    """Public: what a merchant needs to pay for a plan. No email, no name, nothing about anyone."""
+    acc = settle.pay_accounts(db)
+    return {"currency": "ج", "prices": PLAN_PRICES,
+            "whatsapp": acc["whatsapp"], "instapay": acc["instapay"], "vodafone": acc["vodafone"]}
+
+
+@router.get("/platform/stores")
+def stores(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """KENZ-OWNER-PANEL: every store on Kenz, with what it sold and what it owes. The owner's page only:
+    the same answer to anyone else is "not found"."""
+    settle.sync_all(db)
+    out = []
+    for s in db.scalars(select(m.Store).order_by(m.Store.id)).all():
+        owner = db.get(m.User, s.owner_id)
+        orders = db.scalars(select(m.Order).where(m.Order.store_id == s.id)).all()
+        sales = 0.0
+        commission = 0.0
+        due = 0.0
+        counted = 0
+        last = None
+        for o in orders:
+            items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+            goods = sum(float(i.unit_price) * i.quantity for i in items)
+            if o.status != "canceled":
+                sales += goods
+                if o.commission_at:                       # owed the moment its money was confirmed
+                    commission += float(o.commission_amount or 0)
+                    due += float(o.commission_amount or 0)
+                counted += 1
+            if last is None or o.created_at > last:
+                last = o.created_at
+        out.append({"id": s.id, "name": s.name, "slug": s.slug, "plan": s.plan or "free",
+                    "owner_email": (owner.email if owner else ""), "demo": s.slug.startswith("kenz-demo-"),
+                    "orders": len(orders), "orders_counted": counted, "sales": round(sales, 2),
+                    "commission": round(commission, 2), "due": round(due, 2),
+                    # KENZ-SETTLEMENT: what this merchant still owes, what they have paid, and whether
+                    # their shop is stopped right now because a settlement point went unpaid
+                    "owed": settle.owed_total(db, s.id), "paid": settle.paid_total(db, s.id),
+                    "blocked": settle.blocked(db, s.id),
+                    "days": settle.days_text(settle.days_for(db, s.id)),
+                    "next_due_at": (settle.next_point(db, s.id) or date.min).isoformat() if settle.days_for(db, s.id) else "",
+                    "last_order_at": last.isoformat() if last else ""})
+    return {"count": len(out), "stores": out}
+
+
 @router.get("/platform/summary")
-def summary(user: m.User = Depends(_current), db: Session = Depends(get_db)):
-    """What the platform earned: the total, this month, and every order with its own commission."""
-    now = datetime.utcnow()
+def summary(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """What the platform earned. Every order carries its own commission, stored when it was placed, so
+    the numbers here are a sum of what was recorded and never a recalculation at today's rate. «today»
+    is today in Cairo, the day the owner is living in, not the server's UTC day."""
+    now_local = datetime.utcnow() + timedelta(hours=CAIRO_OFFSET_HOURS)
+    today = now_local.date()
     rows = db.scalars(select(m.Order).order_by(m.Order.id.desc())).all()
     out = []
     total = 0.0
     month = 0.0
+    today_total = 0.0
     stores = set()
     for o in rows:
         items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
@@ -141,18 +185,25 @@ def summary(user: m.User = Depends(_current), db: Session = Depends(get_db)):
         store = db.get(m.Store, o.store_id)
         market = (o.source or "") in MARKET_SOURCES
         amount = float(o.commission_amount or 0)
-        counted = market and o.status != "canceled"
-        if counted:
+        counted = o.status != "canceled"
+        made = o.created_at + timedelta(hours=CAIRO_OFFSET_HOURS)
+        if counted and o.commission_at:
             total += amount
             stores.add(o.store_id)
-            if o.created_at.year == now.year and o.created_at.month == now.month:
+            if made.year == now_local.year and made.month == now_local.month:
                 month += amount
-        out.append({"id": o.id, "store_name": store.name if store else "", "customer_name": o.customer_name,
+            if made.date() == today:
+                today_total += amount
+        out.append({"id": o.id, "store_id": o.store_id, "store_name": store.name if store else "", "customer_name": o.customer_name,
                     "created_at": o.created_at.isoformat(), "status": o.status, "source": o.source,
-                    "total": round(order_total, 2), "percent": float(o.commission_percent or 0),
-                    "commission": round(amount, 2), "market": market, "counted": counted})
+                    "goods": round(order_total, 2), "shipping": round(float(o.shipping_fee or 0), 2),
+                    "total": round(order_total + float(o.shipping_fee or 0), 2), "percent": float(o.commission_percent or 0),
+                    "commission": round(amount, 2), "market": market, "counted": counted,
+                    "confirmed": bool(o.commission_at),
+                    "has_proof": bool(o.payment_proof), "payment_method": o.payment_method or "cod"})
     return {"percent": commission_percent(), "currency": "ج", "total": round(total, 2),
-            "this_month": round(month, 2), "orders_count": sum(1 for r in out if r["counted"]),
+            "today": round(today_total, 2), "this_month": round(month, 2),
+            "orders_count": sum(1 for r in out if r["counted"]),
             "stores_count": len(stores), "rows": out}
 
 
@@ -188,7 +239,7 @@ def _demo_user(db: Session, slug: str) -> m.User:
 
 
 @router.post("/platform/demo-market")
-def make_demo_market(user: m.User = Depends(_current), db: Session = Depends(get_db)):
+def make_demo_market(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
     """Fill the market with the demo shops, once. Running it again only adds what is missing."""
     from demo_images import DEMO_IMAGES
     made = {"stores": 0, "products": 0}
@@ -210,7 +261,7 @@ def make_demo_market(user: m.User = Depends(_current), db: Session = Depends(get
 
 
 @router.delete("/platform/demo-market")
-def drop_demo_market(user: m.User = Depends(_current), db: Session = Depends(get_db)):
+def drop_demo_market(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
     """Take the demo shops away again, children first, so nothing is left half deleted."""
     stores = db.scalars(select(m.Store).where(m.Store.slug.like("kenz-demo-%"))).all()
     for s in stores:
@@ -236,3 +287,111 @@ def drop_demo_market(user: m.User = Depends(_current), db: Session = Depends(get
             db.delete(u)
     db.commit()
     return {"ok": True, "stores": len(stores)}
+
+# ---------- KENZ-SETTLEMENT: the money record, per merchant ----------
+# The merchant pays the 5% outside the site, to the owner's Vodafone Cash or InstaPay number. Money
+# never moves through Kenz: this panel is the record of who owes what, who has paid, and what is still
+# outstanding, so every pound can be traced to a merchant and a date.
+from pydantic import BaseModel  # noqa: E402
+
+
+class DaysIn(BaseModel):
+    days: str = ""
+    mode: str = ""
+    store_id: int | None = None
+
+
+@router.get("/platform/settlement-settings")
+def settlement_settings(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """The three days, and whether they are the same for everyone or each merchant's own."""
+    from ownerpanel import get_setting
+    return {"mode": settle.mode(db), "days": settle.days_text(settle.parse_days(get_setting(db, settle.DAYS_KEY))),
+            "per_store": {str(s.id): settle.days_text(settle.days_for(db, s.id))
+                          for s in db.scalars(select(m.Store)).all()}}
+
+
+@router.post("/platform/settlement-settings")
+def save_settlement_settings(body: DaysIn, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """One place to set the days. «10,20,last» is the shape; an empty box means no settlement points
+    at all, which is where this starts until the days are chosen."""
+    if body.mode:
+        settle.set_mode(db, body.mode)
+    if body.store_id is not None:
+        settle.set_days(db, body.days, body.store_id)
+    elif body.days is not None:
+        settle.set_days(db, body.days)
+    settle.sync_all(db)
+    return settlement_settings(user, db)
+
+
+@router.get("/platform/settlements")
+def settlements(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """Every settlement point of every merchant: what it covered, what it came to, what was carried
+    into it, and whether the money has been confirmed."""
+    settle.sync_all(db)
+    rows = db.scalars(select(m.Settlement).order_by(m.Settlement.due_at.desc(), m.Settlement.store_id)).all()
+    out = [settle.as_dict(db, s) for s in rows]
+    return {"count": len(out), "owed": round(sum(r["total"] for r in out if r["status"] in ("due", "claimed")), 2),
+            "paid": round(sum(r["amount"] for r in out if r["status"] == "paid"), 2), "rows": out}
+
+
+class PayIn(BaseModel):
+    note: str = ""
+
+
+@router.post("/platform/settlements/{sid}/paid")
+def settle_paid(sid: int, body: PayIn | None = None, user: m.User = Depends(require_owner),
+                db: Session = Depends(get_db)):
+    """She has seen the money arrive. The point is logged as paid against that merchant, and if nothing
+    else is owed their shop takes orders again straight away."""
+    s = db.get(m.Settlement, sid)
+    if not s:
+        raise HTTPException(404, "Not found")
+    s.status = "paid"
+    s.paid_at = datetime.utcnow()
+    db.commit()
+    store = db.get(m.Store, s.store_id)
+    return {"ok": True, "settlement": settle.as_dict(db, s),
+            "store": {"id": s.store_id, "name": store.name if store else "",
+                      "owed": settle.owed_total(db, s.store_id), "blocked": settle.blocked(db, s.store_id)}}
+
+
+@router.post("/platform/settlements/{sid}/undo")
+def settle_undo(sid: int, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """A press made by mistake: the point goes back to due, and the shop stops again until it is paid."""
+    s = db.get(m.Settlement, sid)
+    if not s:
+        raise HTTPException(404, "Not found")
+    s.status = "due"
+    s.paid_at = None
+    db.commit()
+    return {"ok": True, "settlement": settle.as_dict(db, s)}
+
+
+@router.get("/platform/orders/{oid}/proof")
+def order_proof(oid: int, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """The transfer receipt the buyer attached, for the owner's own eyes. One order at a time, so a
+    list of orders stays small and no picture is loaded until it is asked for."""
+    o = db.get(m.Order, oid)
+    if not o:
+        raise HTTPException(404, "Not found")
+    return {"id": o.id, "store_id": o.store_id, "image": o.payment_proof or ""}
+
+class PayAccountsIn(BaseModel):
+    instapay: str = ""
+    vodafone: str = ""
+    whatsapp: str = ""
+
+
+@router.get("/platform/pay-accounts")
+def pay_accounts(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """KENZ-SETTLE-ACCOUNT: where the merchants send the commission - the owner's own number, set here
+    and nowhere else. It is never in the code, and it is only ever shown on the merchant's payment."""
+    return settle.pay_accounts(db)
+
+
+@router.post("/platform/pay-accounts")
+def save_pay_accounts(body: PayAccountsIn, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """Change it whenever she likes: the merchant's screen reads this on every visit, so it always shows
+    the number that is saved now."""
+    return settle.set_pay_accounts(db, body.instapay, body.vodafone, body.whatsapp)

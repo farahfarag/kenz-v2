@@ -36,6 +36,10 @@ class Store(Base):
     # KENZ-SHIPPING-ZONES: per-governorate delivery prices, JSON {"دمياط": 30}. A governorate that is
     # not in here costs the flat shipping_fee above.
     shipping_zones: Mapped[str] = mapped_column(Text, default="")
+    # KENZ-TRANSFER: where the buyer sends the money when the method is InstaPay or Vodafone Cash.
+    # The merchant's own address and number, shown to the buyer in the cart with the exact amount.
+    instapay: Mapped[str] = mapped_column(String, default="")
+    vodafone_cash: Mapped[str] = mapped_column(String, default="")
 
 
 class Product(Base):
@@ -85,9 +89,23 @@ class Order(Base):
     # order was placed (see commission.py). A seller never sees these two fields.
     commission_percent: Mapped[float] = mapped_column(Numeric(5, 2), default=0)
     commission_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # KENZ-COMMISSION-DUE: when the money was confirmed and the 5% became owed (null = not yet)
+    commission_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # KENZ-SHIPPING: where it goes and what delivery cost, kept on the order the way it was that day
     governorate: Mapped[str] = mapped_column(String, default="")
     shipping_fee: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+
+
+class OrderMessage(Base):
+    """KENZ-ORDER-CHAT: one thread per order, between the buyer who placed it and the store's owner.
+    Nothing else can read it: not another seller, not another buyer, not a guest."""
+    __tablename__ = "order_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    role: Mapped[str] = mapped_column(String, default="buyer")  # buyer | seller
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class OrderItem(Base):
@@ -142,4 +160,31 @@ class Coupon(Base):
     percent: Mapped[int] = mapped_column(Integer, default=10)
     active: Mapped[int] = mapped_column(Integer, default=1)
     uses: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PlatformSetting(Base):
+    """KENZ-SETTING: the platform's own settings, one row per key - the owner panel's password and the
+    settlement days. Nothing here belongs to a store, and nothing here is ever sent to a page."""
+    __tablename__ = "platform_settings"
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Settlement(Base):
+    """KENZ-SETTLEMENT: one settlement point for one store - the days it covers, what those days owed,
+    and whether it has been paid. An unpaid point never touches a store's data: it only stops new
+    orders until the money is confirmed, and the amount stays owed and rolls into the next point."""
+    __tablename__ = "settlements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id"))
+    period_start: Mapped[datetime] = mapped_column(DateTime)   # first moment it covers (inclusive, UTC)
+    period_end: Mapped[datetime] = mapped_column(DateTime)     # the settlement moment (exclusive, UTC)
+    due_at: Mapped[date] = mapped_column(Date)                 # the settlement day, in Cairo
+    amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)  # what this period's own orders owed
+    orders_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="due")  # due | claimed | paid
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
