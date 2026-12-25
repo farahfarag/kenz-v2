@@ -120,3 +120,25 @@ def test_a_canceled_order_is_listed_but_not_counted():
     assert r["counted"] is False and r["status"] == "canceled"
     assert r["commission"] == 20.0                     # still visible on its own row
     assert after["total"] == round(before["total"] - 20.0, 2)   # but not in the platform's total
+
+
+def test_the_demo_market_is_made_and_removed_by_the_owner_only(monkeypatch):
+    """KENZ-DEMO-MARKET: four shops in one call, and one call takes them away again."""
+    monkeypatch.setenv("PLATFORM_OWNER_EMAILS", "owner@x.com")
+    o = reg("owner@x.com", "seller")
+    c.post("/store", json={"name": "Kenz", "slug": "demo-owner"}, headers=H(o))
+    made = c.post("/platform/demo-market", headers=H(o))
+    assert made.status_code == 200
+    body = made.json()
+    assert body["stores"] >= 4 and body["products"] >= 12
+    shops = [s for s in c.get("/public/stores").json() if s["slug"].startswith("kenz-demo-")]
+    assert len(shops) >= 4 and all("تجريبي" in s["description"] for s in shops)
+    again = c.post("/platform/demo-market", headers=H(o)).json()
+    assert again["stores"] == 0 and again["products"] == 0     # running it twice adds nothing
+    gone = c.delete("/platform/demo-market", headers=H(o)).json()
+    assert gone["stores"] >= 4
+    assert [s for s in c.get("/public/stores").json() if s["slug"].startswith("kenz-demo-")] == []
+    # a seller who is not the owner cannot touch it
+    s2 = reg("someone@x.com", "seller")
+    c.post("/store", json={"name": "Other", "slug": "demo-other"}, headers=H(s2))
+    assert c.post("/platform/demo-market", headers=H(s2)).status_code == 404

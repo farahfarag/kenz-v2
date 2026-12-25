@@ -33,6 +33,9 @@ class Store(Base):
     # KENZ-SHIPPING: what delivery costs the buyer, set by the seller; free_shipping_over 0 = never free
     shipping_fee: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     free_shipping_over: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # KENZ-SHIPPING-ZONES: per-governorate delivery prices, JSON {"دمياط": 30}. A governorate that is
+    # not in here costs the flat shipping_fee above.
+    shipping_zones: Mapped[str] = mapped_column(Text, default="")
 
 
 class Product(Base):

@@ -399,12 +399,24 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     setCart(await api<Cart>(`/cart/${i.id}`,'DELETE'));if(t>0)setCart(await api<Cart>('/cart','POST',{product_id:i.product_id,quantity:t,color:i.color||''}));lh()}
   // KENZ-COUPON: a code belongs to one store, so it comes off that store's items only, never off the
   // whole cart. The delivery is not discounted either.
+  // KENZ-SHIPPING-ZONES: the delivery price depends on the governorate, so the cart is asked again
+  // when the buyer picks one. The server is the one that prices it; this only shows the answer.
+  const [zoned, setZoned] = useState<{ rows: StoreShip[]; shipping: number; goods: number } | null>(null)
+  useEffect(() => {
+    const g = f.governorate
+    if (!g) { setZoned(null); return }
+    let live = true
+    api<Cart>(`/cart?governorate=${encodeURIComponent(g)}`)
+      .then((c) => { if (live) setZoned({ rows: c.payment?.stores ?? [], shipping: c.shipping ?? 0, goods: c.subtotal ?? c.total }) })
+      .catch(() => { if (live) setZoned(null) })
+    return () => { live = false }
+  }, [f.governorate, cart.items.length, cart.total])
   const cpStore = cpInfo?.store_id ?? 0
   const cpBase = cpStore ? cart.items.filter((i) => i.store_id === cpStore).reduce((a, i) => a + i.line_total, 0) : 0
   const disc = cpInfo && cpBase ? Math.round((cpBase * cpInfo.percent) / 100) : 0
-  const shipRows = cart.payment?.stores ?? []
-  const shipping = cart.shipping ?? shipRows.reduce((a, s) => a + (s.shipping ?? 0), 0)
-  const goods = cart.subtotal ?? cart.total
+  const shipRows = zoned?.rows ?? cart.payment?.stores ?? []
+  const shipping = zoned ? zoned.shipping : (cart.shipping ?? shipRows.reduce((a, s) => a + (s.shipping ?? 0), 0))
+  const goods = zoned?.goods ?? cart.subtotal ?? cart.total
   const net = Math.max(0, goods - disc) + shipping
   async function applyCp() {
     const code = cp.trim()
@@ -442,7 +454,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
       if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
       await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '', proof_image: pm === 'deposit' ? proof : '', note }); setPaying(false)
-      successCheck(t(pm === 'online' ? 'تم الدفع وتأكيد طلبك' : 'تم تأكيد طلبك')); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
+      successCheck(t(pm === 'online' ? 'تم الدفع (تجريبي) وتأكيد طلبك' : 'تم تأكيد طلبك')); window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
   return <div className="mbody single page"><h2>السلة</h2>
@@ -465,7 +477,8 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <b>{(s.shipping ?? 0) === 0 ? t('مجاني') : egp(s.shipping ?? 0)}</b>
       </div>)}
       <div className="row"><h3>{t('الإجمالي')}</h3><b className="big sm">{egp(net)}</b></div>
-      <div className="muted kz-ship-note">{t('الدفع عند الاستلام: بتحاسب المندوب بقيمة الطلب والشحن لما يوصلك.')}</div>
+      {!f.governorate && <div className="muted kz-ship-note">{t('اختار المحافظة تحت عشان يظهر سعر الشحن بالظبط.')}</div>}
+      <div className="muted kz-ship-note">{t('الشحن بيتحسب حسب المحافظة، والفلوس بتتحصّل منك عند الاستلام مش من كنز.')}</div>
       <label>{t('الاسم')}<input required value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} /></label>
       <label>{t('التليفون')}<input required dir="ltr" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} /></label>
       <label>{t('المحافظة')}
@@ -481,6 +494,9 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         </div>
         {opts.length === 1 && cart.payment && cart.payment.stores.length > 1 && <div className="muted">دي الطريقة المتاحة عند كل المتاجر اللي في سلتك</div>}
         {pm === 'deposit' && cart.payment?.stores.map((s) => <div key={s.store_id} className="note">{`عربون ${s.deposit_percent}% لمتجر ${s.name}:`} <b dir="ltr">{s.deposit_info}</b><div className="muted">أرسل العربون وبعدين البائع يأكد استلامه.</div></div>)}
+        {pm === 'online' && <div className="note kz-demo-pay"><b>{t('دفع أونلاين تجريبي')}</b>
+          <div className="muted">{t('مفيش بوابة دفع متوصلة ومفيش فلوس بتتخصم: البيانات هنا بتتقرا على جهازك بس، والطلب بيتسجل كمدفوع عشان تجرب.')}</div>
+        </div>}
         {pm === 'deposit' && <div className="kz-proof">
           <b>{t('صورة التحويل (اختياري)')}</b>
           <div className="muted">{t('لو حوّلت العربون، ارفع صورة التحويل عشان البائع يشوفها مع الطلب.')}</div>
@@ -502,7 +518,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحب تقولها للبائع: المقاس، وقت التسليم، لون تاني...')} />
       </label>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `ادفع ${egp(net)}` : 'تأكيد الطلب'}</button>
+      <button className="primary" disabled={paying || sh.length > 0}>{paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...') : pm === 'online' ? `${t('ادفع')} ${egp(net)} · ${t('تجريبي')}` : t('تأكيد الطلب')}</button>
     </form>}
   </div>
 }

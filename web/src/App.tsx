@@ -7,7 +7,7 @@ import { Empty, catAr } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
-import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -327,7 +327,14 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   const [f, setF] = useState({ name: store.name as string, description: (store.description ?? '') as string, logo_url: (store.logo_url ?? '') as string,
     payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number,
     // KENZ-SHIPPING: what delivery costs, and when it is free
-    shipping_fee: Number(store.shipping_fee ?? 50), free_shipping_over: Number(store.free_shipping_over ?? 0) })
+    shipping_fee: Number(store.shipping_fee ?? 0), free_shipping_over: Number(store.free_shipping_over ?? 0) })
+  // KENZ-SHIPPING-ZONES: one price per governorate. An empty box means "this one costs the flat fee".
+  const [zones, setZones] = useState<Record<string, string>>(() => {
+    const m: Record<string, string> = {}
+    for (const [k, v] of Object.entries((store.shipping_zones ?? {}) as Record<string, number>)) m[k] = String(v)
+    return m
+  })
+  const [zonesOpen, setZonesOpen] = useState(false)
   const togglePay = (k: string) => setF((x) => ({ ...x, payment_methods: x.payment_methods.includes(k) ? x.payment_methods.filter((m) => m !== k) : [...x.payment_methods, k] }))
   // KENZ-ADDITIONS: the accounts buyers can reach her on, one box per platform, empty = hidden
   const [ct, setCt] = useState<Record<string, string>>(() => {
@@ -343,7 +350,9 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
   async function save(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
     if (f.payment_methods.length === 0) { setMsg('اختر طريقة دفع واحدة على الأقل'); return }
-    try { onSaved(await api('/store', 'PUT', { ...f, contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
+    const zoneNums: Record<string, number> = {}
+    for (const [k, v] of Object.entries(zones)) { const n = Number(v); if (v.trim() !== '' && n >= 0) zoneNums[k] = n }
+    try { onSaved(await api('/store', 'PUT', { ...f, shipping_zones: zoneNums, contacts: Object.entries(ct).map(([p, v]) => ({ p, v: v.trim() })).filter((c) => c.v) })); setMsg('اتحفظ') } catch (x) { setMsg((x as Error).message) }
   }
   return <section>
     <div className="bar"><h3 className="bar-t">متجري</h3>
@@ -388,7 +397,20 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
         <label>شحن مجاني للطلبات فوق (ج) — سيبها 0 لو مش عايز
           <input type="number" min={0} step="10" dir="ltr" value={f.free_shipping_over}
             onChange={(e) => setF({ ...f, free_shipping_over: Number(e.target.value) })} /></label>
-        <div className="muted">العميل بيختار المحافظة ويكتب العنوان بالتفصيل في السلة، والاتنين بيتسجلوا على الطلب.</div>
+        <div className="muted">العميل بيختار المحافظة ويكتب العنوان بالتفصيل في السلة، والاتنين بيتسجلوا على الطلب. والفلوس بتتحصل من العميل عند الاستلام، مش من كنز.</div>
+        <button type="button" className="btn-sm kz-zones-toggle" onClick={() => setZonesOpen((v) => !v)}>
+          {zonesOpen ? 'إخفاء أسعار المحافظات' : `سعر لكل محافظة (${Object.keys(zones).filter((k) => zones[k].trim() !== '').length || 'كلهم بنفس السعر'})`}
+        </button>
+        {zonesOpen && <div className="kz-zones">
+          <p className="muted">حط سعر للمحافظات اللي بتختلف عندك، وسيب الباقي فاضي عشان ياخد سعر الشحن اللي فوق. الفاضي = السعر اللي فوق.</p>
+          <div className="kz-zone-grid">
+            {GOVERNORATES.map((g) => <label key={g} className={'kz-zone' + (zones[g]?.trim() ? ' on' : '')}>
+              <span>{g}</span>
+              <input type="number" min={0} max={2000} step="0.5" dir="ltr" placeholder={String(f.shipping_fee)}
+                value={zones[g] ?? ''} onChange={(e) => setZones((z) => ({ ...z, [g]: e.target.value }))} />
+            </label>)}
+          </div>
+        </div>}
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
@@ -554,6 +576,36 @@ function Products() {
     const file = e.target.files?.[0]; if (!file) return
     const data = await resizeImage(file); setForm((fm) => ({ ...fm, image_url: data }))
   }
+  // KENZ-SCAN: fill the form from a product page or from a photo. Both only fill it - she still presses save.
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanUrl, setScanUrl] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
+  const [scanMsg, setScanMsg] = useState('')
+  function fillFrom(d: { name?: string; price?: number | null; category?: string; image_url?: string }) {
+    setForm((fm) => ({ ...fm, name: d.name || fm.name, category: d.category || fm.category,
+      price: d.price ? String(d.price) : fm.price, image_url: d.image_url || fm.image_url }))
+    setOpen(true)
+  }
+  async function scanLink() {
+    const url = scanUrl.trim(); setScanMsg('')
+    if (!url) return
+    setScanBusy(true)
+    try {
+      const d = await api<{ name: string; price: number | null; category: string; image_url: string; found: { price: boolean; image: boolean } }>('/products/scan-link', 'POST', { url })
+      fillFrom(d); setScanUrl('')
+      setScanMsg(d.found.price ? 'جبت الاسم والسعر والصورة - راجعهم واحفظ' : 'جبت الاسم والصورة، والسعر مش مكتوب في الصفحة - اكتبه')
+    } catch (x) { setScanMsg((x as Error).message) } finally { setScanBusy(false) }
+  }
+  async function scanPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]; e.target.value = ''
+    if (!file) return
+    setScanMsg(''); setScanBusy(true)
+    try {
+      const data = await resizeImage(file, 900, 0.8)
+      const d = await api<{ name: string; price: number | null; category: string; image_url: string }>('/products/scan-image', 'POST', { image: data })
+      fillFrom(d); setScanMsg(d.price ? 'دي قراءة للصورة - راجع الاسم والسعر قبل الحفظ' : 'جبت الاسم والصورة، والسعر مش واضح - اكتبه')
+    } catch (x) { setScanMsg((x as Error).message) } finally { setScanBusy(false) }
+  }
   const setColor = (i: number, patch: Partial<ColorT>) => setForm((fm) => ({ ...fm, colors: fm.colors.map((c, k) => (k === i ? { ...c, ...patch } : c)) }))
   const pickColorImage = async (i: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return
@@ -561,7 +613,22 @@ function Products() {
   }
   return <section>
     <div className="bar"><h3 className="bar-t">المنتجات <span className="cnt">{items.length}</span></h3>
-      <button className="primary" onClick={() => { setForm(empty); setOpen(!open) }}>{open ? 'إلغاء' : '+ منتج جديد'}</button></div>
+      <div className="acts">
+        <button className="btn-sm" onClick={() => setScanOpen((v) => !v)}>{scanOpen ? 'إلغاء الاستيراد' : 'استورد من لينك أو صورة'}</button>
+        <button className="primary" onClick={() => { setForm(empty); setOpen(!open) }}>{open ? 'إلغاء' : '+ منتج جديد'}</button>
+      </div></div>
+    {scanOpen && <div className="card kz-scan">
+      <div className="kz-scan-head"><b>املأ المنتج من غير ما تكتبه</b><span className="muted">اللي هيتقرا بيتحط في الفورم، ومفيش حاجة بتتحفظ غير لما تدوس إضافة.</span></div>
+      <div className="kz-scan-row">
+        <input dir="ltr" placeholder="https://..." value={scanUrl} onChange={(e) => setScanUrl(e.target.value)} />
+        <button type="button" className="btn-sm" disabled={scanBusy || !scanUrl.trim()} onClick={scanLink}>{scanBusy ? '...' : 'اقرا اللينك'}</button>
+        <label className="btn-sm kz-scan-photo">
+          <input type="file" accept="image/*" hidden onChange={scanPhoto} disabled={scanBusy} />
+          أو صوّر المنتج
+        </label>
+      </div>
+      {scanMsg && <div className="muted kz-scan-msg">{scanMsg}</div>}
+    </div>}
     {open && <form onSubmit={save} className="card">
       <label>الاسم<input required value={form.name} onChange={f('name')} /></label>
       <label>التصنيف<input value={form.category} onChange={f('category')} /></label>

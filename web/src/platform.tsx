@@ -25,6 +25,20 @@ export function PlatformPage() {
     api<Summary>('/platform/summary').then(setD).catch((x) => setErr((x as Error).message))
   }, [])
   const t = (a: string, e: string) => (ar ? a : e)
+  // KENZ-DEMO-MARKET: four Damietta shops so a first merchant does not land on an empty market
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoMsg, setDemoMsg] = useState('')
+  async function demo(method: 'POST' | 'DELETE') {
+    if (demoBusy) return
+    if (method === 'DELETE' && !confirm(t('تمسح المتاجر التجريبية كلها؟', 'Remove all the demo shops?'))) return
+    setDemoBusy(true); setDemoMsg('')
+    try {
+      const r = await api<{ stores: number; products?: number }>('/platform/demo-market', method)
+      setDemoMsg(method === 'POST'
+        ? t(`تم: ${r.stores} متجر جديد و${r.products ?? 0} منتج.`, `Done: ${r.stores} new shops and ${r.products ?? 0} products.`)
+        : t(`اتمسح ${r.stores} متجر تجريبي.`, `${r.stores} demo shops removed.`))
+    } catch (x) { setDemoMsg((x as Error).message) } finally { setDemoBusy(false) }
+  }
 
   if (err) return <section><div className="card"><div className="err">{err}</div></div></section>
   if (!d) return <div className="kz-boot" aria-busy="true" />
@@ -37,6 +51,18 @@ export function PlatformPage() {
         <div className="muted">{t(`من ${d.orders_count} طلب سوق عند ${d.stores_count} متجر`, `from ${d.orders_count} market orders across ${d.stores_count} stores`)}</div>
       </div>
       <div className="kz-plat-rate"><b>{d.percent}%</b><span>{t('النسبة الحالية', 'Current rate')}</span></div>
+    </div>
+
+    <div className="card kz-demo-market">
+      <div>
+        <b>{t('السوق التجريبي', 'The demo market')}</b>
+        <p className="muted">{t('أربع متاجر دمياط (أثاث، كتان، هدوم، حلويات) بمنتجات وأسعار وصور، عشان أول تاجر يفتح السوق يلاقي حاجة. كلهم مكتوب عليهم «متجر تجريبي» وبيتمسحوا بزرار واحد.', 'Four Damietta shops (furniture, linen, clothes, sweets) with products, prices and pictures, so the first merchant finds a market that is not empty. Each one says it is a demo, and one button takes them all away.')}</p>
+      </div>
+      <div className="kz-demo-acts">
+        <button className="primary" disabled={demoBusy} onClick={() => demo('POST')}>{demoBusy ? '...' : t('املا السوق', 'Fill the market')}</button>
+        <button className="btn-sm danger" disabled={demoBusy} onClick={() => demo('DELETE')}>{t('امسح التجريبي', 'Remove the demo')}</button>
+      </div>
+      {demoMsg && <div className="muted kz-demo-msg">{demoMsg}</div>}
     </div>
 
     <div className="kpis kz-plat-kpis">

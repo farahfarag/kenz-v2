@@ -37,6 +37,7 @@ def _migrate():
                  # KENZ-SHIPPING: delivery is priced by the store and kept on the order
                  ("stores", "shipping_fee", "NUMERIC(10,2) DEFAULT 0"),
                  ("stores", "free_shipping_over", "NUMERIC(10,2) DEFAULT 0"),
+                 ("stores", "shipping_zones", "TEXT DEFAULT ''"),
                  ("orders", "governorate", "VARCHAR DEFAULT ''"),
                  ("orders", "shipping_fee", "NUMERIC(10,2) DEFAULT 0")]
     with engine.begin() as con:
@@ -218,10 +219,33 @@ GOVERNORATES = ("القاهرة", "الجيزة", "الإسكندرية", "ال�
                 "الوادي الجديد", "مطروح")
 
 
-def shipping_of(store: "m.Store", subtotal: float) -> float:
-    """What one store charges to deliver one order: its flat fee, or nothing once the order is big
-    enough. A store that set no fee ships free, and free_shipping_over 0 means "never free"."""
-    fee = float(store.shipping_fee or 0)
+def zones_of(store: "m.Store") -> dict:
+    """The per-governorate prices a store set: {"دمياط": 30}. Anything else falls back to the flat fee."""
+    try:
+        raw = json.loads(store.shipping_zones or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        name = str(k).strip()
+        if name in GOVERNORATES:
+            try:
+                price = float(v)
+            except (TypeError, ValueError):
+                continue
+            if price >= 0:
+                out[name] = round(min(price, 2000.0), 2)
+    return out
+
+
+def shipping_of(store: "m.Store", subtotal: float, governorate: str = "") -> float:
+    """What one store charges to deliver one order to one governorate: the price the store set for
+    that governorate, or its flat fee, and nothing once the order is big enough. A store that set no
+    fee ships free, and free_shipping_over 0 means "never free"."""
+    zones = zones_of(store)
+    fee = float(zones.get((governorate or "").strip(), store.shipping_fee or 0))
     over = float(store.free_shipping_over or 0)
     if fee <= 0:
         return 0.0
@@ -476,6 +500,7 @@ def get_store(s: m.Store = Depends(seller_store)):
     return {"id": s.id, "name": s.name, "slug": s.slug, "description": s.description, "logo_url": s.logo_url,
             "payment_methods": methods_of(s), "deposit_info": s.deposit_info or "", "deposit_percent": s.deposit_percent or 30,
             "shipping_fee": float(s.shipping_fee or 0), "free_shipping_over": float(s.free_shipping_over or 0),
+            "shipping_zones": zones_of(s),
             "contacts": contacts_of(s)}
 
 
@@ -498,6 +523,7 @@ class StoreEditIn(BaseModel):
     # KENZ-SHIPPING: what delivery costs and when it is free. None keeps what the store already has.
     shipping_fee: Optional[float] = Field(default=None, ge=0, le=2000)
     free_shipping_over: Optional[float] = Field(default=None, ge=0, le=1_000_000)
+    shipping_zones: Optional[dict[str, float]] = None  # KENZ-SHIPPING-ZONES: per-governorate prices
 
 
 @app.put("/store")
@@ -512,6 +538,19 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
         s.shipping_fee = round(body.shipping_fee, 2)
     if body.free_shipping_over is not None:
         s.free_shipping_over = round(body.free_shipping_over, 2)
+    if body.shipping_zones is not None:
+        keep = {}
+        for k, v in body.shipping_zones.items():
+            name = str(k).strip()
+            if name not in GOVERNORATES:
+                continue
+            try:
+                price = float(v)
+            except (TypeError, ValueError):
+                continue
+            if price >= 0:
+                keep[name] = round(min(price, 2000.0), 2)
+        s.shipping_zones = json.dumps(keep, ensure_ascii=False) if keep else ""
     # KENZ-ADDITIONS: keep only known platforms with a value, so a stray row cannot show up on the store page.
     # None means the screen did not send this field, and the saved accounts stay as they are.
     if body.contacts is not None:
@@ -864,11 +903,11 @@ def add_cart(body: ItemIn, b: m.User = Depends(buyer), db: Session = Depends(get
     else:
         db.add(m.CartItem(buyer_id=b.id, product_id=p.id, quantity=body.quantity, color=color))
     db.commit()
-    return get_cart(b, db)
+    return get_cart(b, db=db)
 
 
 @app.get("/cart")
-def get_cart(b: m.User = Depends(buyer), db: Session = Depends(get_db)):
+def get_cart(b: m.User = Depends(buyer), governorate: str = "", db: Session = Depends(get_db)):
     items = []
     for c in db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)):
         p = db.get(m.Product, c.product_id)
@@ -885,13 +924,14 @@ def get_cart(b: m.User = Depends(buyer), db: Session = Depends(get_db)):
         sub = sum(i["line_total"] for i in items if i["store_id"] == s.id)
         rows.append({"store_id": s.id, "name": s.name, "methods": methods_of(s), "deposit_info": s.deposit_info or "",
                      "deposit_percent": s.deposit_percent or 30, "subtotal": sub,
-                     "shipping_fee": float(s.shipping_fee or 0), "free_shipping_over": float(s.free_shipping_over or 0),
-                     "shipping": shipping_of(s, sub)})
+                     "shipping_fee": float(zones_of(s).get(governorate, s.shipping_fee or 0)),
+                     "free_shipping_over": float(s.free_shipping_over or 0),
+                     "shipping": shipping_of(s, sub, governorate), "zoned": governorate in zones_of(s)})
     pay = {"options": opts, "stores": rows}
     sub_total = sum(i["line_total"] for i in items)
     ship_total = sum(r["shipping"] for r in rows)
     return {"items": items, "total": sub_total, "subtotal": sub_total, "shipping": ship_total,
-            "grand_total": round(sub_total + ship_total, 2), "payment": pay}
+            "grand_total": round(sub_total + ship_total, 2), "governorate": governorate, "payment": pay}
 
 
 @app.delete("/cart/{cid}")
@@ -900,7 +940,7 @@ def remove_cart(cid: int, b: m.User = Depends(buyer), db: Session = Depends(get_
     if not c or c.buyer_id != b.id:
         raise HTTPException(404, "Cart item not found")
     db.delete(c); db.commit()
-    return get_cart(b, db)
+    return get_cart(b, db=db)
 
 
 @app.post("/checkout", status_code=201)
@@ -948,7 +988,7 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
                 sub += price * it.quantity
             orders.append(create_order(db, sid, items, discount=pct, customer_id=b.id, customer_name=body.customer_name,
                                        customer_phone=body.customer_phone, address=body.address, governorate=gov,
-                                       shipping_fee=shipping_of(st, sub), source="website",
+                                       shipping_fee=shipping_of(st, sub, gov), source="website",
                                        payment_method=body.payment_method, payment_status=status, payment_proof=proof,
                                        note=(body.note or "").strip()[:500]))
         if cp:
@@ -1001,6 +1041,9 @@ app.include_router(_commission_router)
 # KENZ-COUPON: the discount codes the stores make themselves
 from coupons import router as _coupon_router, usable as usable_coupon  # noqa: E402
 app.include_router(_coupon_router)
+# KENZ-SCAN: filling the product form from a link or a photo
+from scan import router as _scan_router  # noqa: E402
+app.include_router(_scan_router)
 import team as _team  # noqa: E402
 app.include_router(_team.router)
 _team.install(app)
