@@ -12,7 +12,7 @@ import jwt
 from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 import models as m
 from db import get_db
@@ -54,5 +54,5 @@ def public_stock(cred: HTTPAuthorizationCredentials = Depends(bearer), db: Sessi
     me = _buyer_id(cred)
     held = held_by_others(db, me)
     mine = own_holds(db, me)
-    rows = db.scalars(select(m.Product).where(m.Product.active == 1))
+    rows = db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.active == 1))
     return [{"id": p.id, "quantity": max(0, int(p.quantity) - held.get(p.id, 0) - mine.get(p.id, 0))} for p in rows]

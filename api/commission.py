@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from db import engine, get_db
 import models as m
@@ -343,7 +343,7 @@ def delete_one_store(sid: int, body: StoreDeleteIn, user: m.User = Depends(requi
         raise HTTPException(413, f"المتجر ده كبير على النسخة الاحتياطية ({round(big.size / 1048576)} ميجا). "
                                  "مش هينفع يتمسح من هنا.")
     order_ids = [o.id for o in db.scalars(select(m.Order).where(m.Order.store_id == sid)).all()]
-    product_ids = [p.id for p in db.scalars(select(m.Product).where(m.Product.store_id == sid)).all()]
+    product_ids = [p.id for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == sid)).all()]
     deleted = {}
     try:
         if order_ids:

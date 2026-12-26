@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import inspect, select, func, delete, text
+from sqlalchemy import inspect, select, func, delete, text, case
 from sqlalchemy.orm import Session
 
 from db import Base, engine, get_db
@@ -177,8 +177,63 @@ def img_ref(u: str, path: str) -> str:
 
 
 def colors_out(p: m.Product) -> list:
-    return [{**c, "image_url": img_ref(c.get("image_url", ""), f"c/{p.id}/{i}")}
-            for i, c in enumerate(colors_of(p))]
+    return _colors_json(p.colors, p.id)
+
+
+# ---------- KENZ-EGRESS: a listing must not drag the pictures out of the database ----------
+# A product photo is stored inside its row as a data URL, so a plain select of the row pulled the whole
+# picture out of Postgres on every listing - megabytes of transfer to build a few kilobytes of JSON, and
+# on a database with a monthly transfer allowance that allowance runs out and the site stops. These
+# helpers ask the database for a short signature of the picture instead (its length and its first few
+# bytes), which is all the cache-busting version in the link needs. The bytes move only when a browser
+# actually asks for the image.
+def _img_sig():
+    """The picture's link version, computed by the database: its length and a short fingerprint of it.
+    Nothing about the picture itself comes back over the wire."""
+    img = m.Product.image_url
+    return (case((img.like("data:image/%"), None), else_=img).label("img_url"),
+            func.length(img).label("img_len"),
+            func.substr(func.md5(img), 1, 10).label("img_ver"))
+
+
+LIGHT_COLS = (m.Product.id, m.Product.store_id, m.Product.name, m.Product.category, m.Product.price,
+              m.Product.cost, m.Product.quantity, m.Product.min_quantity, m.Product.colors) + _img_sig()
+
+
+def _img_from_sig(url, n, ver, path) -> str:
+    if url:
+        return url
+    if not n:
+        return ""
+    return f"{IMG_PATH}/{path}?v={ver or '0'}"
+
+
+def _colors_json(raw, pid) -> list:
+    try:
+        cols = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [{**c, "image_url": img_ref(c.get("image_url", ""), f"c/{pid}/{i}")} for i, c in enumerate(cols)]
+
+
+def light_product(row) -> dict:
+    """One product as the API shows it, from a row that never carried the picture's bytes."""
+    d = row._mapping if hasattr(row, "_mapping") else row
+    return {"id": d["id"], "store_id": d["store_id"], "name": d["name"], "category": d["category"],
+            "price": float(d["price"]), "cost": float(d["cost"]), "quantity": d["quantity"],
+            "min_quantity": d["min_quantity"],
+            "image_url": _img_from_sig(d["img_url"], d["img_len"], d["img_ver"], f"p/{d['id']}"),
+            "colors": _colors_json(d["colors"], d["id"]),
+            "low_stock": d["quantity"] <= d["min_quantity"]}
+
+
+def light_products(db: Session, *where, order=None) -> list:
+    stmt = select(*LIGHT_COLS)
+    if where:
+        stmt = stmt.where(*where)
+    if order is not None:
+        stmt = stmt.order_by(*order) if isinstance(order, (list, tuple)) else stmt.order_by(order)
+    return [light_product(r) for r in db.execute(stmt).all()]
 
 
 def pick_color(p: m.Product, color: str) -> str:
@@ -629,7 +684,8 @@ def add_product(body: ProductIn, s: m.Store = Depends(seller_store), db: Session
 
 @app.get("/products")
 def my_products(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
-    return [product_out(p) for p in db.scalars(select(m.Product).where(m.Product.store_id == s.id, m.Product.active == 1))]
+    # KENZ-EGRESS: the list carries the picture's link, never the picture
+    return light_products(db, m.Product.store_id == s.id, m.Product.active == 1)
 
 
 def own_product(db: Session, s: m.Store, pid: int) -> m.Product:
@@ -680,8 +736,9 @@ def change_stock(pid: int, body: StockIn, s: m.Store = Depends(seller_store), db
 
 @app.get("/inventory/low")
 def low_stock(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
-    return [product_out(p) for p in db.scalars(select(m.Product).where(
-        m.Product.store_id == s.id, m.Product.active == 1, m.Product.quantity <= m.Product.min_quantity))]
+    # KENZ-EGRESS: links, not pictures
+    return light_products(db, m.Product.store_id == s.id, m.Product.active == 1,
+                          m.Product.quantity <= m.Product.min_quantity)
 
 
 # ---------- seller: orders ----------
@@ -914,7 +971,10 @@ def summary(days: int = 30, s: m.Store = Depends(seller_store), db: Session = De
     best: dict[int, int] = {}
     for i, _ in rows:
         best[i.product_id] = best.get(i.product_id, 0) + i.quantity
-    top = [{"product_id": pid, "name": db.get(m.Product, pid).name, "sold": q}
+    # KENZ-EGRESS: the name only, so the summary never reads a picture column
+    names = {r[0]: r[1] for r in db.execute(
+        select(m.Product.id, m.Product.name).where(m.Product.id.in_(list(best)))).all()} if best else {}
+    top = [{"product_id": pid, "name": names.get(pid, ""), "sold": q}
            for pid, q in sorted(best.items(), key=lambda x: -x[1])[:5]]
     return {"days": days, "sales": sales, "cost_of_goods": cost, "expenses": spent,
             "net_profit": sales - cost - spent, "orders": len({o.id for _, o in rows}), "top_products": top}
@@ -942,17 +1002,21 @@ def _img_response(src: str):
 @app.get(IMG_PATH + "/p/{pid}")
 def img_product(pid: int, db: Session = Depends(get_db)):
     """The product picture as a real image request, so the browser caches it instead of
-    downloading it again inside every list of products."""
-    p = db.get(m.Product, pid)
-    if not p or not is_data_image(p.image_url):
+    downloading it again inside every list of products. KENZ-EGRESS: only the picture column is read."""
+    raw = db.scalar(select(m.Product.image_url).where(m.Product.id == pid))
+    if not is_data_image(raw):
         raise HTTPException(404, "Not found")
-    return _img_response(p.image_url)
+    return _img_response(raw)
 
 
 @app.get(IMG_PATH + "/c/{pid}/{idx}")
 def img_color(pid: int, idx: int, db: Session = Depends(get_db)):
-    p = db.get(m.Product, pid)
-    cols = colors_of(p) if p else []
+    # KENZ-EGRESS: the colours column only - the product's own picture is not read for a colour's picture
+    raw = db.scalar(select(m.Product.colors).where(m.Product.id == pid))
+    try:
+        cols = json.loads(raw or "[]")
+    except ValueError:
+        cols = []
     src = cols[idx].get("image_url", "") if 0 <= idx < len(cols) else ""
     if not is_data_image(src):
         raise HTTPException(404, "Not found")
@@ -961,7 +1025,11 @@ def img_color(pid: int, idx: int, db: Session = Depends(get_db)):
 
 @app.get("/public/products")
 def public_products(q: str = "", category: str = "", store: str = "", db: Session = Depends(get_db)):
-    stmt = select(m.Product, m.Store).join(m.Store, m.Store.id == m.Product.store_id).where(
+    # KENZ-EGRESS: the market is the busiest listing there is, so it asks for the picture's signature,
+    # not the picture. Before this, one page of the market pulled every product photo out of the database.
+    stmt = select(*LIGHT_COLS, m.Store.name.label("store_name"),
+                  m.Store.slug.label("store_slug")).join(
+        m.Store, m.Store.id == m.Product.store_id).where(
         m.Product.active == 1)  # out-of-stock products stay visible, the card shows a "sold out" badge
     if q:
         stmt = stmt.where(m.Product.name.ilike(f"%{q}%"))
@@ -969,10 +1037,14 @@ def public_products(q: str = "", category: str = "", store: str = "", db: Sessio
         stmt = stmt.where(m.Product.category == category)
     if store:
         stmt = stmt.where(m.Store.slug == store)
+    out = []
     # KENZ-ADDITIONS: stars and the review count on the card (no sales count: that is the seller's)
-    return [{**{k: v for k, v in product_out(p).items() if k not in ("cost", "min_quantity", "low_stock")},
-             "store_name": s.name, "store_slug": s.slug, **market_stats(p.id)}
-            for p, s in db.execute(stmt.order_by((m.Product.quantity > 0).desc(), m.Product.id.desc()))]
+    for row in db.execute(stmt.order_by((m.Product.quantity > 0).desc(), m.Product.id.desc())).all():
+        d = light_product(row)
+        d.pop("cost", None); d.pop("min_quantity", None); d.pop("low_stock", None)
+        out.append({**d, "store_name": row._mapping["store_name"],
+                    "store_slug": row._mapping["store_slug"], **market_stats(d["id"])})
+    return out
 
 
 @app.get("/public/stores")
@@ -1033,12 +1105,16 @@ def add_cart(body: ItemIn, b: m.User = Depends(buyer), db: Session = Depends(get
 def get_cart(b: m.User = Depends(buyer), governorate: str = "", db: Session = Depends(get_db)):
     items = []
     for c in db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)):
-        p = db.get(m.Product, c.product_id)
-        cols = colors_of(p)
+        # KENZ-EGRESS: the cart shows pictures by link too, so opening it does not pull every photo out
+        row = db.execute(select(*LIGHT_COLS).where(m.Product.id == c.product_id)).first()
+        if row is None:
+            continue
+        d = row._mapping
+        cols = _colors_json(d["colors"], d["id"])
         idx = next((i for i, x in enumerate(cols) if x["name"] == c.color and x.get("image_url")), -1)
-        img = img_ref(cols[idx]["image_url"], f"c/{p.id}/{idx}") if idx >= 0 else img_ref(p.image_url, f"p/{p.id}")
-        items.append({"id": c.id, "product_id": p.id, "name": p.name, "store_id": p.store_id, "color": c.color or "", "image_url": img,
-                      "price": float(p.price), "quantity": c.quantity, "line_total": float(p.price) * c.quantity})
+        img = cols[idx]["image_url"] if idx >= 0 else _img_from_sig(d["img_url"], d["img_len"], d["img_ver"], f"p/{d['id']}")
+        items.append({"id": c.id, "product_id": d["id"], "name": d["name"], "store_id": d["store_id"], "color": c.color or "", "image_url": img,
+                      "price": float(d["price"]), "quantity": c.quantity, "line_total": float(d["price"]) * c.quantity})
     stores = [db.get(m.Store, sid) for sid in sorted({i["store_id"] for i in items})]
     opts = [x for x in PAY if all(x in methods_of(s) for s in stores)] if stores else ["cod"]
     # KENZ-SHIPPING: each store in the cart prices its own delivery, and the buyer sees it before paying

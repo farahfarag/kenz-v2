@@ -23,7 +23,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 import models as m
 from db import get_db
@@ -97,7 +97,7 @@ def quantity_of(text: str) -> int:
 
 # ---------- the catalogue ----------
 def catalogue(db: Session, limit: int = 400) -> list:
-    rows = db.execute(select(m.Product, m.Store).join(m.Store, m.Store.id == m.Product.store_id)
+    rows = db.execute(select(m.Product, m.Store).options(defer(m.Product.image_url)).join(m.Store, m.Store.id == m.Product.store_id)
                       .where(m.Product.active == 1).limit(limit)).all()
     out = []
     for p, s in rows:

@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from db import get_db
 import models as m
@@ -143,7 +143,7 @@ def snapshot(db: Session, s: m.Store) -> dict:
 
     rows = db.execute(select(m.OrderItem, m.Order).join(m.Order, m.Order.id == m.OrderItem.order_id).where(
         m.Order.store_id == s.id, m.Order.status != "canceled", m.Order.created_at >= month0_utc - timedelta(days=31))).all()
-    names = {p.id: p.name for p in db.scalars(select(m.Product).where(m.Product.store_id == s.id)).all()}
+    names = {p.id: p.name for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == s.id)).all()}
 
     def total(since):
         r = [(i, o) for i, o in rows if o.created_at >= since]
@@ -167,7 +167,7 @@ def snapshot(db: Session, s: m.Store) -> dict:
     top = [{"name": names.get(pid, "?")[:40], "revenue": round(v[0], 2), "units": v[1]}
            for pid, v in sorted(rev.items(), key=lambda x: -x[1][0])[:5]]
 
-    prods = db.scalars(select(m.Product).where(m.Product.store_id == s.id, m.Product.active == 1)).all()
+    prods = db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == s.id, m.Product.active == 1)).all()
     low = [{"name": p.name[:40], "quantity": p.quantity, "min_quantity": p.min_quantity}
            for p in sorted(prods, key=lambda p: p.quantity) if p.quantity <= max(p.min_quantity, 0) or p.quantity <= 2][:10]
 
@@ -200,7 +200,7 @@ def snapshot(db: Session, s: m.Store) -> dict:
 
 def catalog_snapshot(db: Session, limit: int = 40) -> dict:
     """Public marketplace data only: what any visitor can already see. No cost, no stock numbers, no store figures."""
-    rows = db.execute(select(m.Product, m.Store).join(m.Store, m.Store.id == m.Product.store_id)
+    rows = db.execute(select(m.Product, m.Store).options(defer(m.Product.image_url)).join(m.Store, m.Store.id == m.Product.store_id)
                       .where(m.Product.active == 1)
                       .order_by((m.Product.quantity > 0).desc(), m.Product.id.desc()).limit(limit)).all()
     items = [{"name": p.name[:40], "price": float(p.price), "category": (p.category or "")[:24], "store": s.name[:40],
@@ -324,7 +324,7 @@ def weekly_stats(db: Session, s: m.Store) -> dict:
     prev0 = week0 - timedelta(days=7)
     rows = db.execute(select(m.OrderItem, m.Order).join(m.Order, m.Order.id == m.OrderItem.order_id).where(
         m.Order.store_id == s.id, m.Order.status != "canceled", m.Order.created_at >= prev0)).all()
-    names = {p.id: p.name for p in db.scalars(select(m.Product).where(m.Product.store_id == s.id)).all()}
+    names = {p.id: p.name for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == s.id)).all()}
 
     def between(a, b=None):
         return [(i, o) for i, o in rows if o.created_at >= a and (b is None or o.created_at < b)]
@@ -347,7 +347,7 @@ def weekly_stats(db: Session, s: m.Store) -> dict:
     end_local = (today0 + off).date()
     spent = float(db.scalar(select(func.coalesce(func.sum(m.Expense.amount), 0)).where(
         m.Expense.store_id == s.id, m.Expense.spent_at >= start_local, m.Expense.spent_at <= end_local)))
-    prods = db.scalars(select(m.Product).where(m.Product.store_id == s.id, m.Product.active == 1)).all()
+    prods = db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == s.id, m.Product.active == 1)).all()
     low = [p.name for p in sorted(prods, key=lambda p: p.quantity)
            if p.quantity <= max(p.min_quantity, 0) or p.quantity <= 1]
     return {"week": {"sales": this, "orders": orders_this, "cost_of_goods": cost, "expenses": round(spent, 2),

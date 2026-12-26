@@ -7,7 +7,7 @@ import calendar
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 import models as m
 
@@ -37,7 +37,7 @@ def intelligence(db: Session, s: m.Store) -> dict:
     rows = db.execute(select(m.OrderItem, m.Order).join(m.Order, m.Order.id == m.OrderItem.order_id).where(
         m.Order.store_id == s.id, m.Order.status != "canceled",
         m.Order.created_at >= datetime(prev0.year, prev0.month, 1) - off)).all()
-    names = {p.id: p.name for p in db.scalars(select(m.Product).where(m.Product.store_id == s.id)).all()}
+    names = {p.id: p.name for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(m.Product.store_id == s.id)).all()}
 
     def this_month():
         start = datetime(month0.year, month0.month, 1) - off
