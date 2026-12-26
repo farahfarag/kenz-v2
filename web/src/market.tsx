@@ -385,9 +385,8 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [proof, setProof] = useState('')          // KENZ-PROOF: the transfer receipt, as a small JPEG data URL
   const [proofBusy, setProofBusy] = useState(false)
   const [note, setNote] = useState('')            // KENZ-NOTE: an optional note for the seller, next to the confirm button
-  const [card, setCard] = useState({ num: '', exp: '', cvc: '' })
   const [paying, setPaying] = useState(false)
-  // KENZ-ADDITIONS: one demo coupon. The server owns the percent and applies it at checkout,
+  // KENZ-COUPON: the store's own code. The server owns the percent and applies it at checkout,
   // so what the cart shows and what the order records are the same number.
   const [cp, setCp] = useState('')
   const [cpInfo, setCpInfo] = useState<{ code: string; percent: number; store_id?: number; store_name?: string } | null>(null)
@@ -449,18 +448,15 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   }
   async function order(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    if (pm === 'online' && (card.num.replace(/\D/g, '').length < 12 || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvc.length < 3)) { setErr('اكتب بيانات الكارت كاملة (ده دفع تجريبي)'); return }
     if (sh.length) { setErr(`الكمية مش متاحة: ${sh.map((i) => `${i.name} — المتاح ${av(i)} وفي سلتك ${i.quantity}`).join(' · ')}`); return }
     if (!f.governorate) { setErr(t('اختار المحافظة اللي الطلب يروحها')); return }
     if (f.address.trim().length < 6) { setErr(t('اكتب العنوان بالتفصيل: الشارع ورقم العمارة وأقرب علامة')); return }
     try {
       setPaying(true)   // KENZ-FIX-10: every payment method shows it is working, not only the card
-      if (pm === 'online') await new Promise((r) => setTimeout(r, 1600))  // demo only: card data never leaves this page
       const transfer = pm === 'instapay' || pm === 'vodafone'
       await api('/checkout', 'POST', { ...f, payment_method: pm, coupon: cpInfo ? cpInfo.code : '',
         proof_image: (pm === 'deposit' || transfer) ? proof : '', note }); setPaying(false)
-      successCheck(t(pm === 'online' ? 'تم الدفع (تجريبي) وتأكيد طلبك'
-        : transfer ? 'تم إرسال الطلب، والمتجر هيأكد المبلغ' : 'تم تأكيد طلبك'))
+      successCheck(t(transfer ? 'تم إرسال الطلب، والمتجر هيأكد المبلغ' : 'تم تأكيد طلبك'))
       window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
@@ -513,9 +509,6 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
           </div>)}
           {shipRows.length > 1 && <div className="muted">{t('سلتك فيها أكتر من متجر: حوّل لكل متجر المبلغ اللي جنبه.')}</div>}
         </div>}
-        {pm === 'online' && <div className="note kz-demo-pay"><b>{t('دفع أونلاين تجريبي')}</b>
-          <div className="muted">{t('مفيش بوابة دفع متوصلة ومفيش فلوس بتتخصم: البيانات هنا بتتقرا على جهازك بس، والطلب بيتسجل كمدفوع عشان تجرب.')}</div>
-        </div>}
         {(pm === 'deposit' || pm === 'instapay' || pm === 'vodafone') && <div className="kz-proof">
           <b>{t('صورة التحويل (اختياري)')}</b>
           <div className="muted">{t('لو حبيت، ارفع صورة التحويل والمتجر هيشوفها مع الطلب. من غيرها الطلب بيعدي عادي، والمتجر بيأكد المبلغ لما يشوفه.')}</div>
@@ -529,17 +522,13 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
               </div>
             : <label className="btn-sm kz-proof-pick"><input type="file" accept="image/*" onChange={pickProof} />{proofBusy ? '...' : t('ارفع صورة التحويل')}</label>}
         </div>}
-        {pm === 'online' && <div className="demo-card"><div className="muted">دفع تجريبي: مفيش فلوس بتتخصم والبيانات متتبعتش لأي مكان.</div>
-          <input dir="ltr" inputMode="numeric" placeholder="4242 4242 4242 4242" maxLength={19} value={card.num} onChange={(e) => setCard({ ...card, num: e.target.value.replace(/[^\d ]/g, '') })} />
-          <div className="row"><input dir="ltr" placeholder="MM/YY" maxLength={5} value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value.replace(/[^\d/]/g, '') })} /><input dir="ltr" inputMode="numeric" placeholder="CVC" maxLength={4} value={card.cvc} onChange={(e) => setCard({ ...card, cvc: e.target.value.replace(/\D/g, '') })} /></div></div>}
       </div>
       <label className="kz-note"><span>{t('ملاحظات (اختياري)')}</span>
         <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحب تقولها للبائع: المقاس، وقت التسليم، لون تاني...')} />
       </label>
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={paying || sh.length > 0}>
-        {paying ? (pm === 'online' ? 'بنعالج الدفع...' : 'بنأكد الطلب...')
-          : pm === 'online' ? `${t('ادفع')} ${egp(net)} · ${t('تجريبي')}`
+        {paying ? 'بنأكد الطلب...'
           : (pm === 'instapay' || pm === 'vodafone') ? t('أكدت إني حوّلت') : t('تأكيد الطلب')}</button>
     </form>}
   </div>

@@ -153,7 +153,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         <button type="button" className="btn-sm kz-od-inv" onClick={onInvoice}>{t('فاتورة PDF')}</button>
         <button type="button" className="btn-sm danger kz-od-del" onClick={onDelete}>{t('مسح الاوردر')}</button>
       </footer>
-      {chat && <OrderThread orderId={o.id} onClose={() => setChat(false)} />}
+      {chat && <OrderThread orderId={o.id} withName={o.customer_name} onClose={() => setChat(false)} />}
     </div>
   </div>
 }

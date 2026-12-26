@@ -73,12 +73,6 @@ def days_for(db: Session, store_id: int) -> list[int]:
     return parse_days(get_setting(db, DAYS_KEY)) or list(DEFAULT_DAYS)
 
 
-def is_demo(store: m.Store) -> bool:
-    """The demo shops are the owner's showcase, not merchants. They are never settled and never stopped,
-    so a demo market always takes orders."""
-    return (store.slug or "").startswith("kenz-demo-")
-
-
 def set_days(db: Session, text: str, store_id: int | None = None) -> list[int]:
     key = f"{DAYS_KEY}.store.{store_id}" if store_id is not None else DAYS_KEY
     put_setting(db, key, days_text(parse_days(text)))
@@ -144,8 +138,6 @@ def period_amount(db: Session, store_id: int, d1: date, d2: date) -> tuple[float
 def sync_store(db: Session, store: m.Store) -> list[m.Settlement]:
     """Make the settlement points that have arrived since the last one. Nothing is ever rewritten: a
     point is priced once, from the orders inside its own days."""
-    if is_demo(store):
-        return []
     days = days_for(db, store.id)
     if not days:
         return []
@@ -201,9 +193,6 @@ def paid_total(db: Session, store_id: int) -> float:
 def blocked(db: Session, store_id: int) -> bool:
     """True when a settlement point has passed and its money is not confirmed yet. That is what stops
     a store taking new orders - nothing else does."""
-    store = db.get(m.Store, store_id)
-    if store and is_demo(store):
-        return False
     # a point that came to nothing (no orders in its days) is not a reason to stop a shop
     return round(sum(float(s.amount or 0) for s in unpaid(db, store_id)), 2) > 0
 

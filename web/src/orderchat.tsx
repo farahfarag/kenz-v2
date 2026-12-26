@@ -13,7 +13,7 @@ const when = (iso: string) => {
   return d.toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-export function OrderThread({ orderId, onClose }: { orderId: number; onClose: () => void }) {
+export function OrderThread({ orderId, withName, onClose }: { orderId: number; withName?: string; onClose: () => void }) {
   const ar = useLang() !== 'en'
   const [t, setT] = useState<Thread | null>(null)
   const [text, setText] = useState('')
@@ -44,11 +44,13 @@ export function OrderThread({ orderId, onClose }: { orderId: number; onClose: ()
   return <div className="kz-th-bg" role="dialog" aria-modal="true" onClick={onClose}>
     <div className="kz-th" dir={ar ? 'rtl' : 'ltr'} onClick={(e) => e.stopPropagation()}>
       <header className="kz-th-h">
-        <div>
-          <b>{ar ? `طلب #${orderId}` : `Order #${orderId}`}</b>
-          <span className="muted">{t ? (ar ? `مع ${t.store_name}` : `with ${t.store_name}`) : '...'}</span>
+        <div className="kz-th-who">
+          <b>{withName || (t ? t.store_name : '...')}</b>
+          <span className="muted">{ar ? `طلب #${orderId}` : `Order #${orderId}`}</span>
         </div>
-        <button type="button" className="kz-th-x" onClick={onClose} aria-label={ar ? 'إغلاق' : 'Close'}>✕</button>
+        <button type="button" className="kz-th-x" onClick={onClose} aria-label={ar ? 'إغلاق' : 'Close'}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
       </header>
       <div className="kz-th-msgs">
         {t && t.messages.length === 0 && <p className="muted kz-th-empty">
@@ -64,7 +66,7 @@ export function OrderThread({ orderId, onClose }: { orderId: number; onClose: ()
       <form className="kz-th-form" onSubmit={send}>
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000}
           placeholder={ar ? 'اكتب رسالتك...' : 'Write a message...'} />
-        <button disabled={busy || !text.trim()}>{busy ? '...' : (ar ? 'ابعت' : 'Send')}</button>
+        <button type="submit" disabled={busy || !text.trim()}>{busy ? '...' : (ar ? 'ابعت' : 'Send')}</button>
       </form>
     </div>
   </div>

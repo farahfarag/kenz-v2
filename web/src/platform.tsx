@@ -11,7 +11,7 @@ import { Icon } from './theme'
  *  KENZ-SETTLEMENT: three settlement points a month per merchant, what each one came to, and whether
  *  the money has arrived. Money never moves through the site: this page is the record. */
 
-type StoreRow = { id: number; name: string; slug: string; plan: string; owner_email: string; demo: boolean
+type StoreRow = { id: number; name: string; slug: string; plan: string; owner_email: string
   orders: number; orders_counted: number; sales: number; commission: number; due: number
   owed: number; paid: number; blocked: boolean; days: string; next_due_at: string; last_order_at: string }
 type Row = { id: number; store_id: number; store_name: string; customer_name: string; created_at: string; status: string
@@ -99,6 +99,22 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
   // KENZ-SETTLE-ACCOUNT: where the merchants send the commission - her own number, saved on the server
   const [pay, setPay] = useState<{ instapay: string; vodafone: string; whatsapp: string; set: boolean } | null>(null)
   const [payMsg, setPayMsg] = useState('')
+  // KENZ-PW-CHANGE: her own password for this panel, changed from inside the panel
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pwCur, setPwCur] = useState(''); const [pwNew, setPwNew] = useState(''); const [pwNew2, setPwNew2] = useState('')
+  const [pwMsg, setPwMsg] = useState(''); const [pwOk, setPwOk] = useState(false); const [pwBusy, setPwBusy] = useState(false)
+
+  async function changePw(e: React.FormEvent) {
+    e.preventDefault(); setPwMsg(''); setPwOk(false)
+    if (pwNew !== pwNew2) { setPwMsg(t('كلمتين السر الجداد مش زي بعض', 'The two new passwords are not the same')); return }
+    setPwBusy(true)
+    try {
+      const r = await api<{ ok: boolean; key: string }>('/platform/gate/set', 'POST', { password: pwNew, current: pwCur })
+      ownerKey.set(r.key)
+      setPwCur(''); setPwNew(''); setPwNew2(''); setPwOk(true)
+      setPwMsg(t('اتغيرت كلمة سر اللوحة. أي لوحة مفتوحة على جهاز تاني اتقفلت.', 'The panel password was changed. Any panel open elsewhere is locked.'))
+    } catch (x) { setPwMsg((x as Error).message) } finally { setPwBusy(false) }
+  }
 
   const load = () => {
     api<{ stores: StoreRow[] }>('/platform/stores', 'GET', undefined, true).then((r) => setShops(r.stores)).catch(() => setShops([]))
@@ -144,21 +160,6 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       if (got.image) setProof({ id: r.id, image: got.image })
     } catch (x) { setErr((x as Error).message) }
   }
-  const [demoBusy, setDemoBusy] = useState(false)
-  const [demoMsg, setDemoMsg] = useState('')
-  async function demo(method: 'POST' | 'DELETE') {
-    if (demoBusy) return
-    if (method === 'DELETE' && !confirm(t('تمسح المتاجر التجريبية كلها؟', 'Remove all the demo shops?'))) return
-    setDemoBusy(true); setDemoMsg('')
-    try {
-      const r = await api<{ stores: number; products?: number }>('/platform/demo-market', method)
-      setDemoMsg(method === 'POST'
-        ? t(`تم: ${r.stores} متجر جديد و${r.products ?? 0} منتج.`, `Done: ${r.stores} new shops and ${r.products ?? 0} products.`)
-        : t(`اتمسح ${r.stores} متجر تجريبي.`, `${r.stores} demo shops removed.`))
-      load()
-    } catch (x) { setDemoMsg((x as Error).message) } finally { setDemoBusy(false) }
-  }
-
   if (err) return <section><div className="card"><div className="err">{err}</div><button className="btn-sm" onClick={onLock}>{t('اقفل اللوحة', 'Lock the panel')}</button></div></section>
   if (!d) return <div className="kz-boot" aria-busy="true" />
 
@@ -179,11 +180,35 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       <div className="kz-plat-side">
         <div className="kz-plat-rate"><b>{d.percent}%</b><span>{t('النسبة الحالية', 'Current rate')}</span></div>
         <div className="kz-plat-lock">
+          <button type="button" className="btn-sm" onClick={() => { setPwOpen(!pwOpen); setPwMsg('') }}>{t('غيّر كلمة سر اللوحة', 'Change panel password')}</button>
           <button type="button" className="btn-sm" onClick={onLock}>{t('اقفل اللوحة', 'Lock')}</button>
           {onExit && <button type="button" className="btn-sm" onClick={onExit}>{t('رجوع', 'Back')}</button>}
         </div>
       </div>
     </div>
+
+    {/* KENZ-PW-CHANGE: the same three fields she saw the first time, kept inside the panel */}
+    {pwOpen && <form className="card kz-pwcard" onSubmit={changePw}>
+      <div className="card-head">
+        <h3>{t('تغيير كلمة سر اللوحة', 'Change the panel password')}</h3>
+        <button type="button" className="btn-sm" onClick={() => { setPwOpen(false); setPwMsg(''); setPwCur(''); setPwNew(''); setPwNew2('') }}>{t('إلغاء', 'Cancel')}</button>
+      </div>
+      <p className="muted">{t('اكتب كلمة السر الحالية، وبعدين الجديدة مرتين. كلمة السر دي للوحة بس، ومش هي كلمة سر حسابك في كنز.',
+        'Enter the current password, then the new one twice. This password is for the panel only, not your Kenz account password.')}</p>
+      <div className="kz-pwrow">
+        <label>{t('كلمة السر الحالية', 'Current password')}
+          <input type="password" dir="ltr" required autoComplete="current-password" value={pwCur} onChange={(e) => setPwCur(e.target.value)} />
+        </label>
+        <label>{t('كلمة السر الجديدة (6 حروف على الأقل)', 'New password (6 characters or more)')}
+          <input type="password" dir="ltr" required minLength={6} autoComplete="new-password" value={pwNew} onChange={(e) => setPwNew(e.target.value)} />
+        </label>
+        <label>{t('تأكيد كلمة السر الجديدة', 'Confirm the new password')}
+          <input type="password" dir="ltr" required minLength={6} autoComplete="new-password" value={pwNew2} onChange={(e) => setPwNew2(e.target.value)} />
+        </label>
+      </div>
+      {pwMsg && <div className={pwOk ? 'ok' : 'err'}>{pwMsg}</div>}
+      <button className="primary" disabled={pwBusy}>{pwBusy ? '...' : t('حفظ كلمة السر الجديدة', 'Save the new password')}</button>
+    </form>}
 
     {/* KENZ-SETTLEMENT: the money the merchants owe, what has arrived, and who is stopped */}
     <div className="card kz-settle">
@@ -283,20 +308,19 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
             {shops.map((s) => <div key={s.id} className={'tbl-r kz-shop-row' + (pick === s.id ? ' on' : '') + (s.blocked ? ' stopped' : '')}>
               <span className="kz-plat-who">
                 <button type="button" className="kz-shop-pick" onClick={() => setPick(pick === s.id ? null : s.id)}>
-                  <b>{s.name}{s.demo ? ' · تجريبي' : ''}</b>
+                  <b>{s.name}</b>
                 </button>
                 <small>{s.owner_email} · {s.plan}{s.blocked ? ' · ' + t('واقف لحد السداد', 'stopped until paid') : ''}</small>
               </span>
-              <span className="num">{s.orders_counted}</span>
-              <span className="num">{egp2(s.sales)}</span>
-              <span className="num">{egp2(s.commission)}</span>
-              <span className="num"><b>{s.owed ? egp2(s.owed) : '—'}</b></span>
-              <span className="num">{s.paid ? egp2(s.paid) : '—'}</span>
-              <span className="num kz-days-cell">
-                {s.demo ? <span className="muted">{t('تجريبي', 'demo')}</span>
-                  : <button type="button" className="kz-days-btn" onClick={() => setEditStore(editStore === s.id ? null : s.id)}>
-                      {daysLabel(s.days)} <span aria-hidden="true">✎</span>
-                    </button>}
+              <span className="num"><span className="kz-mlbl">{t('الطلبات', 'Orders')}</span>{s.orders_counted}</span>
+              <span className="num"><span className="kz-mlbl">{t('المبيعات', 'Sales')}</span>{egp2(s.sales)}</span>
+              <span className="num"><span className="kz-mlbl">{t('عمولة كنز', 'Commission')}</span>{egp2(s.commission)}</span>
+              <span className="num"><span className="kz-mlbl">{t('مستحق', 'Owed')}</span><b>{s.owed ? egp2(s.owed) : '—'}</b></span>
+              <span className="num"><span className="kz-mlbl">{t('اتسلم', 'Paid')}</span>{s.paid ? egp2(s.paid) : '—'}</span>
+              <span className="num kz-days-cell"><span className="kz-mlbl">{t('أيام التسوية', 'Settlement days')}</span>
+                <button type="button" className="kz-days-btn" onClick={() => setEditStore(editStore === s.id ? null : s.id)}>
+                  {daysLabel(s.days)} <span aria-hidden="true">✎</span>
+                </button>
               </span>
             </div>)}
           </div>}
@@ -307,18 +331,6 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         <button type="button" className="btn-sm" onClick={() => setEditStore(null)}>{t('تم', 'Done')}</button>
       </div>}
       {pick !== null && <p className="muted kz-shops-hint">{t('تحت: سجل العمولة بتاع المتجر ده لوحده. اضغط «كل المتاجر» ترجع للكل.', 'Below: this one store’s commission log. Press “All stores” to go back.')}</p>}
-    </div>
-
-    <div className="card kz-demo-market">
-      <div>
-        <b>{t('السوق التجريبي', 'The demo market')}</b>
-        <p className="muted">{t('أربع متاجر دمياط (أثاث، كتان، هدوم، حلويات) بمنتجات وأسعار وصور، عشان أول تاجر يفتح السوق يلاقي حاجة. كلهم مكتوب عليهم «متجر تجريبي» وبيتمسحوا بزرار واحد، ومش بيدخلوا في التسويات.', 'Four Damietta shops (furniture, linen, clothes, sweets) with products, prices and pictures, so the first merchant finds a market that is not empty. Each one says it is a demo, one button takes them all away, and they are never part of a settlement.')}</p>
-      </div>
-      <div className="kz-demo-acts">
-        <button className="primary" disabled={demoBusy} onClick={() => demo('POST')}>{demoBusy ? '...' : t('املا السوق', 'Fill the market')}</button>
-        <button className="btn-sm danger" disabled={demoBusy} onClick={() => demo('DELETE')}>{t('امسح التجريبي', 'Remove the demo')}</button>
-      </div>
-      {demoMsg && <div className="muted kz-demo-msg">{demoMsg}</div>}
     </div>
 
     <div className="card">
@@ -332,17 +344,17 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
           <div className="tbl-h"><span>{t('الطلب', 'Order')}</span><span>{t('المنتجات', 'Goods')}</span><span>{t('التوصيل', 'Delivery')}</span><span>{t('الإجمالي', 'Total')}</span><span>{t('النسبة', 'Rate')}</span><span>{t('العمولة', 'Commission')}</span><span>{t('التحويل', 'Receipt')}</span></div>
           {rows.map((r) => <div key={r.id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
             <span className="kz-plat-who">
-              <b>#{r.id} {r.customer_name}</b>
+              <b><span className="kz-oid" dir="ltr">#{r.id}</span> {r.customer_name}</b>
               <small>{r.store_name} · {r.created_at.slice(0, 10)}{!r.counted ? ` · ${ar ? STATUS_AR[r.status] : STATUS_EN[r.status]}` : ''}</small>
             </span>
-            <span className="num">{egp2(r.goods)}</span>
-            <span className="num">{r.shipping ? egp2(r.shipping) : '—'}</span>
-            <span className="num">{egp2(r.total)}</span>
-            <span className="num kz-plat-pct">{r.percent ? `${r.percent}%` : '—'}</span>
-            <span className="num">{!r.counted ? <span className="muted">—</span>
+            <span className="num"><span className="kz-mlbl">{t('المنتجات', 'Goods')}</span>{egp2(r.goods)}</span>
+            <span className="num"><span className="kz-mlbl">{t('التوصيل', 'Delivery')}</span>{r.shipping ? egp2(r.shipping) : '—'}</span>
+            <span className="num"><span className="kz-mlbl">{t('الإجمالي', 'Total')}</span>{egp2(r.total)}</span>
+            <span className="num kz-plat-pct"><span className="kz-mlbl">{t('النسبة', 'Rate')}</span>{r.percent ? `${r.percent}%` : '—'}</span>
+            <span className="num"><span className="kz-mlbl">{t('العمولة', 'Commission')}</span>{!r.counted ? <span className="muted">—</span>
               : r.confirmed ? <b>{egp2(r.commission)}</b>
                 : <span className="muted kz-wait">{t('مستنية تأكيد المبلغ', 'not confirmed yet')}</span>}</span>
-            <span className="num">{r.has_proof
+            <span className="num"><span className="kz-mlbl">{t('التحويل', 'Receipt')}</span>{r.has_proof
               ? <button type="button" className="btn-sm kz-proof-btn" onClick={() => showProof(r)}>{t('صورة التحويل', 'Receipt')}</button>
               : <span className="muted">—</span>}</span>
           </div>)}

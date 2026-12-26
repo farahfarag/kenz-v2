@@ -383,7 +383,7 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
       <div className="card">
         <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
         <div className="pay-tiles">
-          {(['cod', 'deposit', 'online', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
+          {(['cod', 'deposit', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
@@ -512,7 +512,7 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
       <div className="card">
         <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
         <div className="pay-tiles">
-          {(['cod', 'deposit', 'online', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
+          {(['cod', 'deposit', 'instapay', 'vodafone'] as const).map((k) => <label key={k} className={'pay-tile' + (f.payment_methods.includes(k) ? ' on' : '')}>
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>

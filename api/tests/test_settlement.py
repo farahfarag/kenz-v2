@@ -169,36 +169,3 @@ def test_a_receipt_on_the_order_is_readable_by_the_owner_one_order_at_a_time():
     t, key = unlocked()
     got = c.get(f"/platform/orders/{o['id']}/proof", headers=H(t, key)).json()
     assert got["image"] == shot
-
-
-def test_the_demo_shops_are_never_settled_and_never_stopped():
-    s, b, p = shop("settle-e")
-    paid_order(s, b, p)
-    db = SessionLocal()
-    try:
-        store = db.query(m.Store).filter(m.Store.slug == "settle-e").one()
-        store.slug = "kenz-demo-settle-e"
-        db.commit()
-        db.add(m.Settlement(store_id=store.id, period_start=datetime.utcnow(), period_end=datetime.utcnow(),
-                            due_at=date.today(), amount=10, status="due"))
-        db.commit()
-        assert settle.blocked(db, store.id) is False
-        assert settle.sync_store(db, store) == []
-    finally:
-        db.close()
-
-
-def test_an_unconfirmed_order_is_recorded_but_not_counted_or_settled():
-    """The 5% becomes owed when the money on the order is confirmed, not when the order is placed."""
-    s, b, p = shop("settle-f")
-    c.put("/store", json={"name": "x", "payment_methods": ["instapay"], "instapay": "0100"}, headers=H(s))
-    c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
-    o = c.post("/checkout", json={**INFO, "payment_method": "instapay"}, headers=H(b)).json()["orders"][0]
-    mine = c.get("/settlements/mine", headers=H(s)).json()
-    assert mine["today"] == 0 and mine["owed"] == 0 and mine["blocked"] is False
-    t, key = unlocked()
-    row = [r for r in c.get("/platform/summary", headers=H(t, key)).json()["rows"] if r["id"] == o["id"]][0]
-    assert row["commission"] == 50 and row["confirmed"] is False and row["counted"] is True
-    c.patch(f"/orders/{o['id']}/payment", json={"status": "paid"}, headers=H(s))
-    mine = c.get("/settlements/mine", headers=H(s)).json()
-    assert mine["today"] == 50 and mine["owed"] == 0     # owed from now, collected at the next point

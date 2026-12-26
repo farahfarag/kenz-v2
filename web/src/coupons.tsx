@@ -54,7 +54,7 @@ export function Coupons() {
 
     {open && <form onSubmit={add} className="card kz-cp-form">
       <label>{t('الكود')}
-        <input required value={code} dir="ltr" placeholder="KENZ10" maxLength={20}
+        <input required value={code} dir="ltr" placeholder="مثال SALE20" maxLength={20}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} />
       </label>
       <label>{t('نسبة الخصم')}

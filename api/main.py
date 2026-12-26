@@ -366,7 +366,7 @@ class ExpenseIn(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    payment_method: Literal["cod", "deposit", "online", "instapay", "vodafone"] = "cod"
+    payment_method: Literal["cod", "deposit", "instapay", "vodafone"] = "cod"
     customer_name: str = Field(min_length=1)
     customer_phone: str = Field(min_length=5)
     address: str = Field(min_length=6)
@@ -519,8 +519,8 @@ def get_store(s: m.Store = Depends(seller_store), db: Session = Depends(get_db))
             "contacts": contacts_of(s)}
 
 
-# KENZ-TRANSFER: cod and the demo card, plus the two ways a buyer really sends money to the merchant
-PAY = ("cod", "deposit", "online", "instapay", "vodafone")
+# KENZ-TRANSFER: cod and the deposit, plus the two ways a buyer really sends money to the merchant
+PAY = ("cod", "deposit", "instapay", "vodafone")
 TRANSFER = ("instapay", "vodafone")
 
 
@@ -533,7 +533,7 @@ class StoreEditIn(BaseModel):
     name: str = Field(min_length=1)
     description: str = ""
     logo_url: str = ""
-    payment_methods: list[Literal["cod", "deposit", "online", "instapay", "vodafone"]] = Field(default=["cod"], min_length=1)
+    payment_methods: list[Literal["cod", "deposit", "instapay", "vodafone"]] = Field(default=["cod"], min_length=1)
     deposit_info: str = Field(default="", max_length=300)
     deposit_percent: int = Field(default=30, ge=5, le=90)
     contacts: Optional[list[ContactIn]] = None  # KENZ-ADDITIONS: WhatsApp / Instagram / Facebook / Telegram / TikTok
@@ -1050,7 +1050,7 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
             st = db.get(m.Store, sid)
             raise HTTPException(422, f"متجر {st.name if st else ''} مش بيستقبل طلبات جديدة دلوقتي. جرّب تاني بعد شوية.")
     # KENZ-TRANSFER: a transfer the buyer says they made is not paid money until the merchant sees it
-    status = {"cod": "unpaid", "deposit": "deposit_pending", "online": "paid",
+    status = {"cod": "unpaid", "deposit": "deposit_pending",
               "instapay": "transfer_pending", "vodafone": "transfer_pending"}[body.payment_method]
     # KENZ-COUPON: a code that is off, unknown, or for a store that is not in this cart stops the order
     # instead of quietly charging full price.

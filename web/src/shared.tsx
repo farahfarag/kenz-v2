@@ -103,7 +103,7 @@ export function resizeImage(file: File, max = 480, quality = 0.75): Promise<stri
   })
 }
 
-export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', online: 'دفع أونلاين (تجريبي)', instapay: 'إنستاباي', vodafone: 'فودافون كاش' }
+export const PAYM: Record<string, string> = { cod: 'الدفع عند الاستلام', deposit: 'عربون', instapay: 'إنستاباي', vodafone: 'فودافون كاش' }
 export const PAYS: Record<string, string> = { unpaid: 'لسه مدفوعش', deposit_pending: 'مستني العربون', deposit_received: 'العربون وصل', transfer_pending: 'مستني تأكيد المبلغ', paid: 'مدفوع' }
 
 /** KENZ-SHIPPING: the governorates a buyer picks from at checkout. The server keeps the same list
