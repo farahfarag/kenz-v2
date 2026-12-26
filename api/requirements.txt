@@ -6,3 +6,6 @@ pydantic[email]
 pytest
 httpx
 psycopg2-binary
+# KENZ-PUSH: web push, and the VAPID keys that prove the sender is us
+pywebpush
+py-vapid

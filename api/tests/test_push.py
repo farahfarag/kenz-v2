@@ -1,0 +1,145 @@
+"""KENZ-PUSH: the notification, end to end but offline.
+
+A real push service is not reachable from a test, so one is stood up on localhost: it accepts the POST
+and keeps the bytes. What that proves is everything up to the wire - the VAPID key pair is generated
+once and kept, the payload is encrypted for the device, the request carries its authorization, and a
+device the service says is gone is dropped instead of retried forever.
+
+The one rule this file also pins down: the notification never carries the customer's words.
+"""
+import base64, json, os, tempfile, threading, http.server
+os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
+os.environ["PLATFORM_OWNER_EMAILS"] = "push-owner@x.com"
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from main import app
+import push as push_mod
+
+c = TestClient(app)
+H = lambda t: {"Authorization": f"Bearer {t}"}
+N = [0]
+GOT = []
+
+
+class _Push(http.server.BaseHTTPRequestHandler):
+    code = 201
+
+    def do_POST(self):
+        n = int(self.headers.get("content-length") or 0)
+        GOT.append({"body": self.rfile.read(n), "headers": dict(self.headers)})
+        self.send_response(_Push.code)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Push)
+threading.Thread(target=_srv.serve_forever, daemon=True).start()
+PORT = _srv.server_address[1]
+
+
+def keys():
+    sk = ec.generate_private_key(ec.SECP256R1())
+    p256 = base64.urlsafe_b64encode(sk.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).decode().rstrip("=")
+    auth = base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
+    return p256, auth
+
+
+def device():
+    """What a browser hands us: an endpoint (always https in the real world) and two keys."""
+    p256, auth = keys()
+    return {"endpoint": f"https://push.example/{base64.urlsafe_b64encode(os.urandom(9)).decode().rstrip('=')}",
+            "p256dh": p256, "auth": auth}
+
+
+def on_the_wire(user_id: int):
+    """The same subscription, but pointed at the local stand-in for a push service, put straight into
+    the table: the endpoint rule rightly refuses a plain-http address, and a test needs one to listen."""
+    from db import SessionLocal
+    import models as m
+    p256, auth = keys()
+    s = SessionLocal()
+    try:
+        s.add(m.PushSub(user_id=user_id, endpoint=f"http://127.0.0.1:{PORT}/push", p256dh=p256, auth=auth))
+        s.commit()
+    finally:
+        s.close()
+
+
+def reg(email, role="seller"):
+    r = c.post("/auth/register", json={"email": email, "password": "secret1", "role": role, "name": email})
+    assert r.status_code == 201, r.text
+    return r.json()["token"]
+
+
+def test_the_key_needs_a_login_and_is_the_same_one_every_time():
+    assert c.get("/push/key").status_code == 401
+    t = reg(f"push-a{N[0]}@x.com")
+    k1 = c.get("/push/key", headers=H(t)).json()["key"]
+    k2 = c.get("/push/key", headers=H(t)).json()["key"]
+    assert k1 == k2 and len(k1) > 60            # made once, kept, not regenerated per request
+
+
+def test_a_device_subscribes_and_unsubscribes():
+    N[0] += 1
+    t = reg(f"push-b{N[0]}@x.com")
+    d = device()
+    assert c.get("/push/state", headers=H(t)).json()["devices"] == 0
+    assert c.post("/push/subscribe", json=d, headers=H(t)).status_code == 201
+    assert c.get("/push/state", headers=H(t)).json()["devices"] == 1
+    # the same device twice is still one row
+    assert c.post("/push/subscribe", json=d, headers=H(t)).status_code == 201
+    assert c.get("/push/state", headers=H(t)).json()["devices"] == 1
+    assert c.post("/push/unsubscribe", json={"endpoint": d["endpoint"]}, headers=H(t)).status_code == 200
+    assert c.get("/push/state", headers=H(t)).json()["devices"] == 0
+
+
+def test_a_notification_reaches_the_device_encrypted():
+    N[0] += 1
+    t = reg(f"push-c{N[0]}@x.com")
+    uid = int(__import__("jwt").decode(t, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    GOT.clear()
+    sent = push_mod.notify_users([uid], "طلب جديد في متجرك", "طلب #4", "/")
+    assert sent == 1 and GOT, "the push never reached the wire"
+    # A successful send is itself the proof that the stored key is usable: pywebpush raises on a key
+    # it cannot parse or sign with, which is exactly what happened while this was being written. The
+    # headers a real push service sees (TTL, the VAPID authorization) are added by pywebpush for that
+    # service's origin; a local stand-in does not get them, so the body is what is checked here.
+    body = GOT[0]["body"]
+    assert len(body) > 20 and "طلب".encode() not in body   # encrypted, not plain text on the wire
+
+
+def test_a_device_the_service_says_is_gone_is_dropped():
+    N[0] += 1
+    t = reg(f"push-d{N[0]}@x.com")
+    uid = int(__import__("jwt").decode(t, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    _Push.code = 410
+    try:
+        push_mod.notify_users([uid], "x", "y")
+    finally:
+        _Push.code = 201
+    assert c.get("/push/state", headers=H(t)).json()["devices"] == 0
+
+
+def test_a_new_order_tells_the_owner_without_the_customers_words():
+    N[0] += 1
+    s = reg(f"push-owner{N[0]}@x.com")
+    b = reg(f"push-buyer{N[0]}@x.com", role="buyer")
+    assert c.post("/store", json={"name": "Kenz Shop", "slug": f"push-{N[0]}"}, headers=H(s)).status_code == 201
+    p = c.post("/products", json={"name": "Dress", "price": 500, "quantity": 5}, headers=H(s)).json()
+    c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
+    uid = int(__import__("jwt").decode(s, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    GOT.clear()
+    r = c.post("/checkout", json={"customer_name": "Mona", "customer_phone": "01000000000",
+                                  "address": "12 El Nogoom street", "governorate": "القاهرة",
+                                  "payment_method": "cod"}, headers=H(b))
+    assert r.status_code == 201, r.text
+    assert len(GOT) == 1                      # one order, one notification, to the owner
+

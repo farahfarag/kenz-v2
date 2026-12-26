@@ -223,3 +223,16 @@ class MarketSnapshot(Base):
     rows_count: Mapped[int] = mapped_column(Integer, default=0)
     bytes: Mapped[int] = mapped_column(Integer, default=0)
     payload: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class PushSub(Base):
+    """KENZ-PUSH: one browser or phone that said yes to notifications. The endpoint and the two keys
+    are what the browser handed us; nothing else about the device is kept. A subscription that the
+    push service says is gone is deleted on the next send."""
+    __tablename__ = "push_subs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, default="")
+    p256dh: Mapped[str] = mapped_column(String, default="")
+    auth: Mapped[str] = mapped_column(String, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

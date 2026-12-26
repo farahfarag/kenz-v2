@@ -8,6 +8,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/kenz-icon-32.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/kenz-icon-512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/kenz-icon-180.png" />
+    <!-- KENZ-PUSH: the manifest is what makes the site installable on an iPhone, and on iOS a web app
+         added to the Home Screen is the only place a push notification can arrive at all -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kenz" />
     <link rel="preconnect" href="https://accounts.google.com" />
     <link rel="dns-prefetch" href="https://accounts.google.com" />
   </head>

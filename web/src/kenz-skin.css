@@ -1525,3 +1525,10 @@ aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
 .kz-snaps .err{color:#b4232a;font-weight:700;margin-top:8px}
 .kz-safe-note{background:color-mix(in srgb,#0a7d43 9%,transparent);border-radius:10px;padding:9px 12px;
   font-size:.84rem;font-weight:700;line-height:1.6;margin:10px 0}
+
+/* KENZ-PUSH: the notifications card in her settings */
+.kz-notify p{margin:0 0 8px;font-size:.87rem;line-height:1.65}
+.kz-notify-how{background:color-mix(in srgb,var(--c1) 8%,transparent);border-radius:10px;padding:9px 12px;font-weight:600}
+.kz-notify-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+.kz-notify-row b{font-size:.9rem}
+.kz-notify-msg{color:#0a7d43;font-weight:700;margin-top:8px}

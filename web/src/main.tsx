@@ -21,6 +21,8 @@ createRoot(document.getElementById('root')!).render(<Root />)
 // which is one tap away, in the background.
 const idle = (fn: () => void) => { const w = (window as any).requestIdleCallback; if (w) w(fn, { timeout: 3000 }); else window.setTimeout(fn, 1500) }
 idle(() => { fetch(BASE + '/health').catch(() => {}); void import('./market') })
+// KENZ-PUSH: the service worker is registered quietly; without it a notification cannot arrive
+idle(() => { void import('./push').then((m) => m.registerSW()) })
 
 import { startI18nPass } from './kz-i18n'
 startI18nPass()

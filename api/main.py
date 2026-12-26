@@ -5,7 +5,7 @@ from typing import Literal, Optional
 import base64
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
@@ -1071,7 +1071,7 @@ def remove_cart(cid: int, b: m.User = Depends(buyer), db: Session = Depends(get_
 
 
 @app.post("/checkout", status_code=201)
-def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends(get_db)):
+def checkout(body: CheckoutIn, background: BackgroundTasks, b: m.User = Depends(buyer), db: Session = Depends(get_db)):
     """Cash on delivery. One order per store, stock goes down automatically."""
     cart = db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)).all()
     if not cart:
@@ -1135,6 +1135,11 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
         db.commit()
     except HTTPException:
         db.rollback(); raise
+    # KENZ-PUSH: a new order is the one thing a merchant wants to hear about at once
+    for o in orders:
+        people = _push.store_people(db, o.store_id)
+        if people:
+            background.add_task(_push.notify_users, people, "طلب جديد في متجرك", f"طلب #{o.id}", "/")
     return {"orders": [order_out(db, o) for o in orders]}
 
 
@@ -1248,7 +1253,7 @@ def order_read(oid: int, user: m.User = Depends(current_user), db: Session = Dep
 
 
 @app.post("/orders/{oid}/messages", status_code=201)
-def send_order_message(oid: int, body: MsgIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+def send_order_message(oid: int, body: MsgIn, background: BackgroundTasks, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
     """A message in the thread: text, a picture, a voice note or a short video.
 
     KENZ-CHAT-FILES: the bytes ride in the same row as a data URL, the way every other picture in this
@@ -1278,6 +1283,15 @@ def send_order_message(oid: int, body: MsgIn, user: m.User = Depends(current_use
     msg = m.OrderMessage(order_id=o.id, user_id=user.id, role=role, body=text,
                          kind=kind, file=(data if kind != "text" else ""))
     db.add(msg); db.commit()
+    # KENZ-PUSH: the other side of this thread hears about it, without the words: a lock screen is not
+    # the place for a customer's message. The sender is never notified about their own message.
+    if role == "buyer":
+        targets = _push.store_people(db, o.store_id)
+    else:
+        targets = [o.customer_id] if o.customer_id else []
+    if targets:
+        background.add_task(_push.notify_users, targets, "رسالة جديدة" if role == "buyer" else "رسالة جديدة على طلب",
+                            f"طلب #{o.id}", f"/?chat={o.id}")
     return {"id": msg.id, "role": role, "body": msg.body, "kind": msg.kind,
             "has_file": bool(msg.file), "created_at": msg.created_at.isoformat(), "mine": True}
 
@@ -1432,4 +1446,6 @@ from scan import router as _scan_router  # noqa: E402
 app.include_router(_scan_router)
 import team as _team  # noqa: E402
 app.include_router(_team.router)
+import push as _push  # KENZ-PUSH
+app.include_router(_push.router)
 _team.install(app)

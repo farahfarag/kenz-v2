@@ -1,0 +1,16 @@
+{
+  "name": "Kenz",
+  "short_name": "Kenz",
+  "description": "متجرك، سوقك، وأرقامك في مكان واحد",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f4effc",
+  "theme_color": "#8b5cf6",
+  "icons": [
+    { "src": "/kenz-icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/kenz-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
