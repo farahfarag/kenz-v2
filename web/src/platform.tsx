@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, ownerKey } from './api'
 import { egp2, imgSrc, DaysPicker, daysLabel } from './shared'
+import { createPortal } from 'react-dom'
 import { useLang } from './i18n'
 import { Icon } from './theme'
 
@@ -97,6 +98,10 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
   const [proof, setProof] = useState<{ id: number; image: string } | null>(null)
   // KENZ-WIPE-MARKET: the one button that empties the market of test data
   const [wipeWord, setWipeWord] = useState(''); const [wipeBusy, setWipeBusy] = useState(false)
+  // KENZ-STORE-DELETE: one store at a time, behind that store's own name
+  const [del, setDel] = useState<{ id: number; name: string } | null>(null)
+  const [delWord, setDelWord] = useState(''); const [delBusy, setDelBusy] = useState(false)
+  const [delMsg, setDelMsg] = useState('')
   const [wipeMsg, setWipeMsg] = useState(''); const [wipeOk, setWipeOk] = useState(false)
   const [busy, setBusy] = useState('')
   // KENZ-SETTLE-ACCOUNT: where the merchants send the commission - her own number, saved on the server
@@ -117,6 +122,21 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       setPwCur(''); setPwNew(''); setPwNew2(''); setPwOk(true)
       setPwMsg(t('اتغيرت كلمة سر اللوحة. أي لوحة مفتوحة على جهاز تاني اتقفلت.', 'The panel password was changed. Any panel open elsewhere is locked.'))
     } catch (x) { setPwMsg((x as Error).message) } finally { setPwBusy(false) }
+  }
+
+  // KENZ-STORE-DELETE: the name is checked again on the server; this only keeps the button honest
+  async function doDeleteStore() {
+    if (!del) return
+    setDelMsg('')
+    if (delWord.trim() !== del.name.trim()) { setDelMsg(t('اكتب اسم المتجر بالظبط', 'Type the store name exactly')); return }
+    setDelBusy(true)
+    try {
+      const r = await api<{ deleted: Record<string, number> }>(`/platform/stores/${del.id}/delete`, 'POST', { confirm: delWord.trim() })
+      const n = Object.values(r.deleted || {}).reduce((a, b) => a + b, 0)
+      setDel(null); setDelWord(''); setPick(null); setEditStore(null)
+      setDelMsg(''); setCfgMsg(t(`اتمسح ${n} صف. المتجر خرج من السوق.`, `${n} rows deleted. The store is gone.`))
+      load()
+    } catch (e) { setDelMsg((e as Error).message) } finally { setDelBusy(false) }
   }
 
   // KENZ-WIPE-MARKET: the typed word is checked again on the server; this only keeps the button honest
@@ -331,6 +351,11 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
                   <b>{s.name}</b>
                 </button>
                 <small>{s.owner_email} · {s.plan}{s.blocked ? ' · ' + t('واقف لحد السداد', 'stopped until paid') : ''}</small>
+                <button type="button" className="kz-store-del" title={t('مسح المتجر', 'Delete this store')}
+                  aria-label={t('مسح المتجر', 'Delete this store')}
+                  onClick={(e) => { e.stopPropagation(); setDel({ id: s.id, name: s.name }); setDelWord(''); setDelMsg('') }}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
+                </button>
               </span>
               <span className="num"><span className="kz-mlbl">{t('الطلبات', 'Orders')}</span>{s.orders_counted}</span>
               <span className="num"><span className="kz-mlbl">{t('المبيعات', 'Sales')}</span>{egp2(s.sales)}</span>
@@ -401,6 +426,25 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       </button>
       {wipeMsg && <div className={wipeOk ? 'ok' : 'err'}>{wipeMsg}</div>}
     </div>
+
+    {del && createPortal(<div className="modal" onClick={() => setDel(null)}>
+      <div className="sheet dlg kz-del-store" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <h3>{t('مسح متجر', 'Delete a store')}: {del.name}</h3>
+        <p>{t('ده بيمسح المتجر وكل حاجة عليه: منتجاته، طلباته، شاتاته، مصاريفه، كوبوناته، وتسوياته. المتاجر التانية مش بتتأثر، وحساب صاحب المتجر وباقته بيفضلوا زي ما هما.',
+          'This deletes the store and everything on it: its products, orders, chats, expenses, coupons and settlements. The other stores are not touched, and the owner’s account and plan stay as they are.')}</p>
+        <p className="muted">{t('مفيش رجوع بعد كده.', 'This cannot be undone.')}</p>
+        <label className="kz-wipe-ask">{t('اكتب اسم المتجر عشان الزرار يفتح', 'Type the store name to unlock the button')}
+          <input value={delWord} onChange={(e) => setDelWord(e.target.value)} dir="auto" placeholder={del.name} />
+        </label>
+        <div className="kz-cf-acts">
+          <button type="button" className="kz-cf-no" onClick={() => setDel(null)}>{t('إلغاء', 'Cancel')}</button>
+          <button type="button" className="kz-cf-yes" disabled={delBusy || delWord.trim() !== del.name.trim()} onClick={doDeleteStore}>
+            {delBusy ? t('بيتمسح…', 'Deleting…') : t('امسح المتجر', 'Delete the store')}
+          </button>
+        </div>
+        {delMsg && <div className="err">{delMsg}</div>}
+      </div>
+    </div>, document.body)}
 
     {proof && <div className="kz-zoom" role="dialog" aria-modal="true" onClick={() => setProof(null)}>
       <img src={imgSrc(proof.image)} alt={t('صورة التحويل', 'Transfer receipt')} onClick={(e) => e.stopPropagation()} />

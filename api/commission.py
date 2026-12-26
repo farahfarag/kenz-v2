@@ -20,6 +20,7 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import delete, inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from db import engine, get_db
@@ -316,6 +317,58 @@ def save_pay_accounts(body: PayAccountsIn, user: m.User = Depends(require_owner)
     return settle.set_pay_accounts(db, body.instapay, body.vodafone, body.whatsapp)
 
 
+# ---------- KENZ-STORE-DELETE ----------
+class StoreDeleteIn(BaseModel):
+    confirm: str = ""
+
+
+@router.post("/platform/stores/{sid}/delete")
+def delete_one_store(sid: int, body: StoreDeleteIn, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """Remove ONE store and everything that hangs off it, and leave every other store alone.
+
+    The word is the store's own name, typed exactly, because a store is not something to delete by
+    accident. Children go before the row they point at - Neon enforces the keys - and the whole thing
+    is one transaction: either the store is gone completely or nothing moved."""
+    from team import StoreMember, PlanPayment
+    st = db.get(m.Store, sid)
+    if not st:
+        raise HTTPException(404, "المتجر مش موجود")
+    if (body.confirm or "").strip() != (st.name or "").strip():
+        raise HTTPException(400, "اسم المتجر مش مطابق. اكتبه بالظبط عشان يتمسح.")
+    name = st.name
+    order_ids = [o.id for o in db.scalars(select(m.Order).where(m.Order.store_id == sid)).all()]
+    product_ids = [p.id for p in db.scalars(select(m.Product).where(m.Product.store_id == sid)).all()]
+    deleted = {}
+    try:
+        if order_ids:
+            deleted["order_messages"] = int(db.execute(delete(m.OrderMessage)
+                .where(m.OrderMessage.order_id.in_(order_ids))).rowcount or 0)
+            deleted["chat_reads"] = int(db.execute(delete(m.ChatRead)
+                .where(m.ChatRead.order_id.in_(order_ids))).rowcount or 0)
+            deleted["order_items"] = int(db.execute(delete(m.OrderItem)
+                .where(m.OrderItem.order_id.in_(order_ids))).rowcount or 0)
+            deleted["orders"] = int(db.execute(delete(m.Order)
+                .where(m.Order.id.in_(order_ids))).rowcount or 0)
+        if product_ids:
+            deleted["cart_items"] = int(db.execute(delete(m.CartItem)
+                .where(m.CartItem.product_id.in_(product_ids))).rowcount or 0)
+            deleted["stock_movements"] = int(db.execute(delete(m.StockMovement)
+                .where(m.StockMovement.product_id.in_(product_ids))).rowcount or 0)
+            deleted["products"] = int(db.execute(delete(m.Product)
+                .where(m.Product.id.in_(product_ids))).rowcount or 0)
+        deleted["expenses"] = int(db.execute(delete(m.Expense).where(m.Expense.store_id == sid)).rowcount or 0)
+        deleted["coupons"] = int(db.execute(delete(m.Coupon).where(m.Coupon.store_id == sid)).rowcount or 0)
+        deleted["settlements"] = int(db.execute(delete(m.Settlement).where(m.Settlement.store_id == sid)).rowcount or 0)
+        deleted["plan_payments"] = int(db.execute(delete(PlanPayment).where(PlanPayment.store_id == sid)).rowcount or 0)
+        deleted["team"] = int(db.execute(delete(StoreMember).where(StoreMember.store_id == sid)).rowcount or 0)
+        deleted["stores"] = int(db.execute(delete(m.Store).where(m.Store.id == sid)).rowcount or 0)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "المتجر ما اتمسحش. في حاجة لسه مربوطة بيه، ومحتاجة تتشال الأول.")
+    return {"ok": True, "store": name, "deleted": deleted}
+
+
 # ---------- KENZ-WIPE-MARKET ----------
 # Emptying the market of test data, from the owner panel. It is a platform control, not a script:
 # the word is checked here on the server, not only in the page, and the list below is the only
@@ -336,23 +389,35 @@ def wipe_market(body: WipeIn, user: m.User = Depends(require_owner), db: Session
     account and the plan and can open a new store the next minute."""
     if (body.confirm or "").strip() != WIPE_WORD:
         raise HTTPException(400, "التأكيد مش مطابق. اكتب «امسح السوق» بالظبط.")
-    from team import StoreMember
+    from team import StoreMember, PlanPayment
+    # Every table that points at an order or a store has to go before the row it points at, or Neon
+    # refuses the delete. chat_reads points at orders (the read marker the chats inbox keeps) and
+    # plan_payments points at stores (what a merchant paid for a plan): both were missing from the
+    # first version of this list, and the live press answered with a 500 because of it.
     children_first = [
         ("order_messages", m.OrderMessage),
         ("order_items", m.OrderItem),
         ("cart_items", m.CartItem),
         ("stock_movements", m.StockMovement),
+        ("chat_reads", m.ChatRead),
         ("orders", m.Order),
         ("products", m.Product),
         ("expenses", m.Expense),
         ("coupons", m.Coupon),
         ("settlements", m.Settlement),
+        ("plan_payments", PlanPayment),
         ("team", StoreMember),
         ("stores", m.Store),
     ]
     deleted = {}
-    for name, model in children_first:
-        res = db.execute(delete(model))
-        deleted[name] = int(res.rowcount or 0)
-    db.commit()
+    try:
+        for name, model in children_first:
+            res = db.execute(delete(model))
+            deleted[name] = int(res.rowcount or 0)
+        db.commit()
+    except IntegrityError:
+        # a table we do not know about still points at the market. Say so instead of a bare 500, and
+        # leave the database exactly as it was: the transaction rolls back and nothing is half-deleted.
+        db.rollback()
+        raise HTTPException(409, "مفيش حاجة اتمسحت. في بيانات في السوق لسه مربوطة بحاجة تانية، ومحتاجة تتشال الأول.")
     return {"ok": True, "deleted": deleted, "kept": ["accounts", "plans", "settings"]}
