@@ -18,7 +18,7 @@ export const FOOTER_SOCIAL: Record<'instagram' | 'facebook' | 'tiktok', string> 
 }
 // the handle shown as text beside the icon in the footer's contact column
 export const FOOTER_HANDLE: Record<'instagram' | 'facebook' | 'tiktok', string> = {
-  instagram: '@kenz.eg.app',
+  instagram: '',
   facebook: '',
   tiktok: '',
 }
