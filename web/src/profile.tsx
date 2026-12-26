@@ -1,4 +1,4 @@
-import { getLang } from './i18n'
+import { getLang, t } from './i18n'
 import { Icon, LangPill, ThemeSettings } from './theme'
 import { useState } from 'react'
 import { api } from './api'
@@ -53,10 +53,10 @@ export function Profile({ me, onChange, onPlanChanged, highlight, onOpenPanel }:
         password before it opens. Nobody else sees the button, and the server refuses them anyway. */}
     {onOpenPanel && <div className="card kz-owner-entry">
       <div>
-        <h3>لوحة المالكة</h3>
-        <p className="muted">كل المتاجر، كل الطلبات، وعمولة كنز لكل طلب، والتسويات. بتفتح بكلمة سر بتاعتك انتي بس.</p>
+        <h3>{t('لوحة المالكة')}</h3>
+        <p className="muted">{t('كل المتاجر، كل الطلبات، وعمولة كنز لكل طلب، والتسويات. بتفتح بكلمة سر بتاعتك انتي بس.')}</p>
       </div>
-      <button type="button" className="primary" onClick={onOpenPanel}>افتح لوحة المالكة</button>
+      <button type="button" className="primary" onClick={onOpenPanel}>{t('افتح لوحة المالكة')}</button>
     </div>}
     <Subscription highlight={highlight} onChanged={onPlanChanged} />
     <div className="card"><ThemeSettings /></div>

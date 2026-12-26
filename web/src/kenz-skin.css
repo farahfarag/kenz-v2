@@ -1358,3 +1358,60 @@ body:has(.kz-zoom) .kz-zoom-x{position:fixed;z-index:2900}
 .kz-pwrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .kz-pwcard .primary{margin-top:10px}
 @media (max-width:900px){.kz-pwrow{grid-template-columns:minmax(0,1fr)}}
+
+/* KENZ-DRAWER-360: on a narrow phone the menu leaves a readable strip of the page beside it instead of
+   covering everything, and its close control stays visible at both directions. */
+@media (max-width:400px){
+  .app>.mdrawer,.mdrawer{width:min(250px,72vw)}
+  .mdrawer .drawer-head{position:sticky;top:0;z-index:1}
+  .mdrawer .drawer-head .xbtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px}
+}
+
+/* KENZ-DRAWER-X: the close control was pushed out of the drawer head by the long tagline beside it.
+   The head wraps instead, the tagline may shrink, and the close button keeps its own width. */
+.mdrawer .drawer-head{flex-wrap:wrap;row-gap:6px}
+.mdrawer .drawer-head>*{min-width:0}
+.mdrawer .drawer-head .xbtn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px}
+
+/* KENZ-DRAWER-HEAD: the app's drawer head uses .drawer-head while the old rules only styled
+   .mdrawer-head, so it had no layout at all and its close control fell out of sight. */
+.mdrawer>.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 2px 10px}
+.mdrawer>.drawer-head>b{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.mdrawer>.drawer-head .xbtn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
+  border:0;border-radius:10px;background:var(--soft);color:var(--c1);cursor:pointer}
+
+/* KENZ-DRAWER-HEAD: the app's drawer is .app>aside (it never carries .mdrawer), and its close control
+   was inheriting the white-on-white style from the old header, so it was invisible. */
+@media (max-width:860px){
+  .app>aside>.drawer-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:2px 2px 10px}
+  .app>aside>.drawer-head>b{display:inline-flex;align-items:center;gap:8px;min-width:0}
+  .app>aside>.drawer-head .xbtn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
+    border:0;border-radius:10px;background:var(--soft);color:var(--c1);cursor:pointer}
+}
+/* KENZ-DRAWER-360: on a narrow phone the menu leaves a readable strip of the page beside it */
+@media (max-width:400px){ .app>aside{width:min(250px,72vw)!important} }
+
+/* KENZ-BTN-SCALE: one scale for the buttons that do the same kind of job, so nothing in a row is
+   visibly bigger than its neighbour. The hero call to action (.big-btn) stays larger on purpose: it is
+   the screen's main action. */
+:root{--k-btn-h:40px;--k-btn-px:18px;--k-btn-r:11px;--k-btn-fs:14px;--k-btn-h-sm:32px}
+button.primary,.btn.primary,.kz-owner-entry .primary{min-height:var(--k-btn-h);padding:0 var(--k-btn-px);
+  border-radius:var(--k-btn-r);font-size:var(--k-btn-fs);line-height:1.15;font-weight:800}
+.btn-sm{height:var(--k-btn-h-sm);padding:0 12px;border-radius:9px;font-size:12.5px;font-weight:700}
+/* the panel's own control row: the three controls keep one height */
+.kz-plat-lock button{min-height:var(--k-btn-h-sm)}
+/* the owner-panel entry: the card carries it, the button keeps the normal size and does not stretch */
+.kz-owner-entry .primary{width:auto;flex:0 0 auto;align-self:center}
+@media (max-width:900px){ .kz-owner-entry .primary{align-self:flex-start;width:auto} }
+/* rows that pair a primary with a small control line them up on one height */
+.dlg-foot,.kz-th-form,.payline{display:flex;align-items:center;gap:8px}
+
+/* KENZ-LOGO-ONE: one lockup - the same icon size, the same gap and the same breathing room in the
+   sidebar, the market header and the auth screens, in both languages. */
+.logo,.kz-brandh,.mhead .logo{display:inline-flex;align-items:center;gap:9px;font-size:1.15rem;font-weight:800;
+  letter-spacing:-.2px;line-height:1.2;margin:0}
+aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
+.mhead .logo{font-size:1.15rem;gap:9px;padding:0}
+.kz-brandh{justify-content:center;font-size:1.15rem;gap:9px}
+.lb-mark{font-size:1.6rem;font-weight:800;letter-spacing:.5px;line-height:1.1}
+@media (max-width:700px){ .mhead .logo{font-size:1.05rem;gap:8px} }

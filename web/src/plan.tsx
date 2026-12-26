@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FOOTER_EMAIL } from './Assistant'
 import { api } from './api'
+import { t as tr } from './i18n' // KENZ-LANG-SWEEP: the plan cards and the subscribe sheet follow the language
 import { Icon } from './theme'
 import { curLabel } from './shared'
 
@@ -75,15 +76,15 @@ export function PlanCards({ value, onPick, busy, current }: { value: PlanId | nu
       <span className="kz-planhead">
         <span className="kz-planname">{p.name}</span>
         {p.id === current
-          ? <span className="kz-plancur">الحالية</span>
-          : value === p.id && <span className="kz-planon">مختارة</span>}
+          ? <span className="kz-plancur">{tr('الحالية')}</span>
+          : value === p.id && <span className="kz-planon">{tr('مختارة')}</span>}
       </span>
-      <span className="kz-planprice">{PRICES[p.id] ? <>{PRICES[p.id]} <small>ج / شهر</small></> : 'مجاناً'}</span>
-      <small className="kz-planline">{p.line}</small>
-      <ul className="kz-planfeats">{p.feats.map((f) => <li key={f}><i aria-hidden="true">✓</i>{f}</li>)}</ul>
+      <span className="kz-planprice">{PRICES[p.id] ? <>{PRICES[p.id]} <small>{tr('ج.م / شهر')}</small></> : tr('مجاناً')}</span>
+      <small className="kz-planline">{tr(p.line)}</small>
+      <ul className="kz-planfeats">{p.feats.map((f) => <li key={f}><i aria-hidden="true">✓</i>{tr(f)}</li>)}</ul>
     </button>)}
     <div className="kz-planfee">
-      <b>+ {rate ?? 5}%</b> عمولة كنز على كل عملية بيع في السوق. مفيش أي رسوم تانية، والعمولة على سعر المنتجات من غير الشحن.
+      <b>+ {rate ?? 5}%</b> {tr('عمولة كنز على كل عملية بيع في السوق. مفيش أي رسوم تانية، والعمولة على سعر المنتجات من غير الشحن.')}
     </div>
   </div>
 }
@@ -110,12 +111,12 @@ export function SubscribeBox({ plan }: { plan: PlanId }) {
     {!any && <p className="muted">{`الحساب اللي بيتحوّل عليه لسه مش متظبط. كلّمنا على ${FOOTER_EMAIL} ونبعتلك بيانات التحويل، أو حوّل على حساب المتجر اللي في «متجري».`}</p>}
     {any && <>
       <p className="muted">حوّل {price} {curLabel()} على واحد من الحسابين دول، وبعدين ابعتلنا صورة التحويل على واتساب. الباقة بتتفتح بإيد أول ما نشوف التحويل.</p>
-      {info.instapay && <div className="kz-subl-row"><span>إنستاباي</span><b dir="ltr">{info.instapay}</b><b>{price} {curLabel()}</b></div>}
-      {info.vodafone && <div className="kz-subl-row"><span>فودافون كاش</span><b dir="ltr">{info.vodafone}</b><b>{price} {curLabel()}</b></div>}
+      {info.instapay && <div className="kz-subl-row"><span>{tr('إنستاباي')}</span><b dir="ltr">{info.instapay}</b><b>{price} {curLabel()}</b></div>}
+      {info.vodafone && <div className="kz-subl-row"><span>{tr('فودافون كاش')}</span><b dir="ltr">{info.vodafone}</b><b>{price} {curLabel()}</b></div>}
       {wa && <a className="kz-subl-wa" href={wa} target="_blank" rel="noopener noreferrer" onClick={() => setSaid(true)}>
         <svg viewBox="0 0 24 24" width={17} height={17} fill="currentColor" aria-hidden="true"><path d="M12 2a9.9 9.9 0 0 0-8.5 15L2 22l5.2-1.4A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20zm4.5-5.7c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-1.9-1.2 7.2 7.2 0 0 1-1.3-1.7c-.1-.2 0-.3.1-.4l.4-.5.2-.4v-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11 11 0 0 0 4.3 3.8c1.6.6 2.2.7 3 .6a2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .2-1.2z" /></svg> كلّمنا على واتساب — الرسالة جاهزة
       </a>}
-      {said && <div className="muted kz-subl-note">لو الواتساب مفتحش، الرقم مكتوب فوق: ابعت عليه صورة التحويل.</div>}
+      {said && <div className="muted kz-subl-note">{tr('لو الواتساب مفتحش، الرقم مكتوب فوق: ابعت عليه صورة التحويل.')}</div>}
       <div className="muted kz-subl-note">ولو مش عايز واتساب، ابعت صورة التحويل على {FOOTER_EMAIL} — نفس الحاجة.</div>
     </>}
   </div>
@@ -126,7 +127,7 @@ export function PayStep({ plan, busy, onPay, onBack }: { plan: PlanId; busy?: bo
   const [method, setMethod] = useState('instapay')
   const price = PRICES[plan]
   return <div className="kz-pay">
-    <h3>الدفع</h3>
+    <h3>{tr('الدفع')}</h3>
     {/* KENZ-SUBSCRIBE: the real way to subscribe, above the demo that only records a choice */}
     <SubscribeBox plan={plan} />
     <div className="kz-bill">
@@ -141,12 +142,12 @@ export function PayStep({ plan, busy, onPay, onBack }: { plan: PlanId; busy?: bo
         <small>{m.hint}</small>
       </button>)}
     </div>
-    <p className="kz-demo"><Icon name="warn" size={15} /> <b>الدفع هنا تجريبي.</b> مفيش فلوس بتتخصم ومفيش بوابة دفع متوصلة: الزرار بيسجل إنك دفعت وبأي طريقة، وبس. الباقة بتتفتح على طول عشان تجرب المتجر.</p>
+    <p className="kz-demo"><Icon name="warn" size={15} /> <b>{tr('الدفع هنا تجريبي.')}</b> مفيش فلوس بتتخصم ومفيش بوابة دفع متوصلة: الزرار بيسجل إنك دفعت وبأي طريقة، وبس. الباقة بتتفتح على طول عشان تجرب المتجر.</p>
     <div className="row kz-payact">
       {/* KENZ-DEMO-PAY: the button stays so the flow can be judged end to end, and it says on its face
           that no money moves. The note above it says the same thing in a sentence. */}
       <button className="primary" disabled={busy} onClick={() => onPay(method)}>{busy ? '...' : `سجّل إنك دفعت ${price} ${curLabel()} · تجريبي`}</button>
-      {onBack && <button type="button" disabled={busy} onClick={onBack}>رجوع</button>}
+      {onBack && <button type="button" disabled={busy} onClick={onBack}>{tr('رجوع')}</button>}
     </div>
   </div>
 }
@@ -158,10 +159,10 @@ export function PlanStep({ onDone }: { onDone: (plan: PlanId, method: string | n
   const [paying, setPaying] = useState(false)
   const free = picked === 'free'
   return <div className="card kz-onboard">
-    <h2>اختر باقتك</h2>
-    <p className="muted">الباقة هي اللي بتحدد المتجر بيشتغل إزاي. تقدر تغيرها في أي وقت من الإعدادات.</p>
+    <h2>{tr('اختر باقتك')}</h2>
+    <p className="muted">{tr('الباقة هي اللي بتحدد المتجر بيشتغل إزاي. تقدر تغيرها في أي وقت من الإعدادات.')}</p>
     <PlanCards value={picked} onPick={(p) => { setPicked(p); setPaying(false) }} />
-    {!picked && <p className="muted kz-hint">اختر باقة الأول عشان نكمل.</p>}
+    {!picked && <p className="muted kz-hint">{tr('اختر باقة الأول عشان نكمل.')}</p>}
     {picked && !paying && <div className="row kz-payact">
       <button className="primary" onClick={() => (free ? onDone('free', null) : setPaying(true))}>
         {free ? 'كمّل من غير دفع' : `كمّل للدفع · ${PRICES[picked]} ${curLabel()}`}
@@ -201,22 +202,22 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
     if (p === 'free') { setPaying(false); void commit('free', null) } else setPaying(true)
   }
 
-  if (!t) return <div className="card"><h3>الاشتراك</h3>{err ? <div className="err">{err}</div> : <p className="muted">بيحمل...</p>}</div>
+  if (!t) return <div className="card"><h3>{tr('الاشتراك')}</h3>{err ? <div className="err">{err}</div> : <p className="muted">{tr('بيحمل...')}</p>}</div>
 
   return <div className={'card kz-sub' + (highlight ? ' kz-flash' : '')}>
     <div className="kz-subhead">
       <div>
-        <h3>الاشتراك</h3>
+        <h3>{tr('الاشتراك')}</h3>
         <p className="muted">أنت على باقة <b>{planName(t.plan)}</b>{PRICES[t.plan] ? ` · ${PRICES[t.plan]} ${curLabel()} في الشهر` : ' · مجاناً'}.</p>
       </div>
       <span className="kz-chip">{planName(t.plan)}</span>
     </div>
 
     {!t.is_owner
-      ? <p className="muted">الباقة دي صاحب المتجر بس اللي تغيّرها. أنت شغال على المتجر ده بصلاحياتك.</p>
+      ? <p className="muted">{tr('الباقة دي صاحب المتجر بس اللي تغيّرها. أنت شغال على المتجر ده بصلاحياتك.')}</p>
       : <>
         <PlanCards value={picked} onPick={pick} busy={busy} current={t.plan} />
-        {!paying && <p className="muted kz-hint">دوس على أي باقة تانية لتغيير الاشتراك. التغيير بيسري على المتجر على طول.</p>}
+        {!paying && <p className="muted kz-hint">{tr('دوس على أي باقة تانية لتغيير الاشتراك. التغيير بيسري على المتجر على طول.')}</p>}
         {picked && paying && <PayStep plan={picked} busy={busy} onPay={(m) => commit(picked, m)} onBack={() => { setPaying(false); setPicked(t.plan) }} />}
         {t.last_payment && <p className="muted kz-last">آخر دفعة: {planName(t.last_payment.plan)} · {t.last_payment.amount} {curLabel()} · {METHOD_AR[t.last_payment.method] ?? t.last_payment.method} · {t.last_payment.at.slice(0, 10)}</p>}
       </>}

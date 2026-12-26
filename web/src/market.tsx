@@ -73,7 +73,7 @@ function contactHref(p: string, v: string, msg = '') {
 
 function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: string) => void }) {
   // the row is always there, even with one colour: that is what keeps every card the same height
-  if (!p.colors?.length) return <div className="sw"><span className="sw-none">لون واحد</span></div>
+  if (!p.colors?.length) return <div className="sw"><span className="sw-none">{t('لون واحد')}</span></div>
   return <div className="sw">{value ? <span className="sw-val">{value}</span> : null}{p.colors.map((c) => <button key={c.name} type="button" title={c.name} aria-label={c.name} className={'dot' + (c.name === value ? ' on' : '')} style={{ background: c.hex }} onClick={(e) => { e.stopPropagation(); onPick(c.name) }} />)}</div>
 }
 
@@ -216,7 +216,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const searching = q.trim().length > 0
   const storeCard = (st: StoreHit) => <button key={st.slug} type="button" className="scard" onClick={() => { setQ(''); setBrowse('products'); setStore(st.slug) }}>
     {st.logo_url ? <img className="logo-prev" src={st.logo_url} alt="" loading="lazy" decoding="async" /> : <span className="logo-prev"><Icon name="shop" size={22} /></span>}
-    <span className="scard-t"><b>{st.name}</b><span>{st.product_count} منتج متاح</span></span>
+    <span className="scard-t"><b>{st.name}</b><span>{st.product_count} {t('منتج متاح')}</span></span>
   </button>
   const storeGrid = (list: StoreHit[]) => <div className="sgrid">{list.map(storeCard)}</div>
   const cardOf = (p: P, i: number) => <div key={p.id} className={'pcard' + (qOf(p) <= 0 ? ' soldout' : '')} style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
@@ -292,7 +292,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         <div className="kick"><BrandLine /></div>{/* KENZ-BRANDLINE: above the banner, on every market view */}
         {info ? <div className="store-head">
           {info.logo_url ? <img className="logo-prev" src={info.logo_url} alt="" loading="lazy" decoding="async" /> : <div className="logo-prev"><Icon name="shop" size={30} /></div>}
-          <div style={{ flex: 1 }}><h2>{info.name}</h2><p>{info.description || 'متجر على Kenz'}</p><p>{info.product_count} منتج متاح</p>
+          <div style={{ flex: 1 }}><h2>{info.name}</h2><p>{info.description || 'متجر على Kenz'}</p><p>{info.product_count} {t('منتج متاح')}</p>
             {info.contacts?.length ? <div className="kz-socials">{info.contacts.map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}</div> : null}
             <StoreShare name={info.name} slug={store} />
           </div>

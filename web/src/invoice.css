@@ -1,3 +1,5 @@
+/* KENZ-THEME-ALL: the sheet uses the theme's two colours (Ocean, Warm or the default), never a fixed purple. */
+:root{--c1:#7c3aed;--c2:#db2777}
 /* KENZ-INVOICE: the A4 sheet that prints. On screen it is a card; in print the toolbar disappears.
    KENZ-INVOICE-2: room to breathe - one block per subject, real spacing between them, nothing squeezed. */
 * { box-sizing: border-box; }
@@ -8,7 +10,7 @@ body { margin: 0; background: #f1f5f9; font-family: "Segoe UI", Tahoma, system-u
 /* toolbar (screen only) */
 .inv-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 18px; font-size: .82rem; color: #475569; }
 .inv-btn { border: 0; border-radius: 11px; padding: 11px 20px; font: inherit; font-weight: 800; color: #fff; cursor: pointer;
-  background: linear-gradient(90deg, #7c3aed, #db2777); box-shadow: 0 4px 14px #7c3aed33; }
+  background: linear-gradient(90deg, var(--c1,#7c3aed), var(--c2,#db2777)); box-shadow: 0 4px 14px color-mix(in srgb, var(--c1,#7c3aed) 30%, transparent); }
 .inv-btn:disabled { opacity: .5; cursor: default; }
 .inv-err { background: #fee2e2; color: #991b1b; border-radius: 12px; padding: 14px 16px; font-weight: 700; }
 
@@ -20,12 +22,12 @@ body { margin: 0; background: #f1f5f9; font-family: "Segoe UI", Tahoma, system-u
   padding-bottom: 22px; border-bottom: 2px solid #ede9fe; }
 .inv-store { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .inv-store img, .inv-logo-ph { width: 62px; height: 62px; border-radius: 14px; object-fit: cover; background: #f3ecff; flex: 0 0 auto; }
-.inv-logo-ph { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.6rem; color: #7c3aed; }
+.inv-logo-ph { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.6rem; color: var(--c1,#7c3aed); }
 .inv-store-t b { display: block; font-size: 1.22rem; line-height: 1.35; }
 .inv-store-t span { display: block; margin-top: 4px; font-size: .85rem; color: #64748b; line-height: 1.6; }
 .inv-title { text-align: end; flex: 0 0 auto; }
 .inv-title h1 { margin: 0 0 6px; font-size: 1.75rem; letter-spacing: -.01em; }
-.inv-no { font-weight: 800; color: #7c3aed; font-size: 1.12rem; }
+.inv-no { font-weight: 800; color: var(--c1,#7c3aed); font-size: 1.12rem; }
 .inv-date { font-size: .85rem; color: #64748b; margin-top: 4px; }
 
 /* customer + order */

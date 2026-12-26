@@ -118,6 +118,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   const [peekStore, setPeekStore] = useState('')
   const [me, setMe] = useState<MeT | null>(null)
   const [navOpen, setNavOpen] = useState(false)
+  const lang = useLang() // KENZ-LANG-SWEEP: the whole app follows the language's direction, not a fixed right-to-left
   const [who, setWho] = useState<{ plan: string; role: string; caps: string[]; platform_owner?: boolean } | null>(null)
   const [flash, setFlash] = useState(false)
   const loadWho = () => api<{ plan: string; role: string; caps: string[]; platform_owner?: boolean }>('/team/whoami').then(setWho).catch(() => {})
@@ -163,7 +164,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   // a person's permissions hide a screen; a plan shows it locked. Those are different things.
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
   const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
-  return <div className={'app' + (navOpen ? ' nav-open' : '')} dir="rtl">
+  return <div className={'app' + (navOpen ? ' nav-open' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
     <div className="mbar">
       <button className="mburger" aria-label="القائمة" aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -257,11 +258,11 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
       <div className="dlg-foot"><button type="button" onClick={() => setDetail(null)}>إغلاق</button></div>
     </div></div>}
     <div className="kpis">
-      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('sales')}><i className="ic blue"><Icon name="cart" size={22} /></i><div><b><Count to={sum.sales} suffix=" ج" /></b><span>إجمالي المبيعات</span></div></div>
+      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('sales')}><i className="ic blue"><Icon name="cart" size={22} /></i><div><b><Count to={sum.sales} suffix={' ' + curLabel()} /></b><span>إجمالي المبيعات</span></div></div>
       <div className="kpi click" role="button" tabIndex={0} onClick={() => go('orders')}><i className="ic purple"><Icon name="box" size={22} /></i><div><b><Count to={sum.orders} /></b><span>عدد الطلبات</span></div></div>
       {/* KENZ-PROFIT-BASIC: the number itself is on every plan now. What stays on PRO is the day by day
           breakdown, the margin card, the 14 day chart and Kenz Intelligence. */}
-      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix=" ج" /></b><span>صافي الربح</span></div></div>
+      <div className="kpi click" role="button" tabIndex={0} onClick={() => setDetail('profit')}><i className="ic green"><Icon name="trend" size={22} /></i><div><b><Count to={sum.net_profit} suffix={' ' + curLabel()} /></b><span>صافي الربح</span></div></div>
     </div>
     <div className="two kz-two">
       <WeeklyCard />
@@ -387,32 +388,32 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
-          <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
-          <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
+          <label>{t('بيانات استلام العربون (إنستاباي أو فودافون كاش)')}<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
+          <label>{t('نسبة العربون %')}<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
         {/* KENZ-TRANSFER: the buyer sends the money here, then uploads the receipt */}
-        {f.payment_methods.includes('instapay') && <label>حساب إنستاباي اللي العميل يحوّل عليه (الرقم أو الـ IPA)
+        {f.payment_methods.includes('instapay') && <label>{t('حساب إنستاباي اللي العميل يحوّل عليه (الرقم أو الـ IPA)')}
           <input value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
-        {f.payment_methods.includes('vodafone') && <label>رقم فودافون كاش اللي العميل يحوّل عليه
+        {f.payment_methods.includes('vodafone') && <label>{t('رقم فودافون كاش اللي العميل يحوّل عليه')}
           <input value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
-        {(f.payment_methods.includes('instapay') || f.payment_methods.includes('vodafone')) && <div className="muted">العميل بيشوف الرقم ده والمبلغ بالظبط في السلة، بيحوّل، وبيرفع صورة التحويل. الطلب بيفضل «مستني تأكيد المبلغ» لحد ما تأكدي انتي إن الفلوس وصلت.</div>}
-        {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
+        {(f.payment_methods.includes('instapay') || f.payment_methods.includes('vodafone')) && <div className="muted">{t('العميل بيشوف الرقم ده والمبلغ بالظبط في السلة، بيحوّل، وبيرفع صورة التحويل. الطلب بيفضل «مستني تأكيد المبلغ» لحد ما تأكدي انتي إن الفلوس وصلت.')}</div>}
+        {f.payment_methods.length === 0 && <div className="err">{t('اختر طريقة دفع واحدة على الأقل')}</div>}
       </div>
       {/* KENZ-SHIPPING: the seller prices delivery here, and the buyer sees the same number in the cart */}
       <div className="card">
-        <div className="card-head"><h4 className="card-t">الشحن والتوصيل</h4></div>
-        <p className="muted">سعر الشحن بيظهر للعميل في السلة قبل ما يدفع، وبيتسجل على الطلب نفسه. الفلوس بتتحصّل من العميل عند الاستلام، مش من كنز.</p>
-        <label>سعر الشحن للطلب (ج)<input type="number" min={0} max={2000} step="0.5" dir="ltr" value={f.shipping_fee}
+        <div className="card-head"><h4 className="card-t">{t('الشحن والتوصيل')}</h4></div>
+        <p className="muted">{t('سعر الشحن بيظهر للعميل في السلة قبل ما يدفع، وبيتسجل على الطلب نفسه. الفلوس بتتحصّل من العميل عند الاستلام، مش من كنز.')}</p>
+        <label>{t('سعر الشحن للطلب (ج)')}<input type="number" min={0} max={2000} step="0.5" dir="ltr" value={f.shipping_fee}
           onChange={(e) => setF({ ...f, shipping_fee: Number(e.target.value) })} /></label>
-        <label>شحن مجاني للطلبات فوق (ج) — سيبها 0 لو مش عايز
+        <label>{t('شحن مجاني للطلبات فوق (ج) — سيبها 0 لو مش عايز')}
           <input type="number" min={0} step="10" dir="ltr" value={f.free_shipping_over}
             onChange={(e) => setF({ ...f, free_shipping_over: Number(e.target.value) })} /></label>
-        <div className="muted">العميل بيختار المحافظة ويكتب العنوان بالتفصيل في السلة، والاتنين بيتسجلوا على الطلب. والفلوس بتتحصل من العميل عند الاستلام، مش من كنز.</div>
+        <div className="muted">{t('العميل بيختار المحافظة ويكتب العنوان بالتفصيل في السلة، والاتنين بيتسجلوا على الطلب. والفلوس بتتحصل من العميل عند الاستلام، مش من كنز.')}</div>
         <button type="button" className="btn-sm kz-zones-toggle" onClick={() => setZonesOpen((v) => !v)}>
-          {zonesOpen ? 'إخفاء أسعار المحافظات' : `سعر لكل محافظة (${Object.keys(zones).filter((k) => zones[k].trim() !== '').length || 'كلهم بنفس السعر'})`}
+          {zonesOpen ? t('إخفاء أسعار المحافظات') : `${t('سعر لكل محافظة')} (${Object.keys(zones).filter((k) => zones[k].trim() !== '').length || t('كلهم بنفس السعر')})`}
         </button>
         {zonesOpen && <div className="kz-zones">
-          <p className="muted">حط سعر للمحافظات اللي بتختلف عندك، وسيب الباقي فاضي عشان ياخد سعر الشحن اللي فوق. الفاضي = السعر اللي فوق.</p>
+          <p className="muted">{t('حط سعر للمحافظات اللي بتختلف عندك، وسيب الباقي فاضي عشان ياخد سعر الشحن اللي فوق. الفاضي = السعر اللي فوق.')}</p>
           <div className="kz-zone-grid">
             {GOVERNORATES.map((g) => <label key={g} className={'kz-zone' + (zones[g]?.trim() ? ' on' : '')}>
               <span>{g}</span>
@@ -423,8 +424,8 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
         </div>}
       </div>
       <div className="card">
-        <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
-        <p className="muted">اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.</p>
+        <div className="card-head"><h4 className="card-t">{t('حسابات التواصل')}</h4></div>
+        <p className="muted">{t('اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.')}</p>
         <div className="kz-ct-list">
           {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
             <b>{x.label}</b>
@@ -516,18 +517,18 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
-          <label>بيانات استلام العربون (إنستاباي أو فودافون كاش)<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
-          <label>نسبة العربون %<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
+          <label>{t('بيانات استلام العربون (إنستاباي أو فودافون كاش)')}<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
+          <label>{t('نسبة العربون %')}<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
-        {f.payment_methods.includes('instapay') && <label>حساب إنستاباي اللي العميل يحوّل عليه
+        {f.payment_methods.includes('instapay') && <label>{t('حساب إنستاباي اللي العميل يحوّل عليه')}
           <input value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
-        {f.payment_methods.includes('vodafone') && <label>رقم فودافون كاش اللي العميل يحوّل عليه
+        {f.payment_methods.includes('vodafone') && <label>{t('رقم فودافون كاش اللي العميل يحوّل عليه')}
           <input value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
-        {f.payment_methods.length === 0 && <div className="err">اختر طريقة دفع واحدة على الأقل</div>}
+        {f.payment_methods.length === 0 && <div className="err">{t('اختر طريقة دفع واحدة على الأقل')}</div>}
       </div>
       <div className="card">
-        <div className="card-head"><h4 className="card-t">حسابات التواصل</h4></div>
-        <p className="muted">اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.</p>
+        <div className="card-head"><h4 className="card-t">{t('حسابات التواصل')}</h4></div>
+        <p className="muted">{t('اللي تكتبه هنا بيظهر للمشتري في صفحة متجرك، ورقم الواتساب بيبان كزرار في صفحة المنتج. سيبه فاضي لو مش عايز تظهره.')}</p>
         <div className="kz-ct-list">
           {CONTACT_FIELDS.map((x) => <label key={x.k} className={'kz-ct' + ((ct[x.k] ?? '').trim() ? ' on' : '')}>
             <b>{x.label}</b>
@@ -631,7 +632,7 @@ function Products() {
   return <section>
     <div className="bar"><h3 className="bar-t">المنتجات <span className="cnt">{items.length}</span></h3>
       <div className="acts">
-        <button className="btn-sm" onClick={() => setScanOpen((v) => !v)}>{scanOpen ? 'إلغاء الاستيراد' : 'استورد من لينك أو صورة'}</button>
+        <button className="btn-sm" onClick={() => setScanOpen((v) => !v)}>{scanOpen ? t('إلغاء الاستيراد') : t('استورد من لينك أو صورة')}</button>
         <button className="primary" onClick={() => { setForm(empty); setOpen(!open) }}>{open ? 'إلغاء' : '+ منتج جديد'}</button>
       </div></div>
     {scanOpen && <div className="card kz-scan">
@@ -679,7 +680,7 @@ function Products() {
       ? <Empty icon="box" title="لسه مفيش منتجات" text="أول منتج بتضيفه هو اللي هيظهر في السوق لعملائك، ومعه الكمية والسعر."
           action={<button className="primary" onClick={() => { setForm(empty); setOpen(true) }}>+ ضيف أول منتج</button>} />
       : <div className="tbl tbl-prod">
-        <div className="tbl-h"><span>المنتج</span><span>سعر البيع</span><span>التكلفة</span><span>المخزون</span><span>إجراءات</span></div>
+        <div className="tbl-h"><span>{t('المنتج')}</span><span>{t('سعر البيع')}</span><span>{t('التكلفة')}</span><span>{t('المخزون')}</span><span>{t('إجراءات')}</span></div>
         {items.map((p) => {
           const src = p.image_url || p.colors?.[0]?.image_url || ''
           return <div key={p.id} className="tbl-r">
@@ -832,7 +833,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
       ? <Empty icon="list" title={filter ? `مفيش طلبات ${STATUS[filter]}` : 'لسه مفيش طلبات'} text="الطلبات اللي بتجيلك من السوق، أو اللي بتسجّلها بنفسك، بتظهر هنا بكل تفاصيلها."
           action={canCreate ? <button className="primary" onClick={() => setOpen(true)}>+ سجّل طلب</button> : undefined} />
       : <div className="tbl tbl-ord">
-        <div className="tbl-h"><span>الطلب</span><span>العميل</span><span>المصدر</span><span>الإجمالي</span><span>الحالة</span><span>الدفع</span><span>إجراءات</span></div>
+        <div className="tbl-h"><span>{t('الطلب')}</span><span>{t('العميل')}</span><span>{t('المصدر')}</span><span>{t('الإجمالي')}</span><span>{t('الحالة')}</span><span>{t('الدفع')}</span><span>{t('إجراءات')}</span></div>
         {orders.map((o) => <div key={o.id} className="tbl-r kz-ord-row" role="button" tabIndex={0}
           onClick={() => setDetail(o)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o) } }}>
@@ -893,7 +894,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
               Nothing of hers is suspended, and the amount stays owed until the money is confirmed. */}
           {st.blocked && <div className="kz-stop">
             <b>{t('المتجر واقف عن استقبال طلبات جديدة لحد ما التسوية تتسدد')}</b>
-            <span>{t(`عليك ${egp2(st.owed)}. أول ما كنز تأكد إن الفلوس وصلت، الطلبات ترجع زي ما كانت. مفيش حاجة اتوقفت غير استقبال الطلبات.`)}</span>
+            <span>{t('عليك')} {egp2(st.owed)}. {t('أول ما كنز تأكد إن الفلوس وصلت، الطلبات ترجع زي ما كانت. مفيش حاجة اتوقفت غير استقبال الطلبات.')}</span>
           </div>}
           <div className="kz-set-tiles">
             <div className="kz-set-tile"><b>{egp2(st.today)}</b><span>{t('عمولة النهاردة')}</span></div>
@@ -921,8 +922,8 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           {(st.owed > 0 || st.points.some((p) => p.status === 'due')) && <div className="kz-set-pay">
             <b>{t('تحوّل المبلغ على')}</b>
             {st.pay.set ? <div className="kz-set-pay-acc">
-                {st.pay.vodafone && <span dir="ltr"><b>فودافون كاش:</b> {st.pay.vodafone}</span>}
-                {st.pay.instapay && <span dir="ltr"><b>إنستاباي:</b> {st.pay.instapay}</span>}
+                {st.pay.vodafone && <span dir="ltr"><b>{t('فودافون كاش:')}</b> {st.pay.vodafone}</span>}
+                {st.pay.instapay && <span dir="ltr"><b>{t('إنستاباي:')}</b> {st.pay.instapay}</span>}
               </div>
               : <span className="muted">{t('رقم التحويل لسه مش متحدد من إدارة كنز. كلّمهم قبل ما تحوّل.')}</span>}
           </div>}
@@ -975,7 +976,7 @@ function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
     <div className="kz-price-row">
       {PLANS.map((p) => <div key={p.id} className={'kz-price-card' + (p.id === 'pro' ? ' top' : '')}>
         <b className="kz-price-name">{p.name}</b>
-        <span className="kz-price-num">{PRICES[p.id] ? <>{PRICES[p.id]} <small>{ar ? 'ج / شهر' : 'EGP / month'}</small></> : (ar ? 'مجاناً' : 'Free')}</span>
+        <span className="kz-price-num">{PRICES[p.id] ? <>{PRICES[p.id]} <small>{ar ? 'ج.م / شهر' : 'EGP / month'}</small></> : (ar ? 'مجاناً' : 'Free')}</span>
         <span className="kz-price-line">{ar ? p.line : ({ free: 'Start without paying anything', pro: 'When the store starts moving', business: 'More than one person on the store' } as Record<string, string>)[p.id]}</span>
       </div>)}
     </div>

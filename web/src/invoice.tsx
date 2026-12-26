@@ -9,6 +9,12 @@ import './invoice.css'
 const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 const TOKEN = localStorage.getItem('token') || ''
 const LANG = localStorage.getItem('sp_lang') === 'en' ? 'en' : 'ar'
+// KENZ-THEME-ALL: the printed sheet follows the theme she picked in the app (Ocean, Warm or the default)
+try {
+  const th = localStorage.getItem('kz_theme'); const md = localStorage.getItem('kz_mode')
+  if (th) document.documentElement.setAttribute('data-theme', th)
+  if (md) document.documentElement.setAttribute('data-mode', md)
+} catch { /* private mode */ }
 
 type Inv = {
   store: { name: string; slug: string; logo_url: string; description: string; contacts: { p: string; v: string }[]; deposit_info: string; deposit_percent: number }
@@ -43,11 +49,11 @@ const EN: Record<string, string> = {
   empty_addr: 'No address recorded on this order', updated: 'Last update', store_contacts: 'Contact the store',
 }
 const T = LANG === 'en' ? EN : AR
-const PAY_M: Record<string, string> = { cod: LANG === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام', deposit: LANG === 'en' ? 'Deposit' : 'عربون', online: LANG === 'en' ? 'Online (demo)' : 'دفع أونلاين (تجريبي)' }
+const PAY_M: Record<string, string> = { cod: LANG === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام', deposit: LANG === 'en' ? 'Deposit' : 'عربون' }
 const PAY_S: Record<string, string> = { unpaid: LANG === 'en' ? 'Not paid yet' : 'لسه مدفوعش', deposit_pending: LANG === 'en' ? 'Deposit pending' : 'مستني العربون', deposit_received: LANG === 'en' ? 'Deposit received' : 'العربون وصل', paid: LANG === 'en' ? 'Paid' : 'مدفوع' }
 const ST: Record<string, string> = { new: LANG === 'en' ? 'New' : 'جديد', shipped: LANG === 'en' ? 'Shipped' : 'اتشحن', delivered: LANG === 'en' ? 'Delivered' : 'اتسلم', canceled: LANG === 'en' ? 'Canceled' : 'اتلغى' }
 const SRC: Record<string, string> = { website: LANG === 'en' ? 'The website' : 'الموقع', instagram: LANG === 'en' ? 'Instagram' : 'إنستجرام', whatsapp: LANG === 'en' ? 'WhatsApp' : 'واتساب', other: LANG === 'en' ? 'Other' : 'تانية' }
-const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ${LANG === 'en' ? 'EGP' : 'ج'}`
+const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ${LANG === 'en' ? 'EGP' : 'ج.م'}`
 const day = (iso: string) => {
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
   // the isolate marks keep "20 ديسمبر 2026" from flipping around inside the RTL page

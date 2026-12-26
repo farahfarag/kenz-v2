@@ -6,7 +6,9 @@ type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; de
 
 import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
+import { t as tr, useLang } from './i18n' // KENZ-LANG-SWEEP: this screen follows the language switch like the rest
 export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const lang = useLang() // KENZ-LANG-SWEEP: a switch repaints this screen at once
   const [step, setStep] = useState<'id' | 'code' | 'check' | 'ok'>('id')
   const [tab, setTab] = useState<'email' | 'phone'>('email')
   const [ident, setIdent] = useState(auth.lastEmail)
@@ -96,62 +98,62 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
   }
 
   const mm = String(Math.floor(left / 60)) + ':' + String(left % 60).padStart(2, '0')
-  return <div className="login-shell" dir="rtl">{/* KENZ-LOGIN-BRAND: the approved two-column login */}
+  return <div className="login-shell" dir={lang === 'ar' ? 'rtl' : 'ltr'}>{/* KENZ-LOGIN-BRAND: the approved two-column login */}
     <aside className="login-brand" aria-hidden="true">
       <div className="lb-mark">Kenz</div>
       <BrandLine className="lb-line" />
-      <p className="lb-tag">متجرك، سوقك، وأرقامك في مكان واحد.</p>
+      <p className="lb-tag">{tr('متجرك، سوقك، وأرقامك في مكان واحد.')}</p>
       <ul className="lb-bullets">
-        <li><Icon name="shop" size={16} /> متجرك جاهز في دقايق</li>
-        <li><Icon name="cart" size={16} /> عملاءك يشتروا من مكان واحد</li>
-        <li><Icon name="chart" size={16} /> أرقامك وأرباحك قدامك على طول</li>
+        <li><Icon name="shop" size={16} /> {tr('متجرك جاهز في دقايق')}</li>
+        <li><Icon name="cart" size={16} /> {tr('عملاءك يشتروا من مكان واحد')}</li>
+        <li><Icon name="chart" size={16} /> {tr('أرقامك وأرباحك قدامك على طول')}</li>
       </ul>
       <div className="lb-sep" />
     </aside>
     <div className="wrap narrow">
-    <h1 className="kz-brandh"><Icon name="cart" size={22} /> Kenz</h1>
+    <h1 className="kz-brandh"><Icon name="cart" size={20} /> Kenz</h1>
     <BrandLine className="login-bl" />{/* KENZ-BRANDLINE: her line replaces the English tagline */}
     <div className="card otp-card">
       {step === 'id' && <form onSubmit={request}>
-        <h2>دخول / إنشاء حساب</h2>
-        <p className="otp-sub">اختر إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكش حساب هيتعمل لك تلقائي</p>
+        <h2>{tr('دخول / إنشاء حساب')}</h2>
+        <p className="otp-sub">{tr('اختر إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكش حساب هيتعمل لك تلقائي')}</p>
         <div className="otp-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'on' : ''} onClick={() => { setTab('email'); setIdent(auth.lastEmail); setErr('') }}>إيميل</button>
-          <button type="button" role="tab" aria-selected={tab === 'phone'} className={tab === 'phone' ? 'on' : ''} onClick={() => { setTab('phone'); setIdent(''); setErr('') }}>رقم</button>
+          <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'on' : ''} onClick={() => { setTab('email'); setIdent(auth.lastEmail); setErr('') }}>{tr('إيميل')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'phone'} className={tab === 'phone' ? 'on' : ''} onClick={() => { setTab('phone'); setIdent(''); setErr('') }}>{tr('رقم')}</button>
         </div>
         {tab === 'email'
-          ? <label>الإيميل<input type="email" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="name@email.com" autoComplete="email" /></label>
-          : <label>رقم الموبايل<input type="tel" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel" /></label>}
+          ? <label>{tr('الإيميل')}<input type="email" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="name@email.com" autoComplete="email" /></label>
+          : <label>{tr('رقم الموبايل')}<input type="tel" value={ident} onChange={(e) => setIdent(e.target.value)} dir="ltr" required autoFocus placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel" /></label>}
         {err && <div className="err">{err}</div>}
-        <button className="primary" disabled={busy}>{busy ? '...' : 'أرسل الكود'}</button>
+        <button className="primary" disabled={busy}>{busy ? '...' : tr('أرسل الكود')}</button>
         <GoogleSignIn onDone={onDone} />{/* KENZ-GOOGLE */}
-        <button type="button" className="link" onClick={onBack}>الدخول بكلمة السر</button>
+        <button type="button" className="link" onClick={onBack}>{tr('الدخول بكلمة السر')}</button>
       </form>}
       {(step === 'code' || step === 'check') && <div>
-        <h2>اكتب الكود</h2>
-        <p className="otp-sub">{info?.demo ? (info?.channel === 'email' ? 'مفيش إعداد إيميل لسه، ده كود تجريبي' : info?.wa_failed ? 'واتساب مابعتش الكود، ده كود احتياطي لـ' : 'مفيش إعداد واتساب لسه، ده كود تجريبي لـ') : (info?.channel === 'email' ? 'بعتنا كود من ٦ أرقام على' : 'بعتنا كود من ٦ أرقام على واتساب رقم')} <b dir="ltr">{ident}</b></p>
-        {info?.demo && <div className="otp-demo">وضع تجريبي · الكود: <b dir="ltr">{info.demo_code}</b></div>}
+        <h2>{tr('اكتب الكود')}</h2>
+        <p className="otp-sub">{info?.demo ? (info?.channel === 'email' ? tr('مفيش إعداد إيميل لسه، ده كود تجريبي') : info?.wa_failed ? tr('واتساب مابعتش الكود، ده كود احتياطي لـ') : tr('مفيش إعداد واتساب لسه، ده كود تجريبي لـ')) : (info?.channel === 'email' ? tr('بعتنا كود من ٦ أرقام على') : tr('بعتنا كود من ٦ أرقام على واتساب رقم'))} <b dir="ltr">{ident}</b></p>
+        {info?.demo && <div className="otp-demo">{tr('وضع تجريبي · الكود:')} <b dir="ltr">{info.demo_code}</b></div>}
         {info?.is_new && <div className="otp-new">
-          <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
-          <label>نوع الحساب<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">بائع (صاحب متجر)</option><option value="buyer">مشتري</option></select></label>
+          <label>{tr('الاسم')}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
+          <label>{tr('نوع الحساب')}<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">{tr('بائع (صاحب متجر)')}</option><option value="buyer">{tr('مشتري')}</option></select></label>
         </div>}
         <div className={'otp-boxes ph-' + phase} key={shake} data-shake={shake > 0 && !!err} onClick={() => inp.current?.focus()}>
           {phase !== 'one' && [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className={'otp-b' + (code[i] ? ' f' : '') + (i === code.length && step === 'code' ? ' on' : '') + (err && !code ? ' bad' : '')} style={{ ['--i' as any]: i, ['--d' as any]: i - 2.5 }}>{code[i] ?? ''}</div>)}
           {phase === 'one' && <div className="otp-one"><i /></div>}
-          <input ref={inp} className="otp-hidden" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => typed(e.target.value)} disabled={step === 'check'} aria-label="الكود" />
+          <input ref={inp} className="otp-hidden" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => typed(e.target.value)} disabled={step === 'check'} aria-label={tr('الكود')} />
         </div>
-        {step === 'check' && <div className="otp-chip"><i /> بنتأكد من الكود...</div>}
+        {step === 'check' && <div className="otp-chip"><i /> {tr('بنتأكد من الكود...')}</div>}
         {err && step === 'code' && <div className="err">{err}</div>}
-        <div className="otp-meta"><span>{left > 0 ? <>ينتهي خلال <b>{mm}</b></> : 'الكود انتهى'}</span>
-          <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>أرسل كود جديد</button></div>
+        <div className="otp-meta"><span>{left > 0 ? <>{tr('ينتهي خلال')} <b>{mm}</b></> : tr('الكود انتهى')}</span>
+          <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>{tr('أرسل كود جديد')}</button></div>
         <div className="otp-links">
-          <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>تغيير الإيميل أو الرقم</button>
-          <a className="link" href="https://mail.google.com/mail/u/0/" target="_blank" rel="noreferrer">افتح Gmail</a>
+          <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>{tr('تغيير الإيميل أو الرقم')}</button>
+          <a className="link" href="https://mail.google.com/mail/u/0/" target="_blank" rel="noreferrer">{tr('افتح Gmail')}</a>
         </div>
       </div>}
       {step === 'ok' && <div className="otp-ok">
         <svg width="96" height="96" viewBox="0 0 60 60" fill="none" stroke="#16a34a" strokeWidth="4" strokeLinecap="round"><circle cx="30" cy="30" r="26" /><path d="M18 31l8 8 16-17" /></svg>
-        <h2>تم تسجيل الدخول</h2><p className="otp-sub">لحظة وهنفتحلك التطبيق...</p>
+        <h2>{tr('تم تسجيل الدخول')}</h2><p className="otp-sub">{tr('لحظة وهنفتحلك التطبيق...')}</p>
       </div>}
     </div>
     </div>
