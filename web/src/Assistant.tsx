@@ -11,7 +11,9 @@ export const FOOTER_EMAIL = 'kenz.eg.app@gmail.com'
 // and that icon becomes a real link. One line per account.
 export const FOOTER_SOCIAL: Record<'instagram' | 'facebook' | 'tiktok', string> = {
   instagram: 'https://www.instagram.com/kenz.eg.app',
-  facebook: '',
+  // KENZ-FB: the Kenz page. This is the address the share link resolves to (facebook.com/people/Kenz/61597690395599),
+  // not the share link itself, which expires. No handle is shown beside it because the page has no @username yet.
+  facebook: 'https://www.facebook.com/people/Kenz/61597690395599/',
   tiktok: '',
 }
 // the handle shown as text beside the icon in the footer's contact column
