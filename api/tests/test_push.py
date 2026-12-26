@@ -25,10 +25,20 @@ GOT = []
 
 class _Push(http.server.BaseHTTPRequestHandler):
     code = 201
+    wns = False          # when true, answer the way Microsoft's push service does
 
     def do_POST(self):
         n = int(self.headers.get("content-length") or 0)
         GOT.append({"body": self.rfile.read(n), "headers": dict(self.headers)})
+        if _Push.wns:
+            h = {k.lower(): v for k, v in self.headers.items()}
+            ttl, policy = h.get("ttl"), h.get("x-wns-cache-policy")
+            if ttl is None or policy is None or (ttl == "0" and policy == "cache") or (ttl != "0" and policy == "no-cache"):
+                self.send_response(400)
+                self.send_header("X-WNS-ERROR-DESCRIPTION", "Ttl value conflicts with X-WNS-Cache-Policy.")
+                self.send_header("X-WNS-STATUS", "dropped")
+                self.end_headers()
+                return
         self.send_response(_Push.code)
         self.end_headers()
 
@@ -193,3 +203,24 @@ def test_a_failure_is_logged_and_the_message_still_goes_through(caplog):
     text = "\n".join(rec.getMessage() for rec in caplog.records)
     assert "send:" in text and "failed:" in text and "500" in text
     assert c.get("/push/state", headers=H(s)).json()["devices"] == 1   # 500 is not a reason to drop it
+
+
+def test_a_windows_push_service_gets_a_ttl_and_a_matching_cache_policy():
+    """KENZ-WNS: Microsoft's push service, the one behind Edge on Windows, answers a bare 400 with
+    "Ttl value conflicts with X-WNS-Cache-Policy" when the TTL and that header disagree - and
+    pywebpush sends TTL 0 and no header at all, which is exactly that conflict. This is the failure
+    she hit on her laptop. The stand-in here applies the same rule, so the test fails if the header
+    ever goes missing again."""
+    N[0] += 1
+    t = reg(f"push-wns{N[0]}@x.com")
+    uid = int(__import__("jwt").decode(t, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    GOT.clear()
+    _Push.wns = True
+    try:
+        sent = push_mod.notify_users([uid], "رسالة جديدة", "طلب #16", "/")
+    finally:
+        _Push.wns = False
+    assert sent == 1, "the Windows push service refused it"
+    h = {k.lower(): v for k, v in GOT[0]["headers"].items()}
+    assert h.get("ttl") == "3600" and h.get("x-wns-cache-policy") == "cache"

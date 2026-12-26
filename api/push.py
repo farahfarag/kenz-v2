@@ -48,6 +48,13 @@ def _host(endpoint: str) -> str:
         return "?"
 _bearer = HTTPBearer(auto_error=False)
 CONTACT = os.getenv("PUSH_CONTACT") or "mailto:kenz.eg.app@gmail.com"
+# KENZ-WNS: Microsoft's push service (the one behind Edge on Windows) rejects a push whose TTL and
+# X-WNS-Cache-Policy disagree, with a bare 400 and no body. pywebpush sends TTL 0 and no policy at all,
+# which is exactly that conflict - it is why a push to a Windows laptop failed while the same code
+# worked everywhere else. A positive TTL says "keep it an hour if the machine is asleep", and the
+# policy header has to say the same thing. Other push services ignore the header.
+TTL_SECONDS = 3600
+CACHE_POLICY = "cache" if TTL_SECONDS else "no-cache"
 PRIVATE_KEY = "push.vapid.private"
 PUBLIC_KEY = "push.vapid.public"
 
@@ -184,12 +191,18 @@ def notify_users(user_ids, title: str, body: str, url: str = "/", budget: float 
                 webpush(subscription_info={"endpoint": r.endpoint,
                                            "keys": {"p256dh": r.p256dh, "auth": r.auth}},
                         data=payload, vapid_private_key=priv,
-                        vapid_claims={"sub": CONTACT}, timeout=3)
+                        vapid_claims={"sub": CONTACT}, timeout=3,
+                        ttl=TTL_SECONDS, headers={"x-wns-cache-policy": CACHE_POLICY})
                 sent += 1
                 log.info("ok: user=%s host=%s", r.user_id, _host(r.endpoint))
             except WebPushException as e:
-                code = getattr(getattr(e, "response", None), "status_code", None)
-                detail = (getattr(getattr(e, "response", None), "text", "") or "")[:160]
+                resp = getattr(e, "response", None)
+                code = getattr(resp, "status_code", None)
+                hdrs = {k.lower(): v for k, v in (getattr(resp, "headers", None) or {}).items()}
+                # WNS explains itself in a header and leaves the body empty; other services put it in
+                # the body. Whichever it is, it goes in the log line so nobody has to guess again.
+                detail = (hdrs.get("x-wns-error-description") or hdrs.get("x-wns-notificationstatus")
+                          or (getattr(resp, "text", "") or ""))[:200]
                 if code in (404, 410):
                     log.warning("gone: user=%s host=%s status=%s -> subscription removed",
                                 r.user_id, _host(r.endpoint), code)
