@@ -143,3 +143,53 @@ def test_a_new_order_tells_the_owner_without_the_customers_words():
     assert r.status_code == 201, r.text
     assert len(GOT) == 1                      # one order, one notification, to the owner
 
+
+
+def test_a_buyers_message_reaches_the_owner_before_the_answer_comes_back():
+    """KENZ-PUSH-SYNC: the notification is sent inside the request, not queued after it. If this
+    passes, the push reached the wire by the time the caller had the response."""
+    N[0] += 1
+    s = reg(f"push-sync{N[0]}@x.com")
+    b = reg(f"push-sync-b{N[0]}@x.com", role="buyer")
+    assert c.post("/store", json={"name": "Kenz Shop", "slug": f"push-sync-{N[0]}"}, headers=H(s)).status_code == 201
+    p = c.post("/products", json={"name": "Dress", "price": 500, "quantity": 5}, headers=H(s)).json()
+    c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
+    oid = c.post("/checkout", json={"customer_name": "Mona", "customer_phone": "01000000000",
+                                    "address": "12 El Nogoom street", "governorate": "القاهرة",
+                                    "payment_method": "cod"}, headers=H(b)).json()["orders"][0]["id"]
+    uid = int(__import__("jwt").decode(s, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    GOT.clear()
+    r = c.post(f"/orders/{oid}/messages", json={"body": "test", "kind": "text"}, headers=H(b))
+    assert r.status_code == 201, r.text
+    assert len(GOT) == 1, "the notification was not sent inside the request"
+    # the sender is never told about their own message
+    GOT.clear()
+    c.post(f"/orders/{oid}/messages", json={"body": "reply", "kind": "text"}, headers=H(s))
+    assert GOT == [], "the store was notified about its own message"
+
+
+def test_a_failure_is_logged_and_the_message_still_goes_through(caplog):
+    """KENZ-PUSH-LOG: a push service that answers 500 must leave a line in the log, must not delete
+    the subscription, and must not stop the message."""
+    N[0] += 1
+    s = reg(f"push-log{N[0]}@x.com")
+    b = reg(f"push-log-b{N[0]}@x.com", role="buyer")
+    assert c.post("/store", json={"name": "Kenz Shop", "slug": f"push-log-{N[0]}"}, headers=H(s)).status_code == 201
+    p = c.post("/products", json={"name": "Dress", "price": 500, "quantity": 5}, headers=H(s)).json()
+    c.post("/cart", json={"product_id": p["id"], "quantity": 1}, headers=H(b))
+    oid = c.post("/checkout", json={"customer_name": "Mona", "customer_phone": "01000000000",
+                                    "address": "12 El Nogoom street", "governorate": "القاهرة",
+                                    "payment_method": "cod"}, headers=H(b)).json()["orders"][0]["id"]
+    uid = int(__import__("jwt").decode(s, __import__("main").SECRET, ["HS256"])["sub"])
+    on_the_wire(uid)
+    _Push.code = 500
+    try:
+        with caplog.at_level("INFO", logger="kenz.push"):
+            r = c.post(f"/orders/{oid}/messages", json={"body": "test", "kind": "text"}, headers=H(b))
+    finally:
+        _Push.code = 201
+    assert r.status_code == 201                       # the message is saved whatever the push does
+    text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "send:" in text and "failed:" in text and "500" in text
+    assert c.get("/push/state", headers=H(s)).json()["devices"] == 1   # 500 is not a reason to drop it

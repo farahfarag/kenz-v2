@@ -5,7 +5,7 @@ from typing import Literal, Optional
 import base64
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Response, BackgroundTasks
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
@@ -1071,7 +1071,7 @@ def remove_cart(cid: int, b: m.User = Depends(buyer), db: Session = Depends(get_
 
 
 @app.post("/checkout", status_code=201)
-def checkout(body: CheckoutIn, background: BackgroundTasks, b: m.User = Depends(buyer), db: Session = Depends(get_db)):
+def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends(get_db)):
     """Cash on delivery. One order per store, stock goes down automatically."""
     cart = db.scalars(select(m.CartItem).where(m.CartItem.buyer_id == b.id)).all()
     if not cart:
@@ -1139,7 +1139,10 @@ def checkout(body: CheckoutIn, background: BackgroundTasks, b: m.User = Depends(
     for o in orders:
         people = _push.store_people(db, o.store_id)
         if people:
-            background.add_task(_push.notify_users, people, "طلب جديد في متجرك", f"طلب #{o.id}", "/")
+            try:
+                _push.notify_users(people, "طلب جديد في متجرك", f"طلب #{o.id}", "/")
+            except Exception as e:  # noqa: BLE001 - a notification must never break a checkout
+                print(f"kenz.push error on order: {e}", flush=True)
     return {"orders": [order_out(db, o) for o in orders]}
 
 
@@ -1253,7 +1256,7 @@ def order_read(oid: int, user: m.User = Depends(current_user), db: Session = Dep
 
 
 @app.post("/orders/{oid}/messages", status_code=201)
-def send_order_message(oid: int, body: MsgIn, background: BackgroundTasks, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+def send_order_message(oid: int, body: MsgIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
     """A message in the thread: text, a picture, a voice note or a short video.
 
     KENZ-CHAT-FILES: the bytes ride in the same row as a data URL, the way every other picture in this
@@ -1289,9 +1292,15 @@ def send_order_message(oid: int, body: MsgIn, background: BackgroundTasks, user:
         targets = _push.store_people(db, o.store_id)
     else:
         targets = [o.customer_id] if o.customer_id else []
+    # KENZ-PUSH-SYNC: sent here and now, before the answer goes out. Queued after the response, a
+    # serverless instance can be frozen and the notification is simply lost. A push that fails never
+    # fails the message: the message is already saved.
     if targets:
-        background.add_task(_push.notify_users, targets, "رسالة جديدة" if role == "buyer" else "رسالة جديدة على طلب",
-                            f"طلب #{o.id}", f"/?chat={o.id}")
+        try:
+            _push.notify_users(targets, "رسالة جديدة" if role == "buyer" else "رسالة جديدة على طلب",
+                               f"طلب #{o.id}", f"/?chat={o.id}")
+        except Exception as e:  # noqa: BLE001 - a notification must never break a message
+            print(f"kenz.push error on message: {e}", flush=True)
     return {"id": msg.id, "role": role, "body": msg.body, "kind": msg.kind,
             "has_file": bool(msg.file), "created_at": msg.created_at.isoformat(), "mine": True}
 

@@ -12,8 +12,11 @@ message. It says «رسالة جديدة على طلب #4» and nothing else.
 """
 import base64
 import json
+import logging
 import os
+import time
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -25,6 +28,24 @@ from db import get_db
 import models as m
 
 router = APIRouter()
+
+# KENZ-PUSH-LOG: silence must never look like success again. Every attempt and every failure writes
+# one line to the function log, with the person, how many devices, and what the push service said.
+# The endpoint itself is never logged: it is a capability, and only its host is useful here.
+log = logging.getLogger("kenz.push")
+if not log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s kenz.push %(levelname)s %(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
+def _host(endpoint: str) -> str:
+    try:
+        return urlparse(endpoint).netloc or "?"
+    except Exception:
+        return "?"
 _bearer = HTTPBearer(auto_error=False)
 CONTACT = os.getenv("PUSH_CONTACT") or "mailto:kenz.eg.app@gmail.com"
 PRIVATE_KEY = "push.vapid.private"
@@ -117,39 +138,71 @@ def state(user: m.User = Depends(_current), db: Session = Depends(get_db)):
     return {"devices": len(db.scalars(select(m.PushSub).where(m.PushSub.user_id == user.id)).all())}
 
 
-def notify_users(user_ids, title: str, body: str, url: str = "/"):
-    """Send one notification to every device of these people. Runs after the response, on its own
-    session, so a slow push service never slows a message down. A subscription the service says is
-    gone (404/410) is removed here, quietly."""
+def notify_users(user_ids, title: str, body: str, url: str = "/", budget: float = 4.0):
+    """Send one notification to every device of these people, and be quick about it.
+
+    KENZ-PUSH-SYNC: this now runs inside the request, before the answer goes out, because on a
+    serverless platform the instance can be frozen the moment the response is sent and work queued
+    after it is simply lost. To keep the endpoint fast there is a budget: when it is spent, the
+    remaining devices are skipped and said so in the log, rather than the request hanging.
+
+    KENZ-PUSH-LOG: one line per attempt, one per failure, one per device the push service says is
+    gone. A 404 or 410 removes the subscription; anything else is logged and left alone.
+    """
     ids = [i for i in dict.fromkeys(user_ids or []) if i]
     if not ids:
+        log.info("skip: nobody to tell")
         return 0
+    started = time.monotonic()
     from db import SessionLocal
-    from pywebpush import webpush, WebPushException
     s = SessionLocal()
     sent = 0
+    total = 0
     try:
         rows = s.scalars(select(m.PushSub).where(m.PushSub.user_id.in_(ids))).all()
         if not rows:
+            log.info("none: users=%s devices=0", ids)
             return 0
-        priv, _pub = _keys(s)
+        total = len(rows)
+        log.info("send: users=%s devices=%d title=%s", ids, total, title)
+        try:
+            from pywebpush import webpush, WebPushException
+        except Exception as e:  # the library is missing on this deployment
+            log.error("cannot send: pywebpush is not importable (%s)", e)
+            return 0
+        try:
+            priv, _pub = _keys(s)
+        except Exception as e:
+            log.error("cannot send: no VAPID key (%s)", e)
+            return 0
         payload = json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False)
         for r in rows:
+            if time.monotonic() - started > budget:
+                log.warning("skip: user=%s host=%s (out of time)", r.user_id, _host(r.endpoint))
+                continue
             try:
                 webpush(subscription_info={"endpoint": r.endpoint,
                                            "keys": {"p256dh": r.p256dh, "auth": r.auth}},
                         data=payload, vapid_private_key=priv,
-                        vapid_claims={"sub": CONTACT}, timeout=8)
+                        vapid_claims={"sub": CONTACT}, timeout=3)
                 sent += 1
+                log.info("ok: user=%s host=%s", r.user_id, _host(r.endpoint))
             except WebPushException as e:
                 code = getattr(getattr(e, "response", None), "status_code", None)
+                detail = (getattr(getattr(e, "response", None), "text", "") or "")[:160]
                 if code in (404, 410):
+                    log.warning("gone: user=%s host=%s status=%s -> subscription removed",
+                                r.user_id, _host(r.endpoint), code)
                     s.delete(r)
-            except Exception:
-                continue
+                else:
+                    log.warning("failed: user=%s host=%s status=%s %s",
+                                r.user_id, _host(r.endpoint), code, detail)
+            except Exception as e:
+                log.exception("error: user=%s host=%s %s", r.user_id, _host(r.endpoint), e)
         s.commit()
     finally:
         s.close()
+    log.info("done: sent=%d of %d devices in %.2fs", sent, total, time.monotonic() - started)
     return sent
 
 
