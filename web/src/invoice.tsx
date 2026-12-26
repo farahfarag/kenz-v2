@@ -123,7 +123,8 @@ function Invoice() {
         <h3>{T.pay}</h3>
         <div className="inv-pay-row">
           <Field k={T.payment} v={PAY_M[d.order.payment_method] ?? d.order.payment_method} />
-          <Field k={LANG === 'en' ? 'Payment status' : 'حالة الدفع'} v={PAY_S[d.order.payment_status] ?? d.order.payment_status} />
+          <Field k={LANG === 'en' ? 'Payment status' : 'حالة الدفع'}
+            v={d.order.status === 'canceled' ? (LANG === 'en' ? 'Cancelled' : 'ملغي') : (PAY_S[d.order.payment_status] ?? d.order.payment_status)} />
           {d.deposit_due > 0 && <Field k={T.deposit} v={money(d.deposit_due)} />}
           {d.deposit_due > 0 && <Field k={T.deposit_pct} v={`${d.store.deposit_percent}%`} />}
         </div>

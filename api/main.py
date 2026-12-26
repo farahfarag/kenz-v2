@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select, func, delete
+from sqlalchemy import inspect, select, func, delete, text
 from sqlalchemy.orm import Session
 
 from db import Base, engine, get_db
@@ -20,6 +20,26 @@ import settlement as settle  # noqa: E402  KENZ-SETTLEMENT
 from ownerpanel import router as owner_router  # noqa: E402  KENZ-OWNER-GATE
 SECRET = os.getenv("SECRET_KEY") or "dev-secret-change-me"
 Base.metadata.create_all(engine)
+
+
+def _migrate_chat_files():
+    """KENZ-CHAT-FILES: add the two attachment columns to a table that already exists. create_all only
+    makes missing tables, so an older database needs these two lines. Safe to run on every start."""
+    try:
+        insp = inspect(engine)
+        if "order_messages" not in insp.get_table_names():
+            return
+        have = [c["name"] for c in insp.get_columns("order_messages")]
+        with engine.begin() as con:
+            if "kind" not in have:
+                con.execute(text("ALTER TABLE order_messages ADD COLUMN kind VARCHAR DEFAULT 'text'"))
+            if "file" not in have:
+                con.execute(text("ALTER TABLE order_messages ADD COLUMN file TEXT DEFAULT ''"))
+    except Exception:  # a database we cannot inspect must not stop the app from starting
+        pass
+
+
+_migrate_chat_files()
 
 
 def _migrate():
@@ -352,6 +372,9 @@ class ManualOrderIn(BaseModel):
     address: str = ""
     source: Literal["instagram", "whatsapp", "other"] = "other"
     items: list[ItemIn] = Field(min_length=1)
+    # KENZ-MANUAL-SHIP: a manual order carries the store's real delivery price instead of zero; the
+    # caller may send its own number and it wins.
+    shipping: Optional[float] = None
 
 
 class StatusIn(BaseModel):
@@ -687,8 +710,9 @@ def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int 
 @app.post("/orders/manual", status_code=201)
 def manual_order(body: ManualOrderIn, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
     try:
+        fee = float(body.shipping) if body.shipping is not None else float(s.shipping_fee or 0)
         o = create_order(db, s.id, body.items, customer_name=body.customer_name, customer_phone=body.customer_phone,
-                         address=body.address, source=body.source)
+                         address=body.address, source=body.source, shipping_fee=fee)
         db.commit()
     except HTTPException:
         db.rollback(); raise
@@ -845,6 +869,28 @@ def add_expense(body: ExpenseIn, s: m.Store = Depends(seller_store), db: Session
                   spent_at=body.spent_at or date.today())
     db.add(e); db.commit()
     return {"id": e.id, "category": e.category, "amount": float(e.amount), "note": e.note, "spent_at": e.spent_at.isoformat()}
+
+
+@app.patch("/expenses/{eid}")
+def edit_expense(eid: int, body: ExpenseIn, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """KENZ-EXP-EDIT: a wrong expense can be corrected instead of staying in the profit for ever."""
+    e = db.get(m.Expense, eid)
+    if not e or e.store_id != s.id:
+        raise HTTPException(404, "المصروف مش موجود")
+    e.category = body.category; e.amount = body.amount; e.note = body.note
+    e.spent_at = body.spent_at or e.spent_at
+    db.commit()
+    return {"id": e.id, "category": e.category, "amount": float(e.amount), "note": e.note, "spent_at": e.spent_at.isoformat()}
+
+
+@app.delete("/expenses/{eid}")
+def delete_expense(eid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """KENZ-EXP-EDIT: and a wrong one can be removed."""
+    e = db.get(m.Expense, eid)
+    if not e or e.store_id != s.id:
+        raise HTTPException(404, "المصروف مش موجود")
+    db.delete(e); db.commit()
+    return {"ok": True, "id": eid}
 
 
 @app.get("/expenses")
@@ -1093,19 +1139,41 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
 
 
 # ---------- KENZ-ORDER-CHAT: the buyer and the store's owner, about one order ----------
+# KENZ-CHAT-FILES: what one message may carry. The caps are on the stored data URL, and the server
+# checks them itself; the page cannot talk it into something bigger.
+CHAT_KINDS = ("text", "image", "voice", "video")
+CHAT_PREFIX = {"image": "data:image/", "voice": "data:audio/", "video": "data:video/"}
+CHAT_MAX = {"image": 1_200_000, "voice": 2_000_000, "video": 2_600_000}
+# one store's whole attachment shelf: past this the send is refused with a plain message instead of
+# letting the database run out of room
+STORE_ATTACHMENT_CAP = 150 * 1024 * 1024
+
+
 class MsgIn(BaseModel):
-    body: str = Field(min_length=1, max_length=1000)
+    body: str = Field(default="", max_length=1000)
+    kind: str = "text"
+    file: str = ""
 
 
 def _thread_for(db: Session, oid: int, user: m.User):
     """The order and which side of it this person is on. Anyone else gets "not found": a stranger cannot
-    learn that an order exists, let alone read it."""
+    learn that an order exists, let alone read it.
+
+    KENZ-CHATS: the store's own people are on the store's side of the thread too. The owner always,
+    and a team member whose role carries the orders capability (a manager, or someone on orders only)
+    - they are answering customers about orders, which is the whole job. Anyone outside the store, and
+    any member whose role has no orders capability, still gets "not found"."""
     o = db.get(m.Order, oid)
     if not o:
         raise HTTPException(404, "Order not found")
     st = db.get(m.Store, o.store_id)
     if st and st.owner_id == user.id:
         return o, "seller"
+    if st:
+        from team import store_and_role, can
+        mine, role, _row = store_and_role(db, user)
+        if mine and mine.id == st.id and can(role, "orders"):
+            return o, "seller"
     if o.customer_id == user.id:
         return o, "buyer"
     raise HTTPException(404, "Order not found")
@@ -1118,18 +1186,111 @@ def order_messages(oid: int, user: m.User = Depends(current_user), db: Session =
                       .order_by(m.OrderMessage.id)).all()
     return {"order_id": o.id, "me": role, "store_name": (db.get(m.Store, o.store_id).name if db.get(m.Store, o.store_id) else ""),
             "messages": [{"id": x.id, "role": x.role, "body": x.body,
+                          "kind": x.kind or "text", "has_file": bool(x.file),
                           "created_at": x.created_at.isoformat(), "mine": x.role == role} for x in rows]}
+
+
+# ---------- KENZ-CHATS: the store's inbox over the same threads ----------
+@app.get("/chats")
+def chats_inbox(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Every order on this store that has a thread, newest activity first, with the unread count of
+    the person asking. The orders capability is the gate, so the owner, a manager and an orders-only
+    member all get the threads on orders. A row carries the order number, the customer, the last
+    message and the count - no money of any kind, so nothing here can leak a profit."""
+    from team import store_and_role, can
+    store, role, _row = store_and_role(db, user)
+    if not store or not can(role, "orders"):
+        raise HTTPException(404, "Not found")
+    grouped = db.execute(
+        select(m.OrderMessage.order_id, func.max(m.OrderMessage.id).label("last_id"),
+               func.count(m.OrderMessage.id).label("n"))
+        .join(m.Order, m.Order.id == m.OrderMessage.order_id)
+        .where(m.Order.store_id == store.id)
+        .group_by(m.OrderMessage.order_id)).all()
+    if not grouped:
+        return []
+    reads = {r.order_id: (r.last_id or 0) for r in
+             db.scalars(select(m.ChatRead).where(m.ChatRead.user_id == user.id)).all()}
+    out = []
+    for order_id, last_id, n in grouped:
+        o = db.get(m.Order, order_id)
+        if not o:
+            continue
+        last = db.get(m.OrderMessage, last_id)
+        seen = reads.get(order_id, 0)
+        # unread is what the buyer wrote since this person last looked
+        unread = db.scalar(select(func.count(m.OrderMessage.id)).where(
+            m.OrderMessage.order_id == order_id, m.OrderMessage.id > seen,
+            m.OrderMessage.role == "buyer")) or 0
+        out.append({"order_id": order_id, "customer_name": o.customer_name or "",
+                    "last_body": (last.body if last else "")[:160],
+                    "last_at": last.created_at.isoformat() if last else "",
+                    "last_role": last.role if last else "", "last_kind": (last.kind if last else "text") or "text",
+                    "count": int(n),
+                    "unread": int(unread)})
+    out.sort(key=lambda r: r["last_at"], reverse=True)
+    return out
+
+
+@app.post("/orders/{oid}/read")
+def order_read(oid: int, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """This person has seen the thread up to its newest message. One row per person per order."""
+    o, _side = _thread_for(db, oid, user)
+    last_id = db.scalar(select(func.max(m.OrderMessage.id)).where(m.OrderMessage.order_id == o.id)) or 0
+    row = db.scalar(select(m.ChatRead).where(m.ChatRead.user_id == user.id, m.ChatRead.order_id == o.id))
+    if row:
+        if (row.last_id or 0) != last_id:
+            row.last_id = int(last_id); row.updated_at = datetime.utcnow()
+    else:
+        db.add(m.ChatRead(user_id=user.id, order_id=o.id, last_id=int(last_id)))
+    db.commit()
+    return {"order_id": o.id, "last_id": int(last_id)}
 
 
 @app.post("/orders/{oid}/messages", status_code=201)
 def send_order_message(oid: int, body: MsgIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """A message in the thread: text, a picture, a voice note or a short video.
+
+    KENZ-CHAT-FILES: the bytes ride in the same row as a data URL, the way every other picture in this
+    app already does, so they are only ever served through this thread's own check. The type and the
+    size are checked here, not taken from the page."""
     o, role = _thread_for(db, oid, user)
-    text = " ".join(body.body.split())
-    if not text:
-        raise HTTPException(422, "اكتب رسالة الأول")
-    msg = m.OrderMessage(order_id=o.id, user_id=user.id, role=role, body=text)
+    kind = (body.kind or "text").strip()
+    if kind not in CHAT_KINDS:
+        raise HTTPException(422, "نوع المرفق مش معروف")
+    text = " ".join((body.body or "").split())
+    data = (body.file or "").strip()
+    if kind == "text":
+        if not text:
+            raise HTTPException(422, "اكتب رسالة الأول")
+    else:
+        prefix = CHAT_PREFIX[kind]
+        if not data.startswith(prefix):
+            raise HTTPException(422, "الملف مش مقروء. جرّب تبعته تاني")
+        if len(data) > CHAT_MAX[kind]:
+            limit = {"image": "صورة", "voice": "تسجيل", "video": "فيديو"}[kind]
+            raise HTTPException(413, f"ال{limit} أكبر من المسموح. جرّب واحد أصغر")
+        used = db.scalar(select(func.coalesce(func.sum(func.length(m.OrderMessage.file)), 0))
+                         .join(m.Order, m.Order.id == m.OrderMessage.order_id)
+                         .where(m.Order.store_id == o.store_id)) or 0
+        if int(used) + len(data) > STORE_ATTACHMENT_CAP:
+            raise HTTPException(409, "مساحة المرفقات خلصت. امسح شوية رسايل قديمة وجرّب تاني")
+    msg = m.OrderMessage(order_id=o.id, user_id=user.id, role=role, body=text,
+                         kind=kind, file=(data if kind != "text" else ""))
     db.add(msg); db.commit()
-    return {"id": msg.id, "role": role, "body": msg.body, "created_at": msg.created_at.isoformat(), "mine": True}
+    return {"id": msg.id, "role": role, "body": msg.body, "kind": msg.kind,
+            "has_file": bool(msg.file), "created_at": msg.created_at.isoformat(), "mine": True}
+
+
+@app.get("/orders/{oid}/messages/{mid}/file")
+def order_message_file(oid: int, mid: int, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """The bytes of one attachment, and only for someone who may read that thread. There is no public
+    address for a customer's picture: it comes out of here or not at all."""
+    o, _side = _thread_for(db, oid, user)
+    msg = db.get(m.OrderMessage, mid)
+    if not msg or msg.order_id != o.id or not msg.file:
+        raise HTTPException(404, "Not found")
+    return {"id": msg.id, "kind": msg.kind, "file": msg.file}
 
 
 @app.get("/my-orders")

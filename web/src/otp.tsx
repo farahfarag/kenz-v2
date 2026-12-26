@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, auth, NetError } from './api'
 import { Icon } from './theme'
 
-type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; demo: boolean; demo_code?: string; via?: string; wa_failed?: boolean }
+type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; via?: string }
 
 import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
@@ -39,7 +39,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
     try { history.replaceState(null, '', location.pathname + location.search) } catch { /* older browsers */ }
     const channel: 'email' | 'phone' = who.includes('@') ? 'email' : 'phone'
     setIdent(who); setTab(channel); setLeft(120)
-    setInfo({ channel, expires_in: 120, is_new: false, demo: false })
+    setInfo({ channel, expires_in: 120, is_new: false })
     setStep('code')
     // KENZ-OTP-TYPE: the code from the link drops into the boxes one digit at a time, so it reads as
     // being typed, and then the same check runs. Reduced motion fills it in one go; a typed code is untouched.
@@ -131,8 +131,7 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
       </form>}
       {(step === 'code' || step === 'check') && <div>
         <h2>{tr('اكتب الكود')}</h2>
-        <p className="otp-sub">{info?.demo ? (info?.channel === 'email' ? tr('مفيش إعداد إيميل لسه، ده كود تجريبي') : info?.wa_failed ? tr('واتساب مابعتش الكود، ده كود احتياطي لـ') : tr('مفيش إعداد واتساب لسه، ده كود تجريبي لـ')) : (info?.channel === 'email' ? tr('بعتنا كود من ٦ أرقام على') : tr('بعتنا كود من ٦ أرقام على واتساب رقم'))} <b dir="ltr">{ident}</b></p>
-        {info?.demo && <div className="otp-demo">{tr('وضع تجريبي · الكود:')} <b dir="ltr">{info.demo_code}</b></div>}
+        <p className="otp-sub">{(info?.channel === 'email' ? tr('بعتنا كود من ٦ أرقام على') : tr('بعتنا كود من ٦ أرقام على واتساب رقم'))} <b dir="ltr">{ident}</b></p>
         {info?.is_new && <div className="otp-new">
           <label>{tr('الاسم')}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
           <label>{tr('نوع الحساب')}<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">{tr('بائع (صاحب متجر)')}</option><option value="buyer">{tr('مشتري')}</option></select></label>

@@ -1415,3 +1415,86 @@ aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
 .kz-brandh{justify-content:center;font-size:1.15rem;gap:9px}
 .lb-mark{font-size:1.6rem;font-weight:800;letter-spacing:.5px;line-height:1.1}
 @media (max-width:700px){ .mhead .logo{font-size:1.05rem;gap:8px} }
+
+/* KENZ-CARD-GAP: the merchant's settlement card sat flush against the order card above it; every card
+   in that panel keeps the same breathing room now. */
+.kz-set-mine{margin-top:14px}
+
+/* KENZ-WIPE-MARKET: the one card in the owner panel that deletes, so it looks like one */
+.kz-wipe{border-color:#e5b4b4}
+.kz-wipe h3{color:#b4232a}
+.kz-wipe p{margin:0 0 8px;font-size:.86rem;line-height:1.6}
+.kz-wipe-ask{display:flex;flex-direction:column;gap:6px;font-size:.82rem;font-weight:700;margin:10px 0 8px}
+.kz-wipe-ask input{padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:var(--surface)}
+.kz-wipe-btn{align-self:flex-start;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800;color:#fff;background:#b4232a;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.kz-wipe-btn:disabled{opacity:.45;cursor:not-allowed}
+.kz-wipe .ok{color:#0a7d43;font-weight:700;margin-top:8px}
+.kz-wipe .err{color:#b4232a;font-weight:700;margin-top:8px}
+
+/* KENZ-CHATS: the store's inbox. One row per order with a thread: who, which order, the last
+   message and how many are waiting. The row is a button, so the whole row is the tap target. */
+.kz-chats{padding:0;overflow:hidden}
+.kz-chats .card-head{padding:14px 16px;margin:0;border-bottom:1px solid var(--line)}
+.kz-chats-tools{display:flex;align-items:center;gap:8px}
+.kz-chat-none{padding:18px 16px;margin:0}
+.kz-chat-list{display:flex;flex-direction:column}
+.kz-chat-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:12px;align-items:center;
+  width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);
+  padding:12px 16px;font:inherit;color:inherit;cursor:pointer;transition:background .15s}
+.kz-chat-row:last-child{border-bottom:0}
+.kz-chat-row:hover{background:var(--surface2)}
+.kz-chat-row.unread{background:color-mix(in srgb,var(--c1) 6%,transparent)}
+.kz-chat-av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:900;
+  background:color-mix(in srgb,var(--c1) 16%,var(--surface));color:var(--c1);font-size:15px}
+.kz-chat-mid{display:flex;flex-direction:column;gap:3px;min-width:0}
+.kz-chat-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.kz-chat-top b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kz-chat-no{font-size:12px;color:var(--muted2);font-weight:700;flex:none}
+.kz-chat-last{font-size:13px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.5}
+.kz-chat-row.unread .kz-chat-last{color:var(--text);font-weight:600}
+.kz-chat-you{color:var(--muted2);font-weight:700}
+.kz-chat-end{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.kz-chat-when{font-size:11.5px;color:var(--muted2);white-space:nowrap}
+.kz-chat-badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--c1);color:#fff;
+  font-size:11.5px;font-weight:900;display:inline-grid;place-items:center;line-height:1}
+@media (max-width:600px){
+  .kz-chat-row{grid-template-columns:34px minmax(0,1fr) auto;gap:10px;padding:11px 13px}
+  .kz-chat-av{width:34px;height:34px;font-size:14px}
+}
+
+/* KENZ-CHAT-FILES: a picture, a voice note or a short video inside a bubble, and the three buttons
+   that send one. The composer keeps its height, so a phone keyboard opening does not shove the row. */
+.kz-th-m.has-att{padding:6px}
+.kz-th-img{display:block;line-height:0;border-radius:12px;overflow:hidden;max-width:240px}
+.kz-th-img img{display:block;width:100%;height:auto;max-height:260px;object-fit:cover}
+.kz-th-voice{width:230px;max-width:100%}
+.kz-th-voice audio{width:100%;height:34px;display:block}
+.kz-th-vid{display:block;width:240px;max-width:100%;border-radius:12px;background:#000}
+.kz-th-load{width:120px;height:64px;border-radius:12px;background:var(--surface2);display:grid;place-items:center}
+.kz-th-bad{font-size:12.5px;color:#b4232a;padding:6px 8px;background:var(--surface2);border-radius:10px}
+/* the composer's own button rule sets a 76px pill; the three small ones say otherwise */
+.kz-th-form .kz-th-att-btn{flex:0 0 auto;min-width:0;width:34px;height:34px;border-radius:10px;
+  border:1.5px solid var(--line);background:var(--surface);color:var(--muted2);
+  display:grid;place-items:center;cursor:pointer;padding:0}
+.kz-th-form .kz-th-att-btn:hover{color:var(--c1);border-color:var(--c1)}
+.kz-th-form .kz-th-att-btn:disabled{opacity:.4;cursor:not-allowed}
+.kz-th-form .kz-th-att-btn.on{background:var(--c1);border-color:var(--c1);color:#fff}
+.kz-th-rec{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);
+  font-size:12.5px;background:color-mix(in srgb,var(--c1) 7%,transparent);flex-wrap:wrap}
+.kz-th-dot{width:9px;height:9px;border-radius:50%;background:#d21f2b;flex:none;animation:kz-pulse 1s infinite}
+@keyframes kz-pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.kz-th-timer{font-weight:900;font-variant-numeric:tabular-nums}
+.kz-th-stop{margin-inline-start:auto;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:800;
+  color:#fff;background:var(--c1);cursor:pointer}
+.kz-th-pend .kz-th-b{display:flex;align-items:center;gap:8px;opacity:.8}
+.kz-th-retry{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);
+  font-size:12.5px;font-weight:700;background:color-mix(in srgb,#b4232a 8%,transparent);flex-wrap:wrap}
+.kz-th-retry button{border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:800;cursor:pointer;
+  background:#b4232a;color:#fff}
+.kz-th-retry .kz-th-drop{background:var(--surface2);color:var(--text)}
+@media (max-width:600px){
+  .kz-th-img{max-width:200px}
+  .kz-th-vid{width:200px}
+  .kz-th-voice{width:200px}
+  .kz-th-form .kz-th-att-btn{width:32px;height:32px}
+}

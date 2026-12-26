@@ -15,6 +15,9 @@ export function Expenses() {
   const [cat, setCat] = useState('')
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ category: 'شحن', amount: '', note: '' })
+  // KENZ-EXP-EDIT: a recorded expense can be corrected or removed, not only added
+  const [edit, setEdit] = useState<ExpenseT | null>(null)
+  const [ef, setEf] = useState({ category: 'شحن', amount: '', note: '' })
   const [err, setErr] = useState('')
   const load = () => {
     api<ExpenseT[]>('/expenses' + (cat ? `?category=${encodeURIComponent(cat)}` : '')).then(setItems)
@@ -25,6 +28,19 @@ export function Expenses() {
     e.preventDefault(); setErr('')
     try { await api('/expenses', 'POST', { category: f.category, amount: Number(f.amount), note: f.note }); setF({ ...f, amount: '', note: '' }); setOpen(false); load() }
     catch (x) { setErr((x as Error).message) }
+  }
+  async function saveEdit(ev: React.FormEvent) {
+    ev.preventDefault(); setErr('')
+    if (!edit) return
+    try {
+      await api(`/expenses/${edit.id}`, 'PATCH', { category: ef.category, amount: Number(ef.amount), note: ef.note, spent_at: edit.spent_at })
+      setEdit(null); load()
+    } catch (x) { setErr((x as Error).message) }
+  }
+  async function remove(e: ExpenseT) {
+    if (!confirm(`تحذف مصروف «${e.category}» بمبلغ ${egp(e.amount)}؟`)) return
+    setErr('')
+    try { await api(`/expenses/${e.id}`, 'DELETE'); load() } catch (x) { setErr((x as Error).message) }
   }
   const total = all.reduce((a, e) => a + e.amount, 0)
   const sums = CATS.map((c) => ({ c, sum: all.filter((e) => e.category === c).reduce((a, e) => a + e.amount, 0) }))
@@ -52,8 +68,17 @@ export function Expenses() {
       {err && <div className="err" style={{ gridColumn: '1 / -1' }}>{err}</div>}
     </form>}
 
+    {edit && <form onSubmit={saveEdit} className="card xp-form">
+      <label>التصنيف<select value={ef.category} onChange={(ev) => setEf({ ...ef, category: ev.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <label>المبلغ (ج)<input required type="number" min="1" step="0.01" value={ef.amount} onChange={(ev) => setEf({ ...ef, amount: ev.target.value })} /></label>
+      <label>ملاحظة<input value={ef.note} onChange={(ev) => setEf({ ...ef, note: ev.target.value })} /></label>
+      <button className="primary">حفظ التعديل</button>
+      <button type="button" className="btn-sm" onClick={() => setEdit(null)}>إلغاء</button>
+      {err && <div className="err" style={{ gridColumn: '1 / -1' }}>{err}</div>}
+    </form>}
+
     <div className="xp-table">
-      {items.length > 0 && <div className="xp-th"><span>التصنيف</span><span>الملاحظة</span><span>التاريخ</span><span>المبلغ</span></div>}
+      {items.length > 0 && <div className="xp-th"><span>التصنيف</span><span>الملاحظة</span><span>التاريخ</span><span>المبلغ</span><span>إجراء</span></div>}
       {items.length === 0 && <div className="xp-empty">
         <span className="xp-ring"><Icon name="receipt" size={26} /></span>
         <b>{cat ? `مفيش مصاريف في «${cat}»` : 'لسه مفيش مصاريف متسجّلة'}</b>
@@ -65,6 +90,10 @@ export function Expenses() {
         <span className="xp-note">{e.note || '—'}</span>
         <span className="xp-date">{dayOf(e.spent_at)}</span>
         <span className="xp-amt">{egp(e.amount)}</span>
+        <span className="xp-acts">
+          <button type="button" className="btn-sm" onClick={() => { setEdit(e); setEf({ category: e.category, amount: String(e.amount), note: e.note || '' }) }}>تعديل</button>
+          <button type="button" className="btn-sm" onClick={() => remove(e)}>حذف</button>
+        </span>
       </div>)}
     </div>
   </section>

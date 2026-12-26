@@ -189,7 +189,15 @@ export function Subscription({ highlight, onChanged }: { highlight?: boolean; on
   async function commit(plan: PlanId, method: string | null) {
     setErr(''); setMsg(''); setBusy(true)
     try {
-      const r = await api<{ plan: string; amount: number }>('/plan', 'POST', { plan, method })
+      // KENZ-PLAN-PAID: the payment step opens a pending record and completing it is what moves the
+      // store. The upgrade call itself never sets a paid plan.
+      let r: { plan: string; amount: number }
+      if (plan === 'free') {
+        r = await api<{ plan: string; amount: number }>('/plan', 'POST', { plan, method: null })
+      } else {
+        const pay = await api<{ payment_id: number; plan: string; amount: number }>('/plan/pay', 'POST', { plan, method })
+        r = await api<{ plan: string; amount: number }>(`/plan/pay/${pay.payment_id}/complete`, 'POST', {})
+      }
       await load(); setPaying(false); onChanged?.()
       setMsg(plan === 'free' ? 'الباقة بقت FREE.' : `الباقة بقت ${planName(plan)}، وسجلنا إنك دفعت ${r.amount} ${curLabel()}.`)
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }

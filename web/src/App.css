@@ -816,8 +816,8 @@ button,.pcard,.kpi,.nav{touch-action:manipulation}
 .kz-team-head h3{margin:0 0 4px}
 .kz-team-head p{margin:0;font-size:.9rem;line-height:1.7;max-width:60ch}
 .kz-chip{background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;font-size:.72rem;font-weight:800;letter-spacing:.6px;padding:6px 12px;border-radius:99px;white-space:nowrap}
-.kz-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2)}
-.kz-plan{display:flex;flex-direction:column;gap:4px;text-align:start;background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r-2);padding:12px 14px;cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}
+.kz-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);align-items:stretch}
+.kz-plan{display:flex;flex-direction:column;gap:4px;height:100%;text-align:start;background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r-2);padding:12px 14px;cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}
 .kz-plan:hover:not(:disabled){transform:translateY(-1px);box-shadow:var(--sh-1)}
 .kz-plan:disabled{cursor:default;opacity:.85}
 .kz-plan b{font-size:1rem;letter-spacing:.5px}
@@ -1002,7 +1002,7 @@ nav .nav .kz-lockchip{flex:0 0 auto;font-size:.6rem;padding:2px 7px}
 .xp-form label{font-size:.82rem;font-weight:600;color:var(--muted2)}
 .xp-form button.primary{height:44px}
 .xp-table{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-2);box-shadow:var(--sh-1);overflow:hidden}
-.xp-th,.xp-tr{display:grid;grid-template-columns:minmax(130px,1fr) minmax(180px,1.7fr) 110px 120px;gap:16px;align-items:center;padding:13px 20px}
+.xp-th,.xp-tr{display:grid;grid-template-columns:minmax(130px,1fr) minmax(180px,1.7fr) 110px 120px 116px;gap:16px;align-items:center;padding:13px 20px}
 .xp-th{background:var(--surface2);border-bottom:1px solid var(--line);font-size:.76rem;font-weight:800;color:var(--muted2);letter-spacing:.02em}
 .xp-tr{border-bottom:1px solid var(--line);font-size:.9rem;transition:background .15s}
 .xp-tr:last-child{border-bottom:0}
@@ -1077,14 +1077,14 @@ nav .nav .kz-lockchip{flex:0 0 auto;font-size:.6rem;padding:2px 7px}
 @media (max-width:1080px){
   .xp-kpis{grid-template-columns:1fr}
   .xp-form{grid-template-columns:1fr 1fr}
-  .xp-th,.xp-tr{grid-template-columns:minmax(110px,1fr) minmax(140px,1.6fr) 100px 110px}
+  .xp-th,.xp-tr{grid-template-columns:minmax(110px,1fr) minmax(140px,1.6fr) 100px 110px 116px}
   .hero{grid-template-columns:1fr;padding:24px}
   .hero-art{height:170px}
 }
 @media (max-width:700px){
   .msearchwrap{order:3;flex-basis:100%;max-width:none;margin:0}
   .mact span{display:none}
-  .xp-th,.xp-tr{grid-template-columns:minmax(90px,1fr) 1fr 90px}
+  .xp-th,.xp-tr{grid-template-columns:minmax(90px,1fr) 1fr 90px auto}
   .xp-date{display:none}
 }
 
@@ -1119,6 +1119,9 @@ nav .nav .kz-lockchip{flex:0 0 auto;font-size:.6rem;padding:2px 7px}
 .num{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .cell-stock{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
 .chip-low{font-style:normal;font-size:.7rem;font-weight:800;color:#b45309;background:#f59e0b22;border:1px solid #f59e0b55;border-radius:999px;padding:1px 8px;white-space:nowrap}
+/* KENZ-STOCK-OUT: nothing left is not "running low" - it is out, and it says so in red. */
+.chip-out{font-style:normal;font-size:.7rem;font-weight:800;color:#b91c1c;background:#ef444422;border:1px solid #ef444455;border-radius:999px;padding:1px 8px;white-space:nowrap}
+html[data-mode="dark"] .chip-out{color:#fca5a5}
 html[data-mode="dark"] .chip-low{color:#fcd34d}
 .tbl .acts{display:flex;flex-direction:row;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .imgpick-txt .acts{display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap}
@@ -1343,4 +1346,19 @@ html[data-mode="light"] .kpi>.ic,html[data-mode="light"] .xp-kpi>.xp-ic{box-shad
   .prof-head{gap:14px}
   .prof-head .muted{line-height:1.55}
   .prof-head .muted[dir=ltr]{font-size:.78rem;letter-spacing:-.005em}
+}
+/* KENZ-EXP-EDIT: the two small controls on an expense row */
+.xp-acts{display:flex;gap:6px;justify-content:flex-end}
+
+/* KENZ-PLAN-HEIGHT: the three plan cards are one height, and the badge row, the name, the price and the
+   list start at the same place in each, so their bottoms line up in both languages and on a phone. */
+.kz-planhead{min-height:22px;align-items:center}
+.kz-planprice{min-height:30px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.kz-planline{min-height:calc(1.6em * 2)}
+.kz-planfeats{flex:1 1 auto}
+@media (max-width:900px){
+  .kz-plans{grid-template-columns:1fr;align-items:stretch}
+  .kz-plan{height:auto}
+  .kz-planhead,.kz-planprice,.kz-planline{min-height:0}
+  .kz-planfeats{flex:0 0 auto}
 }

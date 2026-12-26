@@ -320,29 +320,27 @@ def otp_request(body: RequestIn, request: Request, db: Session = Depends(get_db)
     db.add(m.OtpCode(identifier=ident, code_hash=_hash(ident, code), expires_at=now + TTL))
     db.commit()
     out = {"sent": True, "channel": kind, "expires_in": int(TTL.total_seconds()), "is_new": _find_user(db, kind, ident) is None}
-    if kind == "email" and smtp_ready():
+    # KENZ-OTP-CLOSED: the code leaves the server by one road only - the message itself. It is never in
+    # this response and never printed on screen. If no sender is configured the request fails with a
+    # clear error, so a missing setting can never turn into a way in.
+    if kind == "email":
+        if not smtp_ready():
+            raise HTTPException(503, "الإيميل مش متظبط على السيرفر لسه. جرّب الدخول برقم الموبايل، أو كلّمنا.")
         try:
             send_email(ident, code, origin_base(request))
         except Exception as x:  # wrong app password, no internet, ...
             print("OTP email failed:", type(x).__name__, x)
             raise HTTPException(502, "ما قدرناش نبعت الإيميل. راجع SMTP_USER و SMTP_PASS في ملف api/.env (لازم App password من جوجل)")
-        out["demo"] = False
-    elif kind == "phone" and whatsapp_ready():  # KENZ-WHATSAPP
+    else:
+        if not whatsapp_ready():
+            raise HTTPException(503, "الواتساب مش متظبط على السيرفر لسه. جرّب الدخول بالإيميل، أو كلّمنا.")
         try:
             send_whatsapp_code(ident, code)
-            out["demo"] = False
             out["via"] = "whatsapp"
             print(f"[WHATSAPP OTP] sent to {ident}")
         except Exception as x:  # no internet, expired token, number not allowed, ...
             print("OTP whatsapp failed:", type(x).__name__, x)
-            out["demo"] = True
-            out["demo_code"] = code
-            out["wa_failed"] = True
-            print(f"[WHATSAPP FALLBACK] screen code for {ident}: {code}")
-    else:
-        out["demo"] = True
-        out["demo_code"] = code
-        print(f"[DEMO OTP] {ident}: {code}")
+            raise HTTPException(502, "ما قدرناش نبعت الكود على واتساب. جرّب الدخول بالإيميل.")
     return out
 
 

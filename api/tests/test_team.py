@@ -6,6 +6,7 @@ any button being hidden on the screen.
 import os, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
 from fastapi.testclient import TestClient
+from conftest import last_code  # KENZ-OTP-CLOSED: the code comes from the sender, not the response
 from main import app
 import team as team_mod
 
@@ -40,8 +41,13 @@ def setup_owner():
 
 
 def pick(tok, plan="business", method="instapay"):
-    """Choosing a plan, the way the settings screen does it: a paid plan needs a payment method."""
-    return c.post("/plan", json={"plan": plan, "method": None if plan == "free" else method}, headers=H(tok))
+    """KENZ-PLAN-PAID: a paid plan goes through the payment step - start it, then complete it."""
+    if plan == "free":
+        return c.post("/plan", json={"plan": "free", "method": None}, headers=H(tok))
+    started = c.post("/plan/pay", json={"plan": plan, "method": method}, headers=H(tok))
+    if started.status_code != 200:
+        return started
+    return c.post(f"/plan/pay/{started.json()['payment_id']}/complete", headers=H(tok))
 
 
 def test_plan_gates_the_team():
@@ -75,9 +81,8 @@ def test_join_by_login_code():
     tok = setup_owner()
     pick(tok)
     c.post("/team/invite", json={"email": em("sara@x.com"), "role": "orders"}, headers=H(tok))
-    req = c.post("/auth/otp/request", json={"identifier": em("sara@x.com")}).json()
-    code = req.get("demo_code")
-    assert code, req
+    c.post("/auth/otp/request", json={"identifier": em("sara@x.com")})
+    code = last_code()  # KENZ-OTP-CLOSED: the code comes from the sender, never the response
     tok2 = c.post("/auth/otp/verify", json={"identifier": em("sara@x.com"), "code": code, "role": "buyer"}).json()["token"]
     assert c.get("/me", headers=H(tok2)).json()["role"] == "seller"
     assert c.get("/store", headers=H(tok2)).status_code == 200
@@ -219,7 +224,7 @@ def test_business_signup_ends_on_business_with_the_payment_recorded():
     tok = setup_owner()
     r = pick(tok, "business", "wallet")
     assert r.status_code == 200, r.text
-    assert r.json() == {"ok": True, "plan": "business", "amount": 399}
+    assert r.json()["plan"] == "business" and r.json()["amount"] == 399  # KENZ-PLAN-PAID: through the payment step
     p = c.get("/plan", headers=H(tok)).json()
     assert p["plan"] == "business" and p["is_owner"] is True
     assert p["last_payment"]["method"] == "wallet" and p["last_payment"]["amount"] == 399
@@ -232,8 +237,9 @@ def test_business_signup_ends_on_business_with_the_payment_recorded():
 def test_a_paid_plan_will_not_go_through_without_a_payment_method():
     begin()
     tok = setup_owner()
-    assert c.post("/plan", json={"plan": "pro"}, headers=H(tok)).status_code == 422
-    assert c.post("/plan", json={"plan": "pro", "method": "cash"}, headers=H(tok)).status_code == 422
+    # KENZ-PLAN-PAID: a direct upgrade call is refused outright now
+    assert c.post("/plan", json={"plan": "pro"}, headers=H(tok)).status_code == 409
+    assert c.post("/plan", json={"plan": "pro", "method": "instapay"}, headers=H(tok)).status_code == 409
     assert c.get("/plan", headers=H(tok)).json()["plan"] == "free"  # nothing changed
 
 

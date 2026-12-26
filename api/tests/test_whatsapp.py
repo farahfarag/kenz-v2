@@ -1,3 +1,4 @@
+from conftest import last_code
 import os, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mktemp(suffix=".db")
 from fastapi.testclient import TestClient
@@ -132,7 +133,7 @@ def test_phone_otp_goes_out_on_whatsapp(monkeypatch):
     monkeypatch.setattr(otp, "send_whatsapp_code",
                         lambda to, code: sent.update(to=to, code=code) or {"ok": True})
     r = c.post("/auth/otp/request", json={"identifier": "01099990001", "channel": "phone"}).json()
-    assert r["demo"] is False and r.get("via") == "whatsapp"
+    assert "demo" not in r and r.get("via") == "whatsapp"
     assert "demo_code" not in r
     assert sent["to"] == "201099990001" and len(sent["code"]) == 6
 
@@ -144,13 +145,12 @@ def test_phone_otp_falls_back_to_the_screen(monkeypatch):
         raise RuntimeError("HTTP 400 (Twilio 63015): not joined")
 
     monkeypatch.setattr(otp, "send_whatsapp_code", boom)
-    r = c.post("/auth/otp/request", json={"identifier": "01099990002", "channel": "phone"}).json()
-    assert r["demo"] is True and r["wa_failed"] is True and len(r["demo_code"]) == 6
-    ok = c.post("/auth/otp/verify", json={"identifier": "01099990002", "code": r["demo_code"], "role": "buyer"})
-    assert ok.status_code == 200
+    r = c.post("/auth/otp/request", json={"identifier": "01099990002", "channel": "phone"})
+    # KENZ-OTP-CLOSED: a failed WhatsApp send is a clear error, never the code on screen
+    assert r.status_code == 502 and "demo_code" not in r.text and "code" not in r.text
 
 
 def test_email_otp_is_untouched(monkeypatch):
     _twilio(monkeypatch, csid="HX1234567890abcdef")
     r = c.post("/auth/otp/request", json={"identifier": "wa-check@test.com"}).json()
-    assert r["channel"] == "email" and r["demo"] is True and "wa_failed" not in r
+    assert r["channel"] == "email" and "demo" not in r and "wa_failed" not in r

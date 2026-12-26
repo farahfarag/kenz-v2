@@ -19,7 +19,7 @@ from typing import Optional
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import inspect, select, text
+from sqlalchemy import delete, inspect, select, text
 from sqlalchemy.orm import Session
 
 from db import engine, get_db
@@ -314,3 +314,45 @@ def save_pay_accounts(body: PayAccountsIn, user: m.User = Depends(require_owner)
     """Change it whenever she likes: the merchant's screen reads this on every visit, so it always shows
     the number that is saved now."""
     return settle.set_pay_accounts(db, body.instapay, body.vodafone, body.whatsapp)
+
+
+# ---------- KENZ-WIPE-MARKET ----------
+# Emptying the market of test data, from the owner panel. It is a platform control, not a script:
+# the word is checked here on the server, not only in the page, and the list below is the only
+# thing it can reach. Accounts, plans, the platform settings and the owner's own account stay.
+WIPE_WORD = "امسح السوق"
+
+
+class WipeIn(BaseModel):
+    confirm: str = ""
+
+
+@router.post("/platform/wipe-market")
+def wipe_market(body: WipeIn, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """Delete every store, product, order, order item, expense, coupon and settlement on the platform.
+
+    Order matters: Postgres enforces the foreign keys, so the rows that point at an order go before
+    the order, and everything that points at a store goes before the store. A seller keeps the
+    account and the plan and can open a new store the next minute."""
+    if (body.confirm or "").strip() != WIPE_WORD:
+        raise HTTPException(400, "التأكيد مش مطابق. اكتب «امسح السوق» بالظبط.")
+    from team import StoreMember
+    children_first = [
+        ("order_messages", m.OrderMessage),
+        ("order_items", m.OrderItem),
+        ("cart_items", m.CartItem),
+        ("stock_movements", m.StockMovement),
+        ("orders", m.Order),
+        ("products", m.Product),
+        ("expenses", m.Expense),
+        ("coupons", m.Coupon),
+        ("settlements", m.Settlement),
+        ("team", StoreMember),
+        ("stores", m.Store),
+    ]
+    deleted = {}
+    for name, model in children_first:
+        res = db.execute(delete(model))
+        deleted[name] = int(res.rowcount or 0)
+    db.commit()
+    return {"ok": True, "deleted": deleted, "kept": ["accounts", "plans", "settings"]}

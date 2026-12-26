@@ -23,15 +23,16 @@ import { OtpLogin } from './otp'
 import { t, useLang, getLang } from './i18n'
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { PlatformPage } from './platform' // KENZ-COMMISSION
+import { Chats } from './chats' // KENZ-CHATS
 import { HeroVisual } from './herovisual' // KENZ-HERO-ANIM
 import { successCheck } from './fx'
 import { OrderDetail } from './orderdetail' // KENZ-ORDER-VIEW
 import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
 
-type Page = 'profile' | 'products' | 'orders' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team' | 'platform' | 'coupons'
+type Page = 'profile' | 'products' | 'orders' | 'chats' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team' | 'platform' | 'coupons'
 
 // what each screen needs before it is worth opening (the server checks it again)
-const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'products', orders: 'orders', expenses: 'expenses', analytics: 'money', store: 'settings', coupons: 'settings' }
+const PAGE_CAP: Record<string, string> = { dashboard: 'money', products: 'products', orders: 'orders', chats: 'orders', expenses: 'expenses', analytics: 'money', store: 'settings', coupons: 'settings' }
 const ALL_CAPS = ['products', 'orders', 'expenses', 'money', 'settings', 'people']
 const may = (p: string, caps: string[]) => !PAGE_CAP[p] || caps.includes(PAGE_CAP[p])
 
@@ -160,7 +161,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   if (peek) return <Sus><Market onLogin={() => setPeek(false)} onLogout={onLogout} onHome={() => setPeek(false)} initialStore={peekStore} /></Sus>
   // KENZ-OWNER-GATE: the owner panel is not a tab any more. It opens from the button inside her own
   // account, and then asks for the password - the server refuses it to everyone else either way.
-  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['expenses', 'المصاريف', 'receipt'], ['coupons', 'الكوبونات', 'tag'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
+  const ALL_TABS: [Page, string, string, Feature?][] = [['dashboard', 'لوحة التحكم', 'grid'], ['products', 'المنتجات', 'box'], ['orders', 'الطلبات', 'list'], ['chats', 'الشاتات', 'chat'], ['expenses', 'المصاريف', 'receipt'], ['coupons', 'الكوبونات', 'tag'], ['analytics', 'التحليلات', 'chart', 'reports'], ['store', 'متجري', 'shop'], ['team', 'الفريق', 'users', 'team']]
   // a person's permissions hide a screen; a plan shows it locked. Those are different things.
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
   const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
@@ -199,6 +200,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
             : page === 'dashboard' ? <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />
               : page === 'products' ? <Products />
                 : page === 'orders' ? <Orders canCreate={!who || who.caps.includes('products')} />
+                  : page === 'chats' ? <Chats />
                   : page === 'expenses' ? <Expenses />
                     : page === 'coupons' ? <Coupons />
                       : page === 'store' ? <StoreProfile store={store} onSaved={setStore} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
@@ -690,7 +692,9 @@ function Products() {
             </div>
             <span className="num"><i className="lbl">سعر البيع</i>{egp(p.price)}</span>
             <span className="num muted"><i className="lbl">التكلفة</i>{egp(p.cost)}</span>
-            <span className="cell-stock"><i className="lbl">المخزون</i>{p.quantity}{p.low_stock && <i className="chip-low">قربت تخلص</i>}</span>
+            <span className="cell-stock"><i className="lbl">المخزون</i>{p.quantity}{p.quantity <= 0
+              ? <i className="chip-out">{t('خلص')}</i>
+              : p.low_stock && <i className="chip-low">{t('قربت تخلص')}</i>}</span>
             <div className="acts">
               <button className="btn-sm" onClick={() => stock(p, 1)}>+1</button>
               <button className="btn-sm" onClick={() => stock(p, -1)}>-1</button>
@@ -848,7 +852,9 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           <span className="muted">{SOURCE[o.source]}</span>
           <span className="num">{egp(o.total)}</span>
           <span><span className={'badge ' + o.status}>{STATUS[o.status]}</span></span>
-          <span><span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{PAYS[o.payment_status ?? 'unpaid']}</span></span>
+          <span>{o.status === 'canceled'
+            ? <span className="badge canceled">{t('ملغي')}</span>
+            : <span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{PAYS[o.payment_status ?? 'unpaid']}</span>}</span>
           <div className="acts" onClick={(e) => e.stopPropagation()}>
             <button className="btn-sm" onClick={() => setDetail(o)} title={t('تفاصيل الطلب')}>{t('تفاصيل')}</button>
             {/* KENZ-ROW-ACTIONS: the status changes are small square buttons again, one row at 1280 and

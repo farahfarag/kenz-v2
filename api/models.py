@@ -105,7 +105,24 @@ class OrderMessage(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     role: Mapped[str] = mapped_column(String, default="buyer")  # buyer | seller
     body: Mapped[str] = mapped_column(Text, default="")
+    # KENZ-CHAT-FILES: text, or a picture / a voice note / a short video. The bytes are a data URL in
+    # this row, exactly like a product photo, so nothing here is reachable without passing the thread's
+    # own check. kind stays "text" for every message that came before this.
+    kind: Mapped[str] = mapped_column(String, default="text")  # text | image | voice | video
+    file: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ChatRead(Base):
+    """KENZ-CHATS: the last message this person has read in one order's thread. One row per person
+    per order, so the owner, a manager and an orders-only member each carry their own unread count,
+    and it survives a reload because it lives here and not in the page."""
+    __tablename__ = "chat_reads"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    last_id: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class OrderItem(Base):

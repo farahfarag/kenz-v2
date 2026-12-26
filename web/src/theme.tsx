@@ -91,6 +91,7 @@ export function ThemeSettings() {
 const ICONS: Record<string, ReactNode> = {
   grid: <><rect x="3" y="3" width="7.2" height="7.2" rx="1.6" /><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.6" /><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.6" /><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.6" /></>,
   box: <><path d="M3.6 7.6 12 3.2l8.4 4.4v8.8L12 20.8 3.6 16.4z" /><path d="M3.6 7.6 12 12l8.4-4.4M12 12v8.8" /></>,
+  chat: <><path d="M20.5 12.2c0 3.9-3.8 7-8.5 7-1 0-2-.1-2.9-.4L4.5 20l1.2-3.4A6.6 6.6 0 0 1 3.5 12.2c0-3.9 3.8-7 8.5-7s8.5 3.1 8.5 7z" /></>,
   list: <><path d="M8.5 6h12M8.5 12h12M8.5 18h12" /><circle cx="4" cy="6" r="1.3" /><circle cx="4" cy="12" r="1.3" /><circle cx="4" cy="18" r="1.3" /></>,
   receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8.5h6M9 12.5h6" /></>,
   chart: <><path d="M4.5 20V11M10 20V4.5M15.5 20v-6M21 20V8" /><path d="M2.5 20h19" /></>,

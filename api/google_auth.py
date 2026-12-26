@@ -10,7 +10,7 @@ POST /auth/google         takes {"credential": "<google id token>", "role": "sel
 
 Only the standard library is used, so nothing new has to be installed.
 """
-import json
+import json, time
 import os
 import urllib.parse
 import urllib.request
@@ -54,14 +54,24 @@ def verify(id_token: str) -> dict:
         with urllib.request.urlopen(url, timeout=10) as r:
             info = json.loads(r.read().decode("utf-8", "replace"))
     except Exception:
-        raise HTTPException(400, "ما قدرناش نتأكد من حساب جوجل. جرّب تاني")
+        raise HTTPException(401, "ما قدرناش نتأكد من حساب جوجل. جرّب تاني")
     if str(info.get("aud") or "") != cid:
-        raise HTTPException(400, "كود جوجل مش بتاع التطبيق ده")
+        raise HTTPException(401, "كود جوجل مش بتاع التطبيق ده")
     if str(info.get("email_verified", "")).lower() not in ("true", "1"):
-        raise HTTPException(400, "الإيميل بتاع حساب جوجل مش متأكد")
+        raise HTTPException(401, "الإيميل بتاع حساب جوجل مش متأكد")
+    # KENZ-GOOGLE-CHECKS: the token must come from Google itself and must not have expired. Without
+    # these two, an old token or one minted elsewhere would be accepted as long as the audience matched.
+    if str(info.get("iss") or "") not in ("https://accounts.google.com", "accounts.google.com"):
+        raise HTTPException(401, "كود جوجل مش من جوجل")
+    try:
+        _exp = int(float(info.get("exp") or 0))
+    except Exception:
+        _exp = 0
+    if _exp and _exp < time.time():
+        raise HTTPException(401, "كود جوجل انتهى، جرّب تدخل تاني")
     email = (info.get("email") or "").strip().lower()
     if not email:
-        raise HTTPException(400, "حساب جوجل مافيهوش إيميل")
+        raise HTTPException(401, "حساب جوجل مافيهوش إيميل")
     return {"email": email, "name": (info.get("name") or "").strip()[:80]}
 
 

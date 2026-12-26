@@ -1,4 +1,12 @@
 export const EXTRA: Record<string, string> = {
+ "الشاتات": "Chats",
+ "عمولة كنز عليّا": "Kenz commission on me",
+ "شوف السجل": "See the log",
+ "اقفل": "Close",
+ "مستنية تأكيد المبلغ": "waiting for the amount to be confirmed",
+ "النسبة الحالية": "Current rate",
+ "اتخصمت": "deducted",
+ "العمولة 5% على سعر المنتجات من غير التوصيل، والعمود اللي فوق بيوري المنتجات والتوصيل كل واحد لوحده. الأرقام بالقروش عشان مجموع الصفوف يساوي الإجمالي بالظبط.": "The commission is 5% of the product price without delivery, and the column above shows products and delivery each on its own. The figures are to the piastre so the rows add up to the total exactly.",
  "اختار المحافظة تحت عشان يظهر سعر الشحن بالظبط.": "Choose the governorate below so the delivery price shows exactly.",
  "الشحن بيتحسب حسب المحافظة، والفلوس بتتحصّل منك عند الاستلام مش من كنز.": "Delivery is priced by governorate, and the money is collected from you on delivery, not by Kenz.",
  "لوحة المالكة": "Owner panel",

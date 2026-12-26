@@ -485,6 +485,43 @@ def get_plan(user: m.User = Depends(_current), db: Session = Depends(get_db)):
                                                     "amount": last.amount, "at": last.created_at.isoformat()}}
 
 
+# KENZ-PLAN-PAID: a paid plan is never set by the upgrade call itself. The payment step opens a
+# pending record, completing that record is what marks it paid, and only a completed record for this
+# store and this plan can move the store. A direct POST /plan for a paid plan is refused.
+@router.post("/plan/pay")
+def start_plan_payment(body: PlanChooseIn, user: m.User = Depends(_current), db: Session = Depends(get_db)):
+    store, role, _row = store_and_role(db, user)
+    if not store:
+        raise HTTPException(409, "Create your store first")
+    if role != "owner":
+        raise HTTPException(403, "الباقة دي حاجة صاحب المتجر.")
+    if body.plan not in PLAN_PRICES or body.plan == "free":
+        raise HTTPException(422, "الباقة دي مش مدفوعة.")
+    if not body.method:
+        raise HTTPException(422, "اختر طريقة الدفع الأول.")
+    row = PlanPayment(store_id=store.id, plan=body.plan, method=body.method,
+                      amount=PLAN_PRICES.get(body.plan, 0), status="pending", paid_by=user.id)
+    db.add(row); db.commit(); db.refresh(row)
+    return {"payment_id": row.id, "plan": row.plan, "amount": row.amount, "status": row.status}
+
+
+@router.post("/plan/pay/{pid}/complete")
+def complete_plan_payment(pid: int, user: m.User = Depends(_current), db: Session = Depends(get_db)):
+    store, role, _row = store_and_role(db, user)
+    if not store:
+        raise HTTPException(409, "Create your store first")
+    if role != "owner":
+        raise HTTPException(403, "الباقة دي حاجة صاحب المتجر.")
+    row = db.get(PlanPayment, pid)
+    if not row or row.store_id != store.id:
+        raise HTTPException(404, "الدفعة مش موجودة.")
+    if row.status != "paid":
+        row.status = "paid"
+        store.plan = row.plan
+        db.commit()
+    return {"ok": True, "plan": store.plan, "amount": row.amount, "payment_id": row.id}
+
+
 @router.post("/plan")
 def choose_plan(body: PlanChooseIn, user: m.User = Depends(_current), db: Session = Depends(get_db)):
     store, role, _row = store_and_role(db, user)
@@ -492,11 +529,14 @@ def choose_plan(body: PlanChooseIn, user: m.User = Depends(_current), db: Sessio
         raise HTTPException(409, "Create your store first")
     if role != "owner":
         raise HTTPException(403, "الباقة دي حاجة صاحب المتجر.")
-    if body.plan != "free" and not body.method:
-        raise HTTPException(422, "اختر طريقة الدفع الأول.")
+    if body.plan == "free":
+        store.plan = "free"
+        db.commit()
+        return {"ok": True, "plan": "free", "amount": 0}
+    paid = db.scalar(select(PlanPayment).where(PlanPayment.store_id == store.id, PlanPayment.plan == body.plan,
+                                               PlanPayment.status == "paid").order_by(PlanPayment.id.desc()))
+    if not paid:
+        raise HTTPException(409, "الباقة المدفوعة بتتفتح بعد ما الدفع يتم. ابدأ الدفع الأول.")
     store.plan = body.plan
-    if body.plan != "free":
-        db.add(PlanPayment(store_id=store.id, plan=body.plan, method=body.method or "",
-                           amount=PLAN_PRICES.get(body.plan, 0), status="paid", paid_by=user.id))
     db.commit()
-    return {"ok": True, "plan": body.plan, "amount": PLAN_PRICES.get(body.plan, 0)}
+    return {"ok": True, "plan": body.plan, "amount": paid.amount}

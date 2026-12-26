@@ -95,6 +95,9 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
   const [mode, setMode] = useState('per_store')
   const [cfgMsg, setCfgMsg] = useState('')
   const [proof, setProof] = useState<{ id: number; image: string } | null>(null)
+  // KENZ-WIPE-MARKET: the one button that empties the market of test data
+  const [wipeWord, setWipeWord] = useState(''); const [wipeBusy, setWipeBusy] = useState(false)
+  const [wipeMsg, setWipeMsg] = useState(''); const [wipeOk, setWipeOk] = useState(false)
   const [busy, setBusy] = useState('')
   // KENZ-SETTLE-ACCOUNT: where the merchants send the commission - her own number, saved on the server
   const [pay, setPay] = useState<{ instapay: string; vodafone: string; whatsapp: string; set: boolean } | null>(null)
@@ -114,6 +117,23 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       setPwCur(''); setPwNew(''); setPwNew2(''); setPwOk(true)
       setPwMsg(t('اتغيرت كلمة سر اللوحة. أي لوحة مفتوحة على جهاز تاني اتقفلت.', 'The panel password was changed. Any panel open elsewhere is locked.'))
     } catch (x) { setPwMsg((x as Error).message) } finally { setPwBusy(false) }
+  }
+
+  // KENZ-WIPE-MARKET: the typed word is checked again on the server; this only keeps the button honest
+  async function doWipe() {
+    setWipeMsg(''); setWipeOk(false)
+    const word = wipeWord.trim()
+    if (word !== 'امسح السوق') { setWipeMsg(t('اكتب «امسح السوق» بالظبط', 'Type “امسح السوق” exactly')); return }
+    setWipeBusy(true)
+    try {
+      const r = await api<{ deleted: Record<string, number> }>('/platform/wipe-market', 'POST', { confirm: word })
+      const n = Object.values(r.deleted || {}).reduce((a, b) => a + b, 0)
+      setWipeOk(true); setWipeWord('')
+      setWipeMsg(t(`اتمسح ${n} صف. السوق رجع زي ما بدأ.`, `${n} rows deleted. The market is back to empty.`))
+      setShops([]); setPick(null); setPts([]); setProof(null)
+      load()
+    } catch (e) { setWipeMsg((e as Error).message) }
+    setWipeBusy(false)
   }
 
   const load = () => {
@@ -361,6 +381,25 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         </div>}
       <p className="muted kz-plat-note">{t('العمولة 5% من سعر المنتجات من غير التوصيل، وبتتسجل على كل طلب وقت ما يتأكد استلام المبلغ، بنسبة اليوم ده، فلو النسبة اتغيرت بعدين الطلبات اللي بعدها بتتسجل بالنسبة الجديدة. الطلب الملغي مش بيدخل في الإجمالي. الأرقام مكتوبة بالقروش عشان مجموع الصفوف يساوي الإجمالي بالظبط.',
         'Commission is 5% of the goods without the delivery, recorded on every order when its money is confirmed at that day’s rate, so a later change of rate only affects the orders after it. A canceled order is not counted. Amounts are written to the piastre so a column adds up to its total exactly.')}</p>
+    </div>
+
+    {/* KENZ-WIPE-MARKET: test stores and products leave the live market from here, behind a typed word */}
+    <div className="card kz-wipe">
+      <div className="card-head">
+        <h3>{t('مسح السوق', 'Wipe the market')}</h3>
+        <span className="muted">{t('بيمسح كل حاجة، ومش بيرجع', 'Everything goes, and it does not come back')}</span>
+      </div>
+      <p>{t('ده بيمسح كل المتاجر والمنتجات والطلبات وعناصر الطلبات والمصاريف والكوبونات والتسويات على المنصة كلها، والشاتات اللي على الطلبات. بيتمسح عشان تفضي السوق من بيانات التجربة وتسيبيه زي ما بدأتي.',
+        'This deletes every store, product, order, order item, expense, coupon and settlement on the whole platform, and the chats on those orders. It is here so the market can be emptied of test data and left the way you started it.')}</p>
+      <p className="muted">{t('الحسابات والباقات وإعدادات المنصة وحسابك انتي مش بيتلمسوا. صاحب المتجر بيفضل داخل بحسابه وباقته، ويقدر يفتح متجر جديد في أي وقت.',
+        'Accounts, plans, the platform settings and your own account are not touched. A seller stays signed in with their plan and can open a new store whenever they want.')}</p>
+      <label className="kz-wipe-ask">{t('اكتب «امسح السوق» عشان الزرار يفتح', 'Type “امسح السوق” to unlock the button')}
+        <input value={wipeWord} onChange={(e) => setWipeWord(e.target.value)} dir="auto" placeholder={t('امسح السوق', 'امسح السوق')} />
+      </label>
+      <button type="button" className="kz-wipe-btn" disabled={wipeBusy || wipeWord.trim() !== 'امسح السوق'} onClick={doWipe}>
+        {wipeBusy ? <><span className="kz-spin" aria-hidden="true" />{t('بيتمسح…', 'Wiping…')}</> : t('امسح السوق خالص', 'Wipe the market for good')}
+      </button>
+      {wipeMsg && <div className={wipeOk ? 'ok' : 'err'}>{wipeMsg}</div>}
     </div>
 
     {proof && <div className="kz-zoom" role="dialog" aria-modal="true" onClick={() => setProof(null)}>
