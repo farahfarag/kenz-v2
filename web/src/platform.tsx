@@ -101,6 +101,11 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
   // KENZ-STORE-DELETE: one store at a time, behind that store's own name
   const [del, setDel] = useState<{ id: number; name: string } | null>(null)
   const [delWord, setDelWord] = useState(''); const [delBusy, setDelBusy] = useState(false)
+  // KENZ-UNDO: the copies of what was deleted, and the way back
+  type Snap = { id: number; kind: string; label: string; created_at: string; rows: number; bytes: number }
+  const [snaps, setSnaps] = useState<Snap[]>([])
+  const [snapAsk, setSnapAsk] = useState<number | null>(null)
+  const [snapMsg, setSnapMsg] = useState(''); const [snapBusy, setSnapBusy] = useState(0)
   const [delMsg, setDelMsg] = useState('')
   const [wipeMsg, setWipeMsg] = useState(''); const [wipeOk, setWipeOk] = useState(false)
   const [busy, setBusy] = useState('')
@@ -122,6 +127,20 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
       setPwCur(''); setPwNew(''); setPwNew2(''); setPwOk(true)
       setPwMsg(t('اتغيرت كلمة سر اللوحة. أي لوحة مفتوحة على جهاز تاني اتقفلت.', 'The panel password was changed. Any panel open elsewhere is locked.'))
     } catch (x) { setPwMsg((x as Error).message) } finally { setPwBusy(false) }
+  }
+
+  // KENZ-UNDO: what is waiting to be brought back, and bringing it back
+  const loadSnaps = () => api<Snap[]>('/platform/snapshots').then(setSnaps).catch(() => {})
+  useEffect(() => { loadSnaps() }, [])
+  async function restoreSnap(id: number) {
+    setSnapMsg(''); setSnapBusy(id)
+    try {
+      const r = await api<{ rows: number }>(`/platform/snapshots/${id}/restore`, 'POST')
+      setSnapAsk(null)
+      setSnapMsg(t(`اترجعت ${r.rows} صف. المتاجر والمنتجات والطلبات رجعوا زي ما كانوا.`,
+        `${r.rows} rows are back. The stores, products and orders are as they were.`))
+      loadSnaps(); load()
+    } catch (e) { setSnapMsg((e as Error).message) } finally { setSnapBusy(0) }
   }
 
   // KENZ-STORE-DELETE: the name is checked again on the server; this only keeps the button honest
@@ -408,6 +427,32 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         'Commission is 5% of the goods without the delivery, recorded on every order when its money is confirmed at that day’s rate, so a later change of rate only affects the orders after it. A canceled order is not counted. Amounts are written to the piastre so a column adds up to its total exactly.')}</p>
     </div>
 
+    {/* KENZ-UNDO: the last few deletes, and the way back. It sits above the two buttons that delete,
+        because it is the thing she should see first when she opens this part of the panel. */}
+    <div className="card kz-snaps">
+      <div className="card-head">
+        <h3>{t('رجّع آخر مسح', 'Restore the last delete')} <span className="cnt">{snaps.length}</span></h3>
+        <span className="muted">{t('آخر ٣ مسحات محفوظة', 'The last 3 deletes are kept')}</span>
+      </div>
+      <p>{t('قبل أي مسح، نسخة من اللي هيتمسح بتتحفظ هنا: المتاجر ومنتجاتها وطلباتها وشاتاتها ومصاريفها وكوبوناتها وتسوياتها. الزرار بيرجّعها كلها زي ما كانت، بنفس الأرقام.',
+        'Before any delete, a copy of exactly what is about to go is kept here: the stores, their products, orders, chats, expenses, coupons and settlements. The button puts it all back as it was, with the same ids.')}</p>
+      {snaps.length === 0 ? <p className="muted">{t('مفيش حاجة متمسحة لسه.', 'Nothing has been deleted yet.')}</p>
+        : <div className="kz-snap-list">
+          {snaps.map((s) => <div className="kz-snap-row" key={s.id}>
+            <span className="kz-snap-what">
+              <b>{s.kind === 'wipe' ? t('السوق كله', 'The whole market') : s.label}</b>
+              <small>{new Date(s.created_at + 'Z').toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                {' · '}{s.rows}{t(' صف', ' rows')}{' · '}{s.bytes > 1048576 ? (s.bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(s.bytes / 1024)) + ' KB'}</small>
+            </span>
+            <button type="button" className={'kz-snap-btn' + (snapAsk === s.id ? ' ask' : '')} disabled={snapBusy === s.id}
+              onClick={() => (snapAsk === s.id ? restoreSnap(s.id) : setSnapAsk(s.id))}>
+              {snapBusy === s.id ? t('بيرجّع…', 'Restoring…') : snapAsk === s.id ? t('أكيد رجّع؟', 'Restore it?') : t('رجّع', 'Restore')}
+            </button>
+          </div>)}
+        </div>}
+      {snapMsg && <div className={snapMsg.startsWith('اترجعت') || snapMsg.startsWith('rows') ? 'ok' : 'err'}>{snapMsg}</div>}
+    </div>
+
     {/* KENZ-WIPE-MARKET: test stores and products leave the live market from here, behind a typed word */}
     <div className="card kz-wipe">
       <div className="card-head">
@@ -418,6 +463,8 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         'This deletes every store, product, order, order item, expense, coupon and settlement on the whole platform, and the chats on those orders. It is here so the market can be emptied of test data and left the way you started it.')}</p>
       <p className="muted">{t('الحسابات والباقات وإعدادات المنصة وحسابك انتي مش بيتلمسوا. صاحب المتجر بيفضل داخل بحسابه وباقته، ويقدر يفتح متجر جديد في أي وقت.',
         'Accounts, plans, the platform settings and your own account are not touched. A seller stays signed in with their plan and can open a new store whenever they want.')}</p>
+      <p className="kz-safe-note">{t('قبل ما يتمسح، نسخة بتتحفظ، وتقدر ترجّعها من «رجّع آخر مسح» اللي فوق.',
+        'A copy is kept before anything goes, and you can bring it back from «Restore the last delete» above.')}</p>
       <label className="kz-wipe-ask">{t('اكتب «امسح السوق» عشان الزرار يفتح', 'Type “امسح السوق” to unlock the button')}
         <input value={wipeWord} onChange={(e) => setWipeWord(e.target.value)} dir="auto" placeholder={t('امسح السوق', 'امسح السوق')} />
       </label>
@@ -432,7 +479,8 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         <h3>{t('مسح متجر', 'Delete a store')}: {del.name}</h3>
         <p>{t('ده بيمسح المتجر وكل حاجة عليه: منتجاته، طلباته، شاتاته، مصاريفه، كوبوناته، وتسوياته. المتاجر التانية مش بتتأثر، وحساب صاحب المتجر وباقته بيفضلوا زي ما هما.',
           'This deletes the store and everything on it: its products, orders, chats, expenses, coupons and settlements. The other stores are not touched, and the owner’s account and plan stay as they are.')}</p>
-        <p className="muted">{t('مفيش رجوع بعد كده.', 'This cannot be undone.')}</p>
+        <p className="kz-safe-note">{t('قبل ما يتمسح، نسخة من المتجر بتتحفظ، وتقدر ترجّعه من «رجّع آخر مسح».',
+          'A copy of the store is kept before it goes, and you can bring it back from «Restore the last delete».')}</p>
         <label className="kz-wipe-ask">{t('اكتب اسم المتجر عشان الزرار يفتح', 'Type the store name to unlock the button')}
           <input value={delWord} onChange={(e) => setDelWord(e.target.value)} dir="auto" placeholder={del.name} />
         </label>

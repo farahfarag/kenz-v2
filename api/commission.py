@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from db import engine, get_db
 import models as m
+import undo  # KENZ-UNDO
 
 router = APIRouter()
 _bearer = HTTPBearer(auto_error=False)
@@ -336,6 +337,11 @@ def delete_one_store(sid: int, body: StoreDeleteIn, user: m.User = Depends(requi
     if (body.confirm or "").strip() != (st.name or "").strip():
         raise HTTPException(400, "اسم المتجر مش مطابق. اكتبه بالظبط عشان يتمسح.")
     name = st.name
+    try:
+        undo.take(db, "store", name, sid)      # KENZ-UNDO: same transaction as the delete below
+    except undo.SnapshotTooBig as big:
+        raise HTTPException(413, f"المتجر ده كبير على النسخة الاحتياطية ({round(big.size / 1048576)} ميجا). "
+                                 "مش هينفع يتمسح من هنا.")
     order_ids = [o.id for o in db.scalars(select(m.Order).where(m.Order.store_id == sid)).all()]
     product_ids = [p.id for p in db.scalars(select(m.Product).where(m.Product.store_id == sid)).all()]
     deleted = {}
@@ -411,6 +417,12 @@ def wipe_market(body: WipeIn, user: m.User = Depends(require_owner), db: Session
     ]
     deleted = {}
     try:
+        # KENZ-UNDO: the copy is written in this same transaction, so it exists only if the delete does
+        try:
+            undo.take(db, "wipe", "السوق كله")
+        except undo.SnapshotTooBig as big:
+            raise HTTPException(413, f"السوق كبير على النسخة الاحتياطية ({round(big.size / 1048576)} ميجا). "
+                                     "امسح متجر متجر من الزرار اللي جنب كل متجر، وساعتها النسخة بتتاخد لكل متجر لوحده.")
         for name, model in children_first:
             res = db.execute(delete(model))
             deleted[name] = int(res.rowcount or 0)
@@ -421,3 +433,29 @@ def wipe_market(body: WipeIn, user: m.User = Depends(require_owner), db: Session
         db.rollback()
         raise HTTPException(409, "مفيش حاجة اتمسحت. في بيانات في السوق لسه مربوطة بحاجة تانية، ومحتاجة تتشال الأول.")
     return {"ok": True, "deleted": deleted, "kept": ["accounts", "plans", "settings"]}
+
+
+# ---------- KENZ-UNDO: what was deleted, and the way back ----------
+@router.get("/platform/snapshots")
+def snapshots(user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """The last few copies, newest first: when, what, how many rows and how big."""
+    return undo.list_snapshots(db)
+
+
+@router.post("/platform/snapshots/{sid}/restore")
+def restore_snapshot(sid: int, user: m.User = Depends(require_owner), db: Session = Depends(get_db)):
+    """Put a copy back whole, or refuse and change nothing."""
+    snap = db.get(m.MarketSnapshot, sid)
+    if not snap:
+        raise HTTPException(404, "النسخة دي مش موجودة")
+    try:
+        restored = undo.restore(db, snap)
+        db.commit()
+    except undo.Conflict as e:
+        db.rollback()
+        raise HTTPException(409, f"مفيش حاجة اترجعت: {e}")
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "مفيش حاجة اترجعت: في حاجة بتمنع الرجوع الكامل.")
+    total = sum(restored.values())
+    return {"ok": True, "restored": restored, "rows": total}

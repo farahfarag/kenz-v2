@@ -205,3 +205,21 @@ class Settlement(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class MarketSnapshot(Base):
+    """KENZ-UNDO: a copy of exactly what a destructive button is about to delete, taken in the same
+    transaction as the delete so it exists only if the delete happened. It lives here rather than in
+    the page, so it survives a reload, a redeploy and a different device.
+
+    payload is JSON: one key per table, each a list of rows with their original ids. The bytes are in
+    there too - a product photo and a chat attachment are data URLs in their row, so the copy carries
+    them without a second storage of any kind."""
+    __tablename__ = "market_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String, default="wipe")      # wipe | store
+    label: Mapped[str] = mapped_column(String, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    rows_count: Mapped[int] = mapped_column(Integer, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[str] = mapped_column(Text, default="{}")

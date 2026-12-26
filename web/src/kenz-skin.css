@@ -1509,3 +1509,19 @@ aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
 .kz-del-store p{font-size:.86rem;line-height:1.65;margin:0 0 8px}
 .kz-del-store .kz-wipe-ask input{padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:var(--surface);width:100%}
 .kz-del-store .err{color:#b4232a;font-weight:700;margin-top:8px}
+
+/* KENZ-UNDO: the copies, and the one line that tells her a safety net exists before she presses */
+.kz-snaps p{margin:0 0 8px;font-size:.86rem;line-height:1.65}
+.kz-snap-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.kz-snap-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface)}
+.kz-snap-what{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.kz-snap-what b{font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kz-snap-what small{color:var(--muted2);font-size:.76rem}
+.kz-snap-btn{flex:none;border:1.5px solid var(--c1);background:transparent;color:var(--c1);border-radius:10px;
+  padding:7px 14px;font:inherit;font-weight:800;font-size:.82rem;cursor:pointer}
+.kz-snap-btn:hover{background:color-mix(in srgb,var(--c1) 10%,transparent)}
+.kz-snap-btn.ask{background:#b4232a;border-color:#b4232a;color:#fff}
+.kz-snaps .ok{color:#0a7d43;font-weight:700;margin-top:8px}
+.kz-snaps .err{color:#b4232a;font-weight:700;margin-top:8px}
+.kz-safe-note{background:color-mix(in srgb,#0a7d43 9%,transparent);border-radius:10px;padding:9px 12px;
+  font-size:.84rem;font-weight:700;line-height:1.6;margin:10px 0}
