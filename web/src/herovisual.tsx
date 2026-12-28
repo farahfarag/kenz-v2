@@ -2,23 +2,24 @@ import { useEffect, useRef } from 'react'
 import { useLang } from './i18n' // KENZ-LANG: the hero panel speaks the selected language
 
 /* KENZ-HERO-ANIM: the approved hero animation, ported from the design's timeline.
-   Same beats, same order: the panel rises, the three tiles fill one after another with their numbers
-   counting up, the chart line draws itself, the peak dot lands, a ripple crosses the total and the
-   total counts up. It runs once, then holds on the finished frame. If the device asks for reduced
-   motion it starts already finished. */
+   Same beats, same order: the panel rises, the three tiles fill one after another, the chart line
+   draws itself, the peak dot lands and a ripple crosses the total. It runs once, then holds on the
+   finished frame. If the device asks for reduced motion it starts already finished.
+
+   KENZ-NO-NUMBERS: the panel is a picture of the dashboard, not a dashboard, and every number in it
+   would be one we made up - "38 orders", "12,450 EGP", "up 12% on last month". She asked for no
+   numbers on the landing page, so the values are a quiet dash: the shape of the screen still reads
+   (tiles, bars, a rising line, a total) and nothing on the page claims a figure that is not hers. */
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const seg = (t: number, s: number, d: number) => clamp((t - s) / d, 0, 1)
 const out3 = (x: number) => 1 - Math.pow(1 - x, 3)
-const out4 = (x: number) => 1 - Math.pow(1 - x, 4)
 const inout = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
-const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 
 // [start, duration] in ms, relative to the moment the hero appears
 const TL = {
   panel: [0, 520], ring: [0, 900],
   tile1: [120, 340], tile2: [200, 340], tile3: [280, 340],
-  n1: [320, 380], n2: [700, 380], n3: [1080, 380], n4: [1460, 420],
   b1: [330, 400], b2: [710, 400], b3: [1090, 400],
   line: [1330, 1080], area: [1620, 860], peak: [2380, 230],
   ripple: [3040, 480],
@@ -29,7 +30,6 @@ export function HeroVisual() {
   const panel = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const tiles = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
-  const nums = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)]
   const bars = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
   const line = useRef<SVGPathElement>(null)
   const area = useRef<SVGPathElement>(null)
@@ -44,7 +44,6 @@ export function HeroVisual() {
     avg: ar ? 'متوسط الطلب' : 'Avg. order',
     week: ar ? 'أداء الأسبوع' : 'This week',
     total: ar ? 'إجمالي المبيعات' : 'Total sales',
-    delta: ar ? '↑ 12% عن الشهر اللي فات' : '↑ 12% vs last month',
     cur: ar ? 'ج' : 'EGP',
   }
   const ripple = useRef<HTMLDivElement>(null)
@@ -63,10 +62,6 @@ export function HeroVisual() {
 
       const tv = [TL.tile1, TL.tile2, TL.tile3].map(([s, d]) => out3(seg(t, s, d)))
       tiles.forEach((r, i) => { if (r.current) { r.current.style.opacity = String(tv[i]); r.current.style.transform = `translateY(${10 * (1 - tv[i])}px)` } })
-
-      const vals = [38 * out4(seg(t, TL.n1[0], TL.n1[1])), 4120 * out4(seg(t, TL.n2[0], TL.n2[1])),
-        328 * out4(seg(t, TL.n3[0], TL.n3[1])), 12450 * out4(seg(t, TL.n4[0], TL.n4[1]))]
-      nums.forEach((r, i) => { if (r.current) r.current.textContent = fmt(vals[i]) })
 
       const bw = [56, 68, 44].map((w, i) => w * out3(seg(t, [TL.b1, TL.b2, TL.b3][i][0], [TL.b1, TL.b2, TL.b3][i][1])))
       bars.forEach((r, i) => { if (r.current) r.current.style.width = bw[i] + '%' })
@@ -107,9 +102,9 @@ export function HeroVisual() {
         <div className="kz-live"><b />{L.live}</div>
       </div>
       <div className="kz-tiles">
-        <div className="kz-tile" ref={tiles[0]}><div className="kz-tl">{L.orders}</div><div className="kz-tv"><span ref={nums[0]}>0</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[0]} /></div></div>
-        <div className="kz-tile" ref={tiles[1]}><div className="kz-tl">{L.profit}</div><div className="kz-tv"><span ref={nums[1]}>0</span><span className="kz-cur">{L.cur}</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[1]} /></div></div>
-        <div className="kz-tile" ref={tiles[2]}><div className="kz-tl">{L.avg}</div><div className="kz-tv"><span ref={nums[2]}>0</span><span className="kz-cur">{L.cur}</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[2]} /></div></div>
+        <div className="kz-tile" ref={tiles[0]}><div className="kz-tl">{L.orders}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[0]} /></div></div>
+        <div className="kz-tile" ref={tiles[1]}><div className="kz-tl">{L.profit}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[1]} /></div></div>
+        <div className="kz-tile" ref={tiles[2]}><div className="kz-tl">{L.avg}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[2]} /></div></div>
       </div>
       <div className="kz-chart">
         <div className="kz-lbl">{L.week}</div>
@@ -125,8 +120,8 @@ export function HeroVisual() {
         </svg>
       </div>
       <div className="kz-sum">
-        <div><div className="kz-sl">{L.total}</div><div className="kz-tr">{L.delta}</div></div>
-        <div className="kz-sv"><span ref={nums[3]}>0</span><span className="kz-cur">{L.cur}</span></div>
+        <div><div className="kz-sl">{L.total}</div></div>
+        <div className="kz-sv"><span className="kz-dash">—</span></div>
         <div className="kz-ripple" ref={ripple} />
       </div>
     </div>

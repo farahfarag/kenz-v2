@@ -125,7 +125,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
           <thead><tr><th>{t('المنتج')}</th><th>{t('الكمية')}</th><th>{t('السعر')}</th><th>{t('الإجمالي')}</th></tr></thead>
           <tbody>
             {o.items.map((i, k) => <tr key={k}>
-              <td>{pname(i.product_id)}{i.color ? <span className="kz-od-color"> ({i.color})</span> : ''}</td>
+              <td>{(i.name || '').trim() || pname(i.product_id)}{i.color ? <span className="kz-od-color"> ({i.color})</span> : ''}</td>
               <td>{i.quantity}</td>
               <td>{egp(i.unit_price)}</td>
               <td>{egp(i.unit_price * i.quantity)}</td>

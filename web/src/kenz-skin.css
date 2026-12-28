@@ -516,6 +516,8 @@ html[data-mode="light"] .landing .kz-visual .kz-hpanel{background:#fff;border-co
 .landing .kz-visual .kz-tile .kz-tl{font-size:11px;font-weight:700;color:var(--faint);white-space:nowrap}
 .landing .kz-visual .kz-tile .kz-tv{display:flex;align-items:baseline;gap:4px;font-size:20px;font-weight:900;color:var(--ink);letter-spacing:-.5px;line-height:1;font-variant-numeric:tabular-nums}
 .landing .kz-visual .kz-tile .kz-tv .kz-cur{font-size:12px;font-weight:800;color:var(--faint)}
+/* KENZ-NO-NUMBERS: the placeholder that stands where the made-up figure used to be */
+.landing .kz-visual .kz-dash{opacity:.5;letter-spacing:0}
 .landing .kz-visual .kz-barw{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
 .landing .kz-visual .kz-barfill{height:100%;width:0%;border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c2))}
 .landing .kz-visual .kz-chart{margin-top:14px;height:196px;border-radius:16px;background:rgba(10,6,20,.35);border:1px solid var(--line);position:relative;overflow:hidden}

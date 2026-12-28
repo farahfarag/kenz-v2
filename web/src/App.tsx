@@ -3,7 +3,7 @@ import './App.css'
 import './kenz-addons.css'  // KENZ-ADDITIONS
 
 import { HeaderTools, Icon } from './theme'
-import { Empty, catAr } from './ui'
+import { Empty, catAr, CAT_NAMES } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
@@ -203,7 +203,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
                   : page === 'chats' ? <Chats />
                   : page === 'expenses' ? <Expenses />
                     : page === 'coupons' ? <Coupons />
-                      : page === 'store' ? <StoreProfile store={store} onSaved={setStore} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
+                      : page === 'store' ? <StoreProfile store={store} onSaved={setStore} onDeleted={() => setStore(null)} preview={() => { setPeekStore(store.slug); setPeek(true) }} />
                       : page === 'team' ? <Team />
                         : page === 'platform' ? (who?.platform_owner ? <PlatformPage onExit={() => setPage('profile')} /> : <Dashboard go={setPage} plan={plan} onGo={goUpgrade} />)
                           : <Analytics />}
@@ -220,8 +220,13 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
   const [detail, setDetail] = useState<'sales' | 'profit' | null>(null)
   const [low, setLow] = useState<Product[]>([])
   useEffect(() => {
-    api<SummaryT>('/summary').then(setSum); api('/summary/daily?days=14').then(setDaily)
-    api<OrderT[]>('/orders').then(setAllOrders); api<Product[]>('/inventory/low').then(setLow)
+    // KENZ-DASH-FRESH: these four are read fresh every time the dashboard opens. A cached copy is fine
+    // for a screen you come back to unchanged, but not for the numbers: an order deleted a minute ago
+    // must not still be counted in sales, orders or profit.
+    api<SummaryT>('/summary', 'GET', undefined, true).then(setSum)
+    api('/summary/daily?days=14', 'GET', undefined, true).then(setDaily)
+    api<OrderT[]>('/orders', 'GET', undefined, true).then(setAllOrders)
+    api<Product[]>('/inventory/low', 'GET', undefined, true).then(setLow)
   }, [])
   if (!sum) return <div className="kz-boot" aria-busy="true" />
   const margin = sum.sales ? Math.round((sum.net_profit / sum.sales) * 100) : 0
@@ -326,7 +331,24 @@ const CONTACT_FIELDS: { k: string; label: string; ph: string }[] = [
   { k: 'tiktok', label: 'تيك توك', ph: 'اسم المستخدم' },
 ]
 
-function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: any) => void; preview: () => void }) {
+function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSaved: (s: any) => void; preview: () => void; onDeleted: () => void }) {
+  // KENZ-STORE-DELETE: the seller can remove her own store. It asks for the store's name typed exactly,
+  // because everything on the store goes with it. The server keeps a copy first, so it can be put back.
+  const [delOpen, setDelOpen] = useState(false)
+  const [delWord, setDelWord] = useState('')
+  const [delBusy, setDelBusy] = useState(false)
+  const [delErr, setDelErr] = useState('')
+  // the two languages of this card, written here so the screen never shows Arabic inside the English site
+  const L = (ar: string, en: string) => (getLang() === 'en' ? en : ar)
+  async function removeStore() {
+    if (delBusy) return
+    setDelBusy(true); setDelErr('')
+    try {
+      await api('/store', 'DELETE', { confirm: delWord })
+      successCheck(t('تم مسح المتجر'))
+      onDeleted()
+    } catch (x) { setDelErr((x as Error).message) } finally { setDelBusy(false) }
+  }
   const [f, setF] = useState({ name: store.name as string, description: (store.description ?? '') as string, logo_url: (store.logo_url ?? '') as string,
     payment_methods: (store.payment_methods ?? ['cod']) as string[], deposit_info: (store.deposit_info ?? '') as string, deposit_percent: (store.deposit_percent ?? 30) as number,
     // KENZ-SHIPPING: what delivery costs, and when it is free
@@ -439,7 +461,28 @@ function StoreProfile({ store, onSaved, preview }: { store: any; onSaved: (s: an
         {msg && <div className={msg.startsWith('اتحفظ') ? 'ok' : 'err'}>{msg}</div>}
         <button className="primary">حفظ التغييرات</button>
       </div>
+      <div className="card">
+        <div className="card-head"><h4 className="card-t">{L('مسح المتجر', 'Delete the store')}</h4></div>
+        <p className="muted">{L('مسح المتجر بيشيل معاه كل حاجة عليه: المنتجات، الطلبات، الكوبونات، والمصاريف. حسابك بيفضل زي ما هو، وتقدري تفتحي متجر جديد بعدها.', 'Deleting the store removes everything on it: products, orders, coupons and expenses. Your account stays, and you can open a new store afterwards.')}</p>
+        <button type="button" className="danger" onClick={() => { setDelWord(''); setDelErr(''); setDelOpen(true) }}>{L('مسح المتجر', 'Delete the store')}</button>
+      </div>
     </form>
+    {delOpen && <div className="modal" onClick={() => { if (!delBusy) setDelOpen(false) }}>
+      <div className="sheet dlg kz-confirm" role="dialog" aria-modal="true" aria-label={L('مسح المتجر', 'Delete the store')} onClick={(e) => e.stopPropagation()}>
+        <h3>{L('متأكدة من مسح المتجر؟', 'Delete the store for good?')}</h3>
+        <p>{L('هيتشال كل حاجة على المتجر ده: المنتجات، الطلبات، الكوبونات، والمصاريف. مفيش رجوع من هنا.', 'Everything on this store goes with it: products, orders, coupons and expenses. There is no undo here.')}</p>
+        <label>{L('اكتبي اسم المتجر عشان تتأكدي', 'Type the store name to confirm')}
+          <input value={delWord} onChange={(e) => setDelWord(e.target.value)} placeholder={store.name} />
+        </label>
+        {delErr && <div className="err">{delErr}</div>}
+        <div className="kz-cf-acts">
+          <button type="button" className="kz-cf-no" disabled={delBusy} onClick={() => setDelOpen(false)}>{L('إلغاء', 'Cancel')}</button>
+          <button type="button" className="kz-cf-yes" disabled={delBusy || delWord.trim() !== (store.name || '').trim()} onClick={removeStore}>
+            {delBusy ? L('بيتمسح…', 'Deleting…') : L('امسح المتجر', 'Delete the store')}
+          </button>
+        </div>
+      </div>
+    </div>}
   </section>
 }
 
@@ -651,7 +694,7 @@ function Products() {
     </div>}
     {open && <form onSubmit={save} className="card">
       <label>الاسم<input required value={form.name} onChange={f('name')} /></label>
-      <label>التصنيف<input value={form.category} onChange={f('category')} /></label>
+      <label>التصنيف<input list="kz-cat-list" value={form.category} onChange={f('category')} /><datalist id="kz-cat-list">{CAT_NAMES.map((c) => <option key={c} value={c} />)}</datalist></label>
       <div className="imgpick">
         {form.image_url ? <img className="mini" src={imgSrc(form.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
         <label className="btn">اختر صورة من جهازك<input type="file" accept="image/*" hidden onChange={pickImage} /></label>
@@ -760,6 +803,10 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   }
   useEffect(() => { api<Product[]>('/products').then(setProducts) }, [])
   const pname = (id: number) => products.find((p) => p.id === id)?.name ?? `منتج ${id}`
+  // KENZ-ITEM-NAME: the order carries the name it was placed with. A product that was deleted is only
+  // marked inactive, so its name is still there - and an old order reads as its own product instead of
+  // "منتج 19". The old fallback stays for orders placed before this build.
+  const iname = (i: { product_id: number; name?: string }) => (i.name || '').trim() || pname(i.product_id)
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (busy) return
@@ -842,7 +889,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
           onClick={() => setDetail(o)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o) } }}>
           <span className="num">#{o.id}</span>
-          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${pname(i.product_id)}${i.color && i.color.trim() ? ` (${i.color.trim()})` : ''} × ${i.quantity}`).join(getLang() === 'en' ? ', ' : '، ')}</span>
+          <div className="cell-txt"><b>{o.customer_name}</b><span>{o.items.map((i) => `${iname(i)}${i.color && i.color.trim() ? ` (${i.color.trim()})` : ''} × ${i.quantity}`).join(getLang() === 'en' ? ', ' : '، ')}</span>
             {o.address && <span className="kz-ord-addr">{o.address}</span>}
             {o.note && <span className="kz-ord-note" title={o.note}><b>{t('ملاحظات')}:</b> {o.note}</span>}
             {o.payment_proof && <button type="button" className="kz-proof-pill" onClick={(e) => { e.stopPropagation(); setZoom(o.payment_proof!) }} title={t('صورة التحويل')}>

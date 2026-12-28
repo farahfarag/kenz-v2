@@ -7,7 +7,7 @@ import { successCheck } from './fx'
 import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, GOVERNORATES, type OrderT } from './shared'
 import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
-import { Empty, catAr, useBodyLock } from './ui'
+import { Empty, catAr, catKeyOf, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { Profile, type MeT } from './profile'
@@ -80,7 +80,7 @@ function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: strin
 function Thumb({ p, color }: { p: P; color?: string }) {
   const src = imgSrc(imgOf(p, color))
   return src ? <img className="thumb" src={src} alt={p.name} loading="lazy" decoding="async" />
-    : <div className="thumb ph"><Icon name={CAT_ICON[p.category] ?? 'bag'} size={40} /></div>
+    : <div className="thumb ph"><Icon name={CAT_ICON[catKeyOf(p.category)] ?? 'bag'} size={40} /></div>
 }
 
 export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string }) {
@@ -166,9 +166,11 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   useEffect(() => { if (buyer) sync() }, [cartSig])
   // KENZ-FIX-8: one category, one place. The key ignores case and stray spaces, so "Casual" and
   // " Casual " (two stores, two spellings) count as the same category here and in the grid below.
-  const catKey = (p: P) => (p.category || '').trim().toLowerCase()
+  // KENZ-CATS-2: one category, one place, and the group is the cleaned name rather than the raw text
+  // she typed, so "7" or a whole sentence in capitals cannot become a chip of its own.
+  const catKey = (p: P) => catKeyOf(p.category)
   const shown = cat ? items.filter((p) => catKey(p) === cat) : items
-  const cats = (() => { const m = new Map<string, string>(); all.forEach((p) => { const k = catKey(p); if (k && !m.has(k)) m.set(k, (p.category || '').trim()) }); return [...m.entries()] })()
+  const cats = (() => { const m = new Map<string, string>(); all.forEach((p) => { const k = catKey(p); if (k && !m.has(k)) m.set(k, k) }); return [...m.entries()] })()
   // KENZ-FIX-17: on a phone the category row is a scroller, and a chip that did not fit was cut
   // through the middle of its word at the edge. The row now rests on a chip edge, and the edge where
   // more chips are waiting fades out, so a word is never sliced. Nothing to scroll means no fade.
@@ -392,7 +394,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [cpInfo, setCpInfo] = useState<{ code: string; percent: number; store_id?: number; store_name?: string } | null>(null)
   const [cpErr, setCpErr] = useState('')
   const [cpBusy, setCpBusy] = useState(false)
-  const [have,setHave]=useState<Record<number,number>>({});const lh=()=>api<{id:number;quantity:number}[]>('/public/products')
+  const [have,setHave]=useState<Record<number,number>>({});const lh=()=>api<{id:number;quantity:number}[]>('/public/products','GET',undefined,true)
   .then((rs)=>{const n:Record<number,number>={};rs.forEach((r)=>{n[r.id]=r.quantity});setHave(n)}).catch(()=>setHave({}))
   const ck=cart.items.map((i)=>i.product_id+':'+i.quantity).join(',');useEffect(()=>{lh()},[ck])
   const av=(i:{product_id:number;quantity:number})=>(have[i.product_id]===undefined?i.quantity:have[i.product_id])
@@ -408,7 +410,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
     const g = f.governorate
     if (!g) { setZoned(null); return }
     let live = true
-    api<Cart>(`/cart?governorate=${encodeURIComponent(g)}`)
+    api<Cart>(`/cart?governorate=${encodeURIComponent(g)}`, 'GET', undefined, true)
       .then((c) => { if (live) setZoned({ rows: c.payment?.stores ?? [], shipping: c.shipping ?? 0, goods: c.subtotal ?? c.total }) })
       .catch(() => { if (live) setZoned(null) })
     return () => { live = false }
@@ -418,7 +420,10 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const disc = cpInfo && cpBase ? Math.round((cpBase * cpInfo.percent) / 100) : 0
   const shipRows = zoned?.rows ?? cart.payment?.stores ?? []
   const shipping = zoned ? zoned.shipping : (cart.shipping ?? shipRows.reduce((a, s) => a + (s.shipping ?? 0), 0))
-  const goods = zoned?.goods ?? cart.subtotal ?? cart.total
+  // KENZ-CART-TOTAL: the goods total is added up from the lines that are on the screen, not read from a
+  // number the server sent earlier. Taking a line out changes this total on the same press, with no
+  // reload, and no old subtotal can stay sitting under a shorter list.
+  const goods = cart.items.reduce((a, i) => a + i.line_total, 0)
   const net = Math.max(0, goods - disc) + shipping
   async function applyCp() {
     const code = cp.trim()
@@ -444,7 +449,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   async function rm(id: number) {
     const before = cart
     setCart({ ...cart, items: cart.items.filter((i) => i.id !== id), total: Math.max(0, cart.total - (cart.items.find((i) => i.id === id)?.line_total ?? 0)) })
-    try { setCart(await api<Cart>(`/cart/${id}`, 'DELETE')) } catch (x) { setErr((x as Error).message); setCart(before) }
+    try { setCart(await api<Cart>(`/cart/${id}`, 'DELETE')); lh() } catch (x) { setErr((x as Error).message); setCart(before) }
   }
   async function order(e: React.FormEvent) {
     e.preventDefault(); setErr('')

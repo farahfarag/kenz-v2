@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import inspect, select, func, delete, text, case
+from sqlalchemy.exc import IntegrityError  # KENZ-STORE-DELETE: a key still pointing at the store
 from sqlalchemy.orm import Session
 
 from db import Base, engine, get_db
@@ -342,6 +343,12 @@ def order_out(db: Session, o: m.Order, proof: bool = False, money: bool = False)
     KENZ-COMMISSION-VISIBLE: money=True adds the store's own commission on this order. Only the store
     that owns the order is ever answered with it; a buyer's copy never carries it."""
     items = db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all()
+    # KENZ-ITEM-NAME: each line carries the product's name as it is now. Deleting a product only marks
+    # it inactive, so its row - and its name - is still there, and an old order reads "حقيبة جلد" instead
+    # of "منتج 19". One extra read per order, and nothing is invented when the row is really gone.
+    names = {r[0]: r[1] for r in db.execute(
+        select(m.Product.id, m.Product.name).where(
+            m.Product.id.in_([i.product_id for i in items]))).all()} if items else {}
     subtotal = sum(float(i.unit_price) * i.quantity for i in items)
     ship = float(o.shipping_fee or 0)
     total = round(subtotal + ship, 2)
@@ -357,7 +364,8 @@ def order_out(db: Session, o: m.Order, proof: bool = False, money: bool = False)
            "status_updated_at": (o.status_updated_at or o.created_at).isoformat(),
            "note": o.note or "",
            "has_proof": bool(o.payment_proof),
-           "items": [{"product_id": i.product_id, "quantity": i.quantity, "unit_price": float(i.unit_price), "color": i.color or ""} for i in items],
+           "items": [{"product_id": i.product_id, "name": names.get(i.product_id, ""), "quantity": i.quantity,
+                      "unit_price": float(i.unit_price), "color": i.color or ""} for i in items],
            "total": total}
     if proof:
         out["payment_proof"] = o.payment_proof or ""
@@ -457,7 +465,9 @@ class CheckoutIn(BaseModel):
 # ---------- basics + auth ----------
 @app.get("/health")
 def health():
-    return {"status": "ok", "app": "ShopPilot", "version": "1.0.0"}
+    # KENZ-HEALTH: the app's own name. It read ShopPilot long after the site, the tab and the emails
+    # were Kenz, and it is the one page anybody can open to see what is running.
+    return {"status": "ok", "app": "Kenz", "version": "1.0.0"}
 
 
 @app.post("/auth/register", status_code=201)
@@ -663,6 +673,66 @@ def edit_store(body: StoreEditIn, s: m.Store = Depends(seller_store), db: Sessio
                                  if c.p.strip().lower() in CONTACT_PLATFORMS and c.v.strip()], ensure_ascii=False)
     db.commit()
     return get_store(s, db)
+
+
+class StoreDeleteIn(BaseModel):
+    """KENZ-STORE-DELETE: the confirmation is the store's own name, typed exactly."""
+    confirm: str = ""
+
+
+@app.delete("/store")
+def delete_store(body: StoreDeleteIn, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """KENZ-STORE-DELETE: the owner removes her own store, from the store page in her settings.
+
+    Until now only the owner panel could do this, so a merchant who wanted to start over had to ask.
+    Everything that hangs off the store goes with it, children first, because Neon enforces the keys:
+    chat messages and read marks, the order lines, the orders, the cart lines and stock moves, the
+    products, then expenses, coupons, settlements, plan payments, the team, and the store itself.
+    A copy is taken first, in the same transaction (KENZ-UNDO), so the owner panel can put it back.
+    The account, its plan and the person's login stay exactly as they are."""
+    st = db.scalar(select(m.Store).where(m.Store.owner_id == user.id))
+    if not st:
+        raise HTTPException(404, "المتجر مش موجود")
+    if (body.confirm or "").strip() != (st.name or "").strip():
+        raise HTTPException(400, "اسم المتجر مش مطابق. اكتبه بالظبط عشان يتمسح.")
+    from team import StoreMember, PlanPayment
+    import undo as _undo
+    sid, name = st.id, st.name
+    try:
+        _undo.take(db, "store", name, sid)
+    except _undo.SnapshotTooBig as big:
+        raise HTTPException(413, f"المتجر ده كبير على النسخة الاحتياطية ({round(big.size / 1048576)} ميجا).")
+    deleted = {}
+    order_ids = [o.id for o in db.scalars(select(m.Order).where(m.Order.store_id == sid)).all()]
+    product_ids = [p.id for p in db.scalars(select(m.Product).where(m.Product.store_id == sid)).all()]
+    try:
+        if order_ids:
+            deleted["order_messages"] = int(db.execute(delete(m.OrderMessage)
+                .where(m.OrderMessage.order_id.in_(order_ids))).rowcount or 0)
+            deleted["chat_reads"] = int(db.execute(delete(m.ChatRead)
+                .where(m.ChatRead.order_id.in_(order_ids))).rowcount or 0)
+            deleted["order_items"] = int(db.execute(delete(m.OrderItem)
+                .where(m.OrderItem.order_id.in_(order_ids))).rowcount or 0)
+            deleted["orders"] = int(db.execute(delete(m.Order)
+                .where(m.Order.id.in_(order_ids))).rowcount or 0)
+        if product_ids:
+            deleted["cart_items"] = int(db.execute(delete(m.CartItem)
+                .where(m.CartItem.product_id.in_(product_ids))).rowcount or 0)
+            deleted["stock_movements"] = int(db.execute(delete(m.StockMovement)
+                .where(m.StockMovement.product_id.in_(product_ids))).rowcount or 0)
+            deleted["products"] = int(db.execute(delete(m.Product)
+                .where(m.Product.id.in_(product_ids))).rowcount or 0)
+        deleted["expenses"] = int(db.execute(delete(m.Expense).where(m.Expense.store_id == sid)).rowcount or 0)
+        deleted["coupons"] = int(db.execute(delete(m.Coupon).where(m.Coupon.store_id == sid)).rowcount or 0)
+        deleted["settlements"] = int(db.execute(delete(m.Settlement).where(m.Settlement.store_id == sid)).rowcount or 0)
+        deleted["plan_payments"] = int(db.execute(delete(PlanPayment).where(PlanPayment.store_id == sid)).rowcount or 0)
+        deleted["team"] = int(db.execute(delete(StoreMember).where(StoreMember.store_id == sid)).rowcount or 0)
+        deleted["stores"] = int(db.execute(delete(m.Store).where(m.Store.id == sid)).rowcount or 0)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "المتجر ما اتمسحش. في حاجة لسه مربوطة بيه، ومحتاجة تتشال الأول.")
+    return {"ok": True, "store": name, "deleted": deleted}
 
 
 def product_data(body: ProductIn) -> dict:

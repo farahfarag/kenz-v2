@@ -7,14 +7,16 @@ import { useLang } from './i18n'
 export const FOOTER_BRAND = 'Kenz'
 // The address the footer shows. Replace this one string when Farah gives the address.
 export const FOOTER_EMAIL = 'kenz.eg.app@gmail.com'
-// The social accounts. Leave a value empty and its icon renders unlinked; put the profile URL in
-// and that icon becomes a real link. One line per account.
+// The social accounts. All three icons are in the footer; an account with no URL shows its icon
+// unlinked, and putting the profile URL in turns that icon into a real link. One line per account.
 export const FOOTER_SOCIAL: Record<'instagram' | 'facebook' | 'tiktok', string> = {
   instagram: 'https://www.instagram.com/kenz.eg.app',
   // KENZ-FB: the Kenz page. This is the address the share link resolves to (facebook.com/people/Kenz/61597690395599),
   // not the share link itself, which expires. No handle is shown beside it because the page has no @username yet.
   facebook: 'https://www.facebook.com/people/Kenz/61597690395599/',
-  tiktok: '',
+  // KENZ-TIKTOK: the account she opened on 26 December. Same handle as the Instagram one, opened in a
+  // new tab like the other two, and no handle is written beside it - the footer stays three bare icons.
+  tiktok: 'https://www.tiktok.com/@kenz.eg.app',
 }
 // the handle shown as text beside the icon in the footer's contact column
 export const FOOTER_HANDLE: Record<'instagram' | 'facebook' | 'tiktok', string> = {
@@ -400,7 +402,7 @@ function KenzFooter({ lang }: { lang: 'ar' | 'en' }) {
           <h4>{ar ? 'تواصل' : 'Contact'}</h4>
           <a href={`mailto:${FOOTER_EMAIL}`} dir="ltr">{FOOTER_EMAIL}</a>
           <div className="kz-fsoc">
-            {accounts.filter(([key]) => !!FOOTER_SOCIAL[key]).map(([key, label]) => {
+            {accounts.map(([key, label]) => {
               const url = FOOTER_SOCIAL[key]
               const icon = <span className="kz-ficon" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 24 24" aria-hidden="true">${SOCIAL_ICON[key]}</svg>` }} />
               const handle = FOOTER_HANDLE[key]

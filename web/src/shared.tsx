@@ -46,7 +46,7 @@ export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/public/img/') ? 
 export const STATUS: Record<string, string> = { new: 'جديد', shipped: 'اتشحن', delivered: 'اتسلم', canceled: 'اتلغى' }
 export const SOURCE: Record<string, string> = { website: 'الموقع', instagram: 'إنستجرام', whatsapp: 'واتساب', other: 'تانية' }
 
-export type OrderT = { subtotal?: number; shipping_fee?: number; governorate?: string; payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; quantity: number; unit_price: number; color?: string }[] 
+export type OrderT = { subtotal?: number; shipping_fee?: number; governorate?: string; payment_method?: string; payment_status?: string; deposit_due?: number; deposit_info?: string; has_proof?: boolean; payment_proof?: string; status_updated_at?: string; note?: string; id: number; store_name?: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; created_at: string; total: number; items: { product_id: number; name?: string; quantity: number; unit_price: number; color?: string }[] 
   // KENZ-COMMISSION-VISIBLE: the store's own 5% on this order (seller's copy only)
   commission_percent?: number; commission_amount?: number; commission_at?: string }
 
