@@ -128,32 +128,70 @@ export function Mascot() {
       setTimeout(freeze, 2600)
     }
     el.style.touchAction = 'none'
-    // KENZ-CAT-LOGOUT: the sidebar's last row ("خروج") is a no-go zone. The cat keeps clear of it
-    // both while dragging and when a saved spot is restored, so a position she left over the word
-    // comes back below it on the next load without her doing anything.
-    const keepClearOf = (x: number, y: number, w: number, h: number) => {
-      const out = document.querySelector('aside .nav.out') as HTMLElement | null
-      if (!out) return y
-      const r = out.getBoundingClientRect()
-      if (r.width < 2 || r.height < 2 || r.right < 0) return y
+    // KENZ-CAT-CLEAR: the cat may sit in a corner, never on something that can be clicked. On a
+    // 1280-wide laptop the menu's own rows (شوف السوق, خروج) run right under the corner, so the old
+    // rule that kept clear of one row was not enough. Every clickable row of the sidebar and every
+    // link or button in the site footer is now off limits: if the cat's box touches one, it steps to
+    // the nearest side of it that is free. Nothing else about the page or the cat changes.
+    const CLICKABLE = 'aside .nav, aside a, aside button, footer a, footer button, .kz-foot a, .kz-foot button'
+    const M = 8
+    const boxes = () => {
       const H = document.documentElement.clientHeight
-      const hits = x < r.right + 8 && x + w > r.left - 8 && y < r.bottom + 8 && y + h > r.top - 8
-      if (!hits) return y
-      const below = r.bottom + 8
-      return below + h <= H - 4 ? below : Math.max(4, r.top - h - 8)
+      const out: DOMRect[] = []
+      for (const el of document.querySelectorAll(CLICKABLE)) {
+        const r = el.getBoundingClientRect()
+        if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.top >= H) continue
+        out.push(r)
+      }
+      return out
     }
+    const touches = (r: DOMRect, x: number, y: number, w: number, h: number) =>
+      x < r.right + M && x + w > r.left - M && y < r.bottom + M && y + h > r.top - M
     const clamp = (x: number, y: number) => {
       const w = el.offsetWidth || 96, h = el.offsetHeight || 56
       const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
-      const cx = Math.min(Math.max(4, x), Math.max(4, W - w - 4))
-      const cy = Math.min(Math.max(4, y), Math.max(4, H - h - 4))
-      return { x: cx, y: keepClearOf(cx, cy, w, h) }
+      return { x: Math.min(Math.max(4, x), Math.max(4, W - w - 4)), y: Math.min(Math.max(4, y), Math.max(4, H - h - 4)) }
+    }
+    // the free spot nearest to where the cat already is: sideways first (that is the way out of the
+    // menu's column), then up or down (that is the way out of a row of footer links)
+    const freeSpot = (x: number, y: number) => {
+      const w = el.offsetWidth || 96, h = el.offsetHeight || 56
+      const list = boxes()
+      let p = clamp(x, y)
+      if (!list.some((r) => touches(r, p.x, p.y, w, h))) return p
+      for (let i = 0; i < 4; i++) {
+        const near = list.filter((r) => touches(r, p.x, p.y, w, h))
+        if (!near.length) return p
+        const left = Math.min(...near.map((r) => r.left)) - w - M
+        const right = Math.max(...near.map((r) => r.right)) + M
+        const top = Math.min(...near.map((r) => r.top)) - h - M
+        const bottom = Math.max(...near.map((r) => r.bottom)) + M
+        const tries = [{ x: left, y: p.y }, { x: right, y: p.y }, { x: p.x, y: top }, { x: p.x, y: bottom }]
+        let moved = false
+        for (const t of tries) {
+          const q = clamp(t.x, t.y)
+          if (q.x === p.x && q.y === p.y) continue
+          if (!list.some((r) => touches(r, q.x, q.y, w, h))) { p = q; moved = true; break }
+        }
+        if (!moved) return p
+      }
+      return p
     }
     const put = (x: number, y: number) => {
-      const p = clamp(x, y)
+      const p = freeSpot(x, y)
       el.style.insetInlineStart = 'auto'; el.style.insetInlineEnd = 'auto'
       el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.bottom = 'auto'
       return p
+    }
+    // where the cat is now, made safe. Used when the page opens, when the window changes size and when
+    // the page scrolls a footer under it. It only writes when the cat would really be in the way, so
+    // an ordinary screen never sees it move.
+    const settle = () => {
+      const w = el.offsetWidth || 0, h = el.offsetHeight || 0
+      if (!w || !h) return
+      const r = el.getBoundingClientRect()
+      const p = freeSpot(r.left, r.top)
+      if (Math.abs(p.x - r.left) > 1 || Math.abs(p.y - r.top) > 1) put(p.x, p.y)
     }
     try {
       const saved = localStorage.getItem(KEY)
@@ -186,7 +224,6 @@ export function Mascot() {
       }
       dx = Math.min(Math.max(4 - ox, ndx), Math.max(4 - ox, cw - cwid - 4 - ox))
       dy = Math.min(Math.max(4 - oy, ndy), Math.max(4 - oy, ch - chei - 4 - oy))
-      { const cy = keepClearOf(ox + dx, oy + dy, cwid, chei); if (cy !== oy + dy) dy = cy - oy }
       if (!frame) frame = requestAnimationFrame(paint)
     }
     const onUp = () => {
@@ -207,16 +244,35 @@ export function Mascot() {
       window.addEventListener('click', kill, true)
       setTimeout(() => window.removeEventListener('click', kill, true), 400)
     }
-    const onResize = () => {
-      try { if (!localStorage.getItem(KEY)) return } catch { return }
-      const r = el.getBoundingClientRect(); put(r.left, r.top)
+    const onResize = () => settle()
+    // the corner is only safe once the menu has been drawn: the first check waits for it, and the
+    // screen that follows (the dashboard, which arrives after the store is read) is caught by the
+    // observer, so a menu that appears late still cannot land under the cat.
+    const firstLook = window.setTimeout(settle, 400)
+    let obsTimer = 0
+    const onDom = () => {
+      if (obsTimer || down) return
+      obsTimer = window.setTimeout(() => { obsTimer = 0; settle() }, 200)
     }
+    const mo = new MutationObserver(onDom)
+    mo.observe(document.body, { childList: true, subtree: true })
+    let scrollTimer = 0
+    const onScroll = () => {
+      if (scrollTimer || down) return
+      scrollTimer = window.setTimeout(() => { scrollTimer = 0; settle() }, 150)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('pointerdown', onDown)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     window.addEventListener('resize', onResize)
     return () => {
+      window.clearTimeout(firstLook)
+      if (obsTimer) window.clearTimeout(obsTimer)
+      mo.disconnect()
+      if (scrollTimer) window.clearTimeout(scrollTimer)
+      window.removeEventListener('scroll', onScroll)
       el.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
