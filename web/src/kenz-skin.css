@@ -1534,3 +1534,23 @@ aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
 .kz-notify-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
 .kz-notify-row b{font-size:.9rem}
 .kz-notify-msg{color:#0a7d43;font-weight:700;margin-top:8px}
+
+/* ---------- KENZ-SAVINGS: the «وفّر أكتر» card ---------- */
+.kz-save .card-head h3{display:flex;align-items:center;gap:8px}
+.kz-save-top{display:flex;align-items:baseline;gap:10px;margin:6px 0 12px;flex-wrap:wrap}
+.kz-save-top b{font-size:30px;font-weight:900;letter-spacing:-.6px;color:var(--ink);font-variant-numeric:tabular-nums}
+.kz-save-top span{font-size:13px;color:var(--muted2)}
+.kz-save-list{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.kz-save-row{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.kz-save-row b{font-size:13.5px;color:var(--ink)}
+.kz-save-row span{font-size:12.5px;line-height:1.8;color:var(--dim)}
+.kz-save-note{margin-top:8px;font-size:11.5px;line-height:1.7}
+.kz-save-item{padding:12px 14px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);margin-bottom:10px}
+.kz-save-item-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.kz-save-item-h b{font-size:14px;color:var(--ink)}
+.kz-save-item p{margin:6px 0 0;font-size:12.5px;line-height:1.85;color:var(--dim)}
+.kz-save-chip{font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--c1) 18%,transparent);color:var(--ink);white-space:nowrap}
+.kz-save-prods{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kz-save-prods span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted2)}
+.kz-save-total{margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
+.kz-save-total b{font-size:18px}

@@ -1057,6 +1057,14 @@ def summary_intelligence(s: m.Store = Depends(seller_store), db: Session = Depen
     return insight.intelligence(db, s)
 
 
+# ---------- KENZ-ADVISOR: where the money goes, and what a trim would bring back ----------
+@app.get("/advisor/savings")
+def advisor_savings(days: int = 30, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """The same numbers the «وفّر أكتر» card shows and the cat answers with (see advisor.py)."""
+    import advisor
+    return advisor.savings(db, s, days)
+
+
 # ---------- public marketplace ----------
 def _img_response(src: str):
     head, _, b64 = src.partition(",")

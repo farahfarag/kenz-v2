@@ -28,6 +28,7 @@ import { HeroVisual } from './herovisual' // KENZ-HERO-ANIM
 import { successCheck } from './fx'
 import { OrderDetail } from './orderdetail' // KENZ-ORDER-VIEW
 import { WeeklyCard, IntelligenceCard, StoreLinkCard } from './intel'
+import { SavingsCard } from './savings'  // KENZ-SAVINGS: «وفّر أكتر»
 
 type Page = 'profile' | 'products' | 'orders' | 'chats' | 'expenses' | 'dashboard' | 'analytics' | 'store' | 'team' | 'platform' | 'coupons'
 
@@ -275,6 +276,8 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
       <WeeklyCard />
       <IntelligenceCard allowed={money} onUpgrade={onGo} />
     </div>
+    {/* KENZ-SAVINGS: the advisor's card, on every plan - it is advice about her own numbers, not a report */}
+    <SavingsCard allowed onUpgrade={onGo} />
     <div className="two">
       {money
         ? <div className="card click" onClick={() => go('analytics')}><h3>المبيعات آخر 14 يوم ←</h3>

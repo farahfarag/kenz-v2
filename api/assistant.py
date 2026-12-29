@@ -36,6 +36,7 @@ SYSTEM = """أنت مساعد تطبيق Kenz لإدارة المتاجر الص
 - خاطب بصيغة محايدة تنفع أي حد: استخدم «تقدر / تحتاج / ينفع» بدل صيغ المخاطب المذكرة أو المؤنثة، وما تستخدمش «يا فندم» ولا «يا باشا»، وما تفترضش إن اللي بيسأل بنت أو ولد.
 - من غير جداول ولا تنسيق ماركداون تقيل.
 - "بيانات المحل" اللي تحت سياق يساعدك، مش حدود كلامك. لو السؤال عام (عن الموقع والتطبيق ومميزاته، البيع أونلاين، إدارة مشروع صغير، أو أي معلومة عامة) جاوب عليه عادي من معرفتك، بنفس الأسلوب القصير.
+- لو السؤال عن التوفير أو المصاريف أو «أوفر إزاي» أو «فلوسي بتروح فين»: استخدم savings_advisor تحت. اذكر أهم بند بالاسم والرقم اللي اتحسب عليه، وقول التوفير الشهري المكتوب، واقترح خطوة واحدة عملية. ما تخترعش بديل ولا سعر ولا رقم مش في البيانات، وما توعدش بتوفير أكتر من اللي مكتوب.
 - لو السؤال عن بلوك «Kenz Intelligence» (صافي ربح الشهر، المنتج اللي بيكسب أو اللي بيخسر، المصاريف، توقع الشهر الجاي): استخدم الأرقام اللي في intelligence تحت، واشرحها بجمل قصيرة واضحة، وقول إن التوقع تقدير من أرقام الشهور اللي فاتت ومش وعد.
 - الأمانة في أرقام المحل بس: ما تخترعش رقم مبيعات أو أوردر أو مخزون أو مصروف مش موجود في البيانات. لو الرقم مش موجود، قول إنه مش في بيانات المحل، وكمّل مساعدة في باقي السؤال. الأرقام بالجنيه.
 - لو السؤال عن استخدام التطبيق، استخدم الأقسام اللي تعرفها (الرئيسية، المنتجات، الأوردرات، المخزون، المصروفات، السوق) وما تدّعي مميزات مش موجودة.
@@ -184,8 +185,15 @@ def snapshot(db: Session, s: m.Store) -> dict:
     except Exception as _x:
         print("INTEL failed:", type(_x).__name__, _x)
         intel = {}
+    try:
+        import advisor
+        adv = advisor.savings(db, s, 30)         # KENZ-ADVISOR: the same numbers the «وفّر أكتر» card shows
+    except Exception as _x:
+        print("ADVISOR failed:", type(_x).__name__, _x)
+        adv = {}
     return {
         "intelligence": intel,
+        "savings_advisor": adv,
         "store": s.name, "now_local": now_local.strftime("%Y-%m-%d %H:%M"),
         "today": {"sales": s_today, "orders": len({o.id for _, o in r_today})},
         "last_7_days": {"sales": s_week, "orders": len({o.id for _, o in r_week})},
@@ -291,6 +299,56 @@ def status_shortcut(body, cred, db: Session):
         return None
     _log(f"order status answered from the database (buyer {user.id})")
     return order_status_reply(db, user, lang_of(body.message, body.lang))
+
+
+# KENZ-ADVISOR-CHAT: a saving question is answered from the store's own numbers, in the cat's voice,
+# without asking Gemini at all - so the answer is the same one the «وفّر أكتر» card shows, and it still
+# works on a day the model is busy or the key is missing.
+SAVING_ASK = ("أوفر", "اوفر", "توفير", "وفّر", "وفر ", "اقلل المصاريف", "أقلل المصاريف", "مصاريفي كتير",
+              "فلوسي بتروح", "فلوسي رايحة", "بتصرف كتير", "بصرف كتير", "أقلل مصاريفي",
+              "saving", "save money", "spend less", "where my money", "cut costs")
+
+
+def is_saving_question(text: str) -> bool:
+    t = " ".join((text or "").lower().split())
+    return any(w in t for w in SAVING_ASK)
+
+
+def savings_reply(db: Session, s: m.Store, lang: str = "ar") -> str:
+    import advisor
+    d = advisor.savings(db, s, 30)
+    ar = lang != "en"
+    f = d.get("findings") or []
+    if not f:
+        return ("مفيش حاجة مالية واضحة في آخر ٣٠ يوم أقدر أوفر منها دلوقتي. سجّل مصاريفك ومنتجاتك بتكلفتها، وأول ما يبقى في رقم هقولك فين الفلوس بتروح."
+                if ar else "There is nothing clear to save on in the last 30 days yet. Log your expenses and product costs, and once there are numbers I will tell you where the money goes.")
+    lines = ["من أرقام متجرك في آخر ٣٠ يوم:" if ar else "From your store's last 30 days:"]
+    k = "ar" if ar else "en"
+    for x in f[:3]:
+        lines.append("• " + x["title"][k] + " — " + x["detail"][k])
+    total = d.get("save_monthly") or 0
+    if total:
+        lines.append((f"الإجمالي اللي ممكن يرجع لجيبك: {total} ج في الشهر." if ar
+                      else f"Total you could keep: {total} EGP a month."))
+    dead = d.get("dead_money") or 0
+    if dead:
+        lines.append((f"وفي {dead} ج واقفين في بضاعة ماباعتش من ٦٠ يوم." if ar
+                      else f"And {dead} EGP is sitting in stock that has not sold in 60 days."))
+    lines.append("كل التفاصيل في كارت «وفّر أكتر» في لوحة التحكم." if ar
+                 else "The full list is on the «وفّر أكتر» card on your dashboard.")
+    return "\n".join(lines)
+
+
+def savings_shortcut(body, cred, db: Session):
+    """The answer to a plain saving question, or None when this is a normal question for Gemini."""
+    try:
+        kind, _user, store = _who(cred, db)
+    except HTTPException:
+        return None
+    if kind != "seller" or not is_saving_question(body.message):
+        return None
+    _log("saving question answered from the store's own numbers")
+    return savings_reply(db, store, lang_of(body.message, body.lang))
 
 
 # KENZ-WEEKLY: a short weekly summary in the cat's voice, from the store's real numbers.
@@ -814,6 +872,8 @@ def _prepare(body: "ChatIn", request: Request, cred, db: Session):
 def assistant_chat(body: ChatIn, request: Request, cred: HTTPAuthorizationCredentials = Depends(_bearer), db: Session = Depends(get_db)):
     """The whole answer in one JSON reply, for anything that cannot stream."""
     quick = status_shortcut(body, cred, db)
+    if quick is None:
+        quick = savings_shortcut(body, cred, db)
     if quick is not None:
         return {"reply": quick}
     key, contents, system, lang = _prepare(body, request, cred, db)
@@ -826,6 +886,8 @@ def assistant_chat_stream(body: ChatIn, request: Request, cred: HTTPAuthorizatio
     Nothing has been sent yet when the first piece is produced, so a failure before that is still an honest
     JSON error with the usual detail."""
     quick = status_shortcut(body, cred, db)
+    if quick is None:
+        quick = savings_shortcut(body, cred, db)
     if quick is not None:
         return StreamingResponse(iter([quick]), media_type="text/plain; charset=utf-8",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
