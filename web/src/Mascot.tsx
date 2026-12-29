@@ -133,7 +133,10 @@ export function Mascot() {
     // rule that kept clear of one row was not enough. Every clickable row of the sidebar and every
     // link or button in the site footer is now off limits: if the cat's box touches one, it steps to
     // the nearest side of it that is free. Nothing else about the page or the cat changes.
-    const CLICKABLE = 'aside .nav, aside a, aside button, footer a, footer button, .kz-foot a, .kz-foot button'
+    // KENZ-CAT-CLEAR-2: the «وفّر أكتر» card's own link sits at the bottom of the dashboard, in the same
+    // corner the cat rests in, so the card's controls are in the keep-out set too - not every card on the
+    // page, or the cat would have nowhere left to stand.
+    const CLICKABLE = 'aside .nav, aside a, aside button, footer a, footer button, .kz-foot a, .kz-foot button, .kz-save button, .kz-save a'
     const M = 8
     const boxes = () => {
       const H = document.documentElement.clientHeight
@@ -175,6 +178,10 @@ export function Mascot() {
         }
         if (!moved) return p
       }
+      // last resort: the four corners of the screen, nearest first, so the cat always has somewhere to be
+      const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
+      const corners = [{ x: 4, y: H - h - 4 }, { x: W - w - 4, y: H - h - 4 }, { x: 4, y: 4 }, { x: W - w - 4, y: 4 }]
+      for (const c of corners) if (!list.some((r) => touches(r, c.x, c.y, w, h))) return c
       return p
     }
     const put = (x: number, y: number) => {

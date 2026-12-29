@@ -804,6 +804,29 @@ def change_stock(pid: int, body: StockIn, s: m.Store = Depends(seller_store), db
     return product_out(p)
 
 
+# ---------- KENZ-STOCK-ALERTS + KENZ-PRICING (see advisor.py) ----------
+@app.get("/inventory/dead")
+def inventory_dead(days: int = 60, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Stock that has not sold in `days`, with the money paid for it."""
+    import advisor
+    return advisor.dead_stock(db, s, days)
+
+
+@app.get("/inventory/restock")
+def inventory_restock(days: int = 30, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """What is about to run out, from how fast it really sells."""
+    import advisor
+    return advisor.restock(db, s, days)
+
+
+@app.get("/pricing/suggest")
+def pricing_suggest(cost: float = 0, price: float = 0, category: str = "",
+                    s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """A price to aim at, from the cost and what the market charges for the same thing."""
+    import advisor
+    return advisor.pricing(db, s, cost, price, category)
+
+
 @app.get("/inventory/low")
 def low_stock(s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
     # KENZ-EGRESS: links, not pictures

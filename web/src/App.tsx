@@ -592,14 +592,54 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
 
 const empty = { name: '', category: '', price: '', cost: '', quantity: '', min_quantity: '', image_url: '', colors: [] as ColorT[] }
 
+// KENZ-STOCK-ALERTS: what is not moving (with the money paid for it) and what is about to run out,
+// from the store's own orders - see advisor.dead_stock / advisor.restock on the server
+type DeadT = { days: number; count: number; money: number; note: { ar: string; en: string }
+  items: { product_id: number; name: string; quantity: number; money: number; last_sold_days: number | null }[] }
+type RestockT = { days: number; count: number; note: { ar: string; en: string }
+  items: { product_id: number; name: string; quantity: number; min_quantity: number; sold: number; per_day: number; days_left: number | null; suggested_qty: number; out: boolean }[] }
+type PriceT = { suggested: number; target_margin: number; suggested_margin_pct: number; market_median: number; market_n: number; market_same_category: boolean; margin_pct: number }
+
 function Products() {
   const [items, setItems] = useState<Product[]>([])
   const [form, setForm] = useState<typeof empty & { id?: number }>(empty)
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)   // KENZ-FIX-10: saving shows it is working
+  const lang = getLang()
+  const L = (ar: string, en: string) => (lang === 'en' ? en : ar)
+  // KENZ-STOCK-ALERTS
+  const [dead, setDead] = useState<DeadT | null>(null)
+  const [restock, setRestock] = useState<RestockT | null>(null)
+  const [stockOpen, setStockOpen] = useState<'' | 'dead' | 'restock'>('')
+  const [deadDays, setDeadDays] = useState(60)   // 30 or 60: how long a product has sat without selling
+  // KENZ-PRICING: the suggestion beside the price box
+  const [pr, setPr] = useState<PriceT | null>(null)
+  const [costFrom, setCostFrom] = useState('')
   const load = () => api<Product[]>('/products').then(setItems)
   useEffect(() => { load() }, [])
+  const loadStock = () => {
+    api<DeadT>(`/inventory/dead?days=${deadDays}`).then(setDead).catch(() => setDead(null))
+    api<RestockT>('/inventory/restock?days=30').then(setRestock).catch(() => setRestock(null))
+  }
+  useEffect(() => { loadStock() }, [items.length, deadDays])
+  useEffect(() => {
+    const cost = Number(form.cost || 0)
+    if (!open || !(cost > 0)) { setPr(null); return }
+    const t = setTimeout(() => {
+      api<PriceT>(`/pricing/suggest?cost=${cost}&price=${Number(form.price || 0)}&category=${encodeURIComponent(form.category || '')}`)
+        .then(setPr).catch(() => setPr(null))
+    }, 350)
+    return () => clearTimeout(t)
+  }, [open, form.cost, form.price, form.category])
+  // KENZ-COST: the one number she types is the cost, and the cost of the last purchase of the same
+  // product comes with the name - she types "بلوزة ساتان" and the cost she paid last time is filled in.
+  useEffect(() => {
+    if (form.id || !open || form.cost !== '' || !form.name.trim()) return
+    const name = form.name.trim().toLowerCase()
+    const same = items.find((p) => p.name.trim().toLowerCase() === name)
+    if (same) { setForm((fm) => ({ ...fm, cost: String(same.cost), category: fm.category || same.category })); setCostFrom(same.name) }
+  }, [form.name, open])
   const num = (v: string) => (v === '' ? 0 : Number(v))
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -608,7 +648,7 @@ function Products() {
     setBusy(true)
     try {
       if (form.id) await api(`/products/${form.id}`, 'PUT', body); else await api('/products', 'POST', body)
-      setForm(empty); setOpen(false); load()
+      setForm(empty); setOpen(false); setCostFrom(''); load(); loadStock()
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   function edit(p: Product) {
@@ -720,10 +760,32 @@ function Products() {
         <label>الكمية<input type="number" min="0" value={form.quantity} onChange={f('quantity')} /></label>
         <label>حد التنبيه<input type="number" min="0" value={form.min_quantity} onChange={f('min_quantity')} /></label>
       </div>
+      {costFrom && <div className="muted kz-cost-from">{L('التكلفة دي من آخر شراء لـ', 'That cost is from your last purchase of')} «{costFrom}»</div>}
+      {/* KENZ-PRICING: the price to aim at, from the cost and what the market charges for the same thing */}
+      {pr && pr.suggested > 0 && <div className="kz-price-hint">
+        <div>
+          <b>{L('السعر المقترح', 'Suggested price')}: {egp(pr.suggested)}</b>
+          <span>{L(`هامش ${pr.target_margin}% على التكلفة`, `${pr.target_margin}% margin on the cost`)}
+            {pr.market_n > 0 ? ` · ${L('متوسط السوق', 'market median')}: ${egp(pr.market_median)} (${pr.market_n} ${L('منتج', 'items')})` : ''}</span>
+        </div>
+        {Math.abs(pr.suggested - Number(form.price || 0)) >= 1 && <button type="button" className="btn-sm" onClick={() => setForm({ ...form, price: String(pr.suggested) })}>{L('استخدمه', 'Use it')}</button>}
+      </div>}
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={busy}>{busy ? '...' : form.id ? 'حفظ التعديل' : 'إضافة'}</button>
     </form>}
     {lowCount > 0 && <div className="notice"><span className="notice-i"><Icon name="warn" size={16} /></span><b>{lowCount} منتج كميته قليلة</b><span className="muted">المخزون قرب يخلص، من الأفضل تزوّد الكمية</span></div>}
+    {restock && restock.count > 0 && <div className="notice kz-alert" role="button" tabIndex={0} onClick={() => setStockOpen('restock')}>
+      <span className="notice-i"><Icon name="box" size={16} /></span>
+      <b>{restock.count} {L('منتج هيخلص قريب', 'product(s) running out')}</b>
+      <span className="muted">{L('حسب سرعة البيع في آخر', 'From how fast they sell over the last')} {restock.days} {L('يوم', 'days')}</span>
+      <span className="link">{L('شوف', 'See')} ←</span>
+    </div>}
+    {dead && dead.count > 0 && <div className="notice kz-alert" role="button" tabIndex={0} onClick={() => setStockOpen('dead')}>
+      <span className="notice-i"><Icon name="warn" size={16} /></span>
+      <b>{dead.count} {L('منتج ماباعش من', 'product(s) unsold for')} {dead.days} {L('يوم', 'days')}</b>
+      <span className="muted">{L('وفيهم', 'with')} {egp(dead.money)} {L('مدفوعين في المخزون', 'paid into stock')}</span>
+      <span className="link">{L('شوف', 'See')} ←</span>
+    </div>}
     {items.length === 0
       ? <Empty icon="box" title="لسه مفيش منتجات" text="أول منتج بتضيفه هو اللي هيظهر في السوق لعملائك، ومعه الكمية والسعر."
           action={<button className="primary" onClick={() => { setForm(empty); setOpen(true) }}>+ ضيف أول منتج</button>} />
@@ -750,6 +812,46 @@ function Products() {
           </div>
         })}
       </div>}
+    {stockOpen === 'dead' && dead && <div className="modal" onClick={() => setStockOpen('')}>
+      <div className="sheet dlg wide" role="dialog" aria-modal="true" aria-label={L('بضاعة واقفة', 'Unsold stock')} onClick={(e) => e.stopPropagation()}>
+        <button className="dlg-x" aria-label={L('إغلاق', 'Close')} onClick={() => setStockOpen('')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        <div className="dlg-scroll">
+          <h3>{L(`ماباعش من ${dead.days} يوم`, `Nothing sold in ${dead.days} days`)}</h3>
+          <div className="kz-days-pick" role="group" aria-label={L('المدة', 'Window')}>
+            {[30, 60].map((n) => <button key={n} type="button" className={'btn-sm' + (deadDays === n ? ' on' : '')} onClick={() => setDeadDays(n)}>{n} {L('يوم', 'days')}</button>)}
+          </div>
+          <p className="muted">{dead.note[lang]}</p>
+          <div className="kz-alert-sum"><b>{egp(dead.money)}</b><span>{L('مدفوعين في المخزون', 'paid into this stock')}</span></div>
+          <div className="kz-alert-list">
+            {dead.items.map((x) => <div key={x.product_id} className="kz-alert-row">
+              <b>{x.name}</b>
+              <span>{x.quantity} {L('قطعة', 'pcs')} · {egp(x.money)}</span>
+              <span className="muted">{x.last_sold_days === null ? L('ماباعش ولا مرة', 'never sold') : L(`آخر بيعة من ${x.last_sold_days} يوم`, `last sold ${x.last_sold_days} days ago`)}</span>
+            </div>)}
+          </div>
+        </div>
+        <div className="dlg-foot"><button type="button" onClick={() => setStockOpen('')}>{L('إغلاق', 'Close')}</button></div>
+      </div>
+    </div>}
+    {stockOpen === 'restock' && restock && <div className="modal" onClick={() => setStockOpen('')}>
+      <div className="sheet dlg wide" role="dialog" aria-modal="true" aria-label={L('هيخلص قريب', 'Running out')} onClick={(e) => e.stopPropagation()}>
+        <button className="dlg-x" aria-label={L('إغلاق', 'Close')} onClick={() => setStockOpen('')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        <div className="dlg-scroll">
+          <h3>{L('هيخلص قريب', 'Running out soon')}</h3>
+          <p className="muted">{restock.note[lang]}</p>
+          <div className="kz-alert-list">
+            {restock.items.map((x) => <div key={x.product_id} className="kz-alert-row">
+              <b>{x.name}</b>
+              <span>{x.quantity <= 0 ? L('خلص', 'out') : `${x.quantity} ${L('قطعة', 'pcs')}`}
+                {x.days_left !== null && x.days_left <= 14 ? ` · ${L('يكفي', 'about')} ${x.days_left} ${L('يوم', 'days')}`
+                  : x.quantity <= x.min_quantity ? ` · ${L('المخزون عند حد التنبيه', 'at your low-stock level')}` : ''}</span>
+              <span className="muted">{L(`بيتباع ${x.per_day} في اليوم · اطلب ${x.suggested_qty}`, `sells ${x.per_day}/day · order ${x.suggested_qty}`)}</span>
+            </div>)}
+          </div>
+        </div>
+        <div className="dlg-foot"><button type="button" onClick={() => setStockOpen('')}>{L('إغلاق', 'Close')}</button></div>
+      </div>
+    </div>}
   </section>
 }
 

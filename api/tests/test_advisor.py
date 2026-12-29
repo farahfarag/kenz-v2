@@ -132,3 +132,42 @@ def test_the_cat_answers_a_saving_question_from_the_same_numbers():
     r2 = c.post("/assistant/chat", json={"message": "how can I save money?", "lang": "en"}, headers=H(s))
     assert r2.status_code == 200
     assert "save" in r2.json()["reply"].lower() or "keep" in r2.json()["reply"].lower()
+
+
+# ---------- KENZ-PRICING + KENZ-STOCK-ALERTS (round 37) ----------
+def test_pricing_suggestion_comes_from_the_cost_and_the_market():
+    s = reg("pr1@x.com", "seller")
+    store_of(s, "Price", "pr-one")
+    # other shops in the same category: 500, 600, 700 -> median 600
+    o = reg("pr2@x.com", "seller")
+    store_of(o, "Other", "pr-two")
+    for price in (500, 600, 700):
+        product(o, f"حاجة {price}", price, 200, 3, category="فساتين")
+    d = c.get("/pricing/suggest?cost=300&price=400&category=فساتين", headers=H(s)).json()
+    # 300 / (1 - 0.40) = 500
+    assert d["suggested"] == 500 and d["target_margin"] == 40
+    assert d["market_median"] == 600 and d["market_n"] == 3 and d["market_same_category"] is True
+    assert d["margin_pct"] == 25           # (400-300)/400
+    # no cost -> no suggestion, never a guess
+    assert c.get("/pricing/suggest?cost=0&price=400", headers=H(s)).json()["suggested"] == 0
+
+
+def test_dead_stock_and_restock_read_the_real_orders():
+    s = reg("st1@x.com", "seller")
+    store_of(s, "Stock", "st-one")
+    fast = product(s, "بيتباع", 300, 150, 12)       # 12 in stock, 10 sold in 30 days -> 2 left, about 6 days
+    dead = product(s, "واقف", 900, 700, 4)          # 4 in stock, never sold
+    for _ in range(10):
+        order(s, fast, 1, 3)
+    d = c.get("/inventory/dead?days=60", headers=H(s)).json()
+    names = [x["name"] for x in d["items"]]
+    assert "واقف" in names and "بيتباع" not in names
+    assert d["money"] == 700 * 4 and d["count"] == len(d["items"])
+    r = c.get("/inventory/restock?days=30", headers=H(s)).json()
+    assert r["count"] == 1 and r["items"][0]["name"] == "بيتباع"
+    assert r["items"][0]["sold"] == 10
+    assert r["items"][0]["days_left"] <= 7 and r["items"][0]["suggested_qty"] >= 1
+    # and a store with nothing wrong gets nothing
+    other = reg("st2@x.com", "seller")
+    store_of(other, "Calm", "st-two")
+    assert c.get("/inventory/dead?days=60", headers=H(other)).json()["count"] == 0

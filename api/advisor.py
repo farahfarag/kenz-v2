@@ -156,3 +156,109 @@ def savings(db: Session, s: m.Store, days: int = 30) -> dict:
         "note": _t(f"الأرقام من آخر {days} يوم في متجرك. التوفير ده اللي هيحصلك لو نفّذت اللي مكتوب، مش وعد.",
                    f"These are your last {days} days. The saving is what a 10% trim would keep, not a promise."),
     }
+
+
+# ---------- KENZ-PRICING: what to charge, from the cost and what the market charges ----------
+PRICE_MARGIN = 0.40      # the margin a suggested price aims at
+LOW_DAYS = 7             # a product with less than a week of stock left is "running out"
+
+
+def _round5(x: float) -> int:
+    return int(round(float(x) / 5.0)) * 5
+
+
+def pricing(db: Session, s: m.Store, cost: float = 0, price: float = 0, category: str = "") -> dict:
+    """A price to aim at, from the cost and what shops charge for the same kind of thing.
+
+    The suggestion is cost / (1 - 40%), rounded to the nearest 5 EGP - the smallest margin at which a
+    small shop still keeps something after delivery and returns. The market line is the median of the
+    active products in the same category (other stores first, the whole market when the category is too
+    thin to say anything). Nothing is applied on its own: it is a number next to the price box.
+    """
+    cost = float(cost or 0)
+    price = float(price or 0)
+    suggested = _round5(cost / (1 - PRICE_MARGIN)) if cost > 0 else 0
+    key = (category or "").strip().lower()
+    rows = db.execute(select(m.Product.price, m.Product.store_id, m.Product.category).where(
+        m.Product.active == 1)).all()
+    same = sorted(float(p) for p, _sid, cat in rows if key and (cat or "").strip().lower() == key and _sid != s.id)
+    everything = sorted(float(p) for p, _sid, _cat in rows if _sid != s.id)
+    market = same if len(same) >= 3 else everything
+    median = market[len(market) // 2] if market else 0
+    return {
+        "cost": _r(cost), "price": _r(price),
+        "margin_pct": _r((price - cost) / price * 100) if price > 0 else 0,
+        "target_margin": int(PRICE_MARGIN * 100),
+        "suggested": suggested,
+        "suggested_margin_pct": _r((suggested - cost) / suggested * 100) if suggested > 0 else 0,
+        "market_median": _r(median), "market_n": len(market),
+        "market_same_category": len(same) >= 3,
+        "category": (category or "").strip(),
+    }
+
+
+# ---------- KENZ-STOCK-ALERTS: what is not moving, and what is about to run out ----------
+def dead_stock(db: Session, s: m.Store, days: int = 60) -> dict:
+    """Products with stock on the shelf that have not sold in `days`, and the money paid for them."""
+    days = max(7, min(365, int(days or 60)))
+    cut = datetime.utcnow() - timedelta(days=days)
+    last_sale: dict[int, datetime] = {}
+    for pid, when in db.execute(select(m.OrderItem.product_id, func.max(m.Order.created_at)).join(
+            m.Order, m.Order.id == m.OrderItem.order_id).where(
+            m.Order.store_id == s.id, m.Order.status != "canceled").group_by(m.OrderItem.product_id)).all():
+        if when is not None:
+            last_sale[pid] = when
+    items = []
+    for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(
+            m.Product.store_id == s.id, m.Product.active == 1)).all():
+        qty = int(p.quantity or 0)
+        if qty <= 0:
+            continue
+        last = last_sale.get(p.id)
+        if last is not None and last >= cut:
+            continue
+        items.append({
+            "product_id": p.id, "name": p.name, "quantity": qty,
+            "cost": _r(p.cost), "price": _r(p.price),
+            "money": _r(float(p.cost or 0) * qty),
+            "last_sold_days": None if last is None else (datetime.utcnow() - last).days,
+        })
+    items.sort(key=lambda x: -x["money"])
+    return {"days": days, "items": items, "count": len(items), "money": sum(i["money"] for i in items),
+            "note": _t(f"بضاعة موجودة في المخزن وماباعتش من {days} يوم. الفلوس دي مدفوعة في المخزون ومش بتشتغل.",
+                       f"Stock on the shelf that has not sold in {days} days. That money is paid into stock and is not working.")}
+
+
+def restock(db: Session, s: m.Store, days: int = 30) -> dict:
+    """What is about to run out, from how fast it is really selling."""
+    days = max(7, min(180, int(days or 30)))
+    since = datetime.utcnow() - timedelta(days=days)
+    sold: dict[int, int] = {}
+    for pid, qty in db.execute(select(m.OrderItem.product_id, func.sum(m.OrderItem.quantity)).join(
+            m.Order, m.Order.id == m.OrderItem.order_id).where(
+            m.Order.store_id == s.id, m.Order.status != "canceled",
+            m.Order.created_at >= since).group_by(m.OrderItem.product_id)).all():
+        sold[pid] = int(qty or 0)
+    items = []
+    for p in db.scalars(select(m.Product).options(defer(m.Product.image_url)).where(
+            m.Product.store_id == s.id, m.Product.active == 1)).all():
+        n = sold.get(p.id, 0)
+        if n <= 0:
+            continue
+        per_day = n / days
+        qty = int(p.quantity or 0)
+        left = qty / per_day if per_day > 0 else None
+        low = qty <= int(p.min_quantity or 0) or (left is not None and left <= LOW_DAYS)
+        if not low:
+            continue
+        items.append({
+            "product_id": p.id, "name": p.name, "quantity": qty, "min_quantity": int(p.min_quantity or 0),
+            "sold": n, "per_day": round(per_day, 2),
+            "days_left": None if left is None else round(left, 1),
+            "suggested_qty": max(1, int(round(per_day * 30))),
+            "out": qty <= 0,
+        })
+    items.sort(key=lambda x: (x["days_left"] if x["days_left"] is not None else 999))
+    return {"days": days, "items": items, "count": len(items),
+            "note": _t(f"الكمية اللي معاك مقسومة على اللي بيتباع في اليوم، من أوردرات آخر {days} يوم.",
+                       f"Your stock divided by what sells per day, from the last {days} days of orders.")}
