@@ -13,6 +13,7 @@ import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { Profile, type MeT } from './profile'
 import { Hairline, SkeletonCards, usePending } from './kz-load'
 import { StoreShare } from './intel'
+import { guestAdd, guestMerge, guestQty, guestRead, guestRemove, type GuestCart, type GuestLine } from './guestcart'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
 type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number
@@ -112,6 +113,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     api<{ name: string; contacts?: ContactT[] }>(`/public/stores/${sel.store_slug}`).then(setSelInfo).catch(() => setSelInfo(null))
   }, [sel?.store_slug])
   const [cart, setCart] = useState<Cart>({ items: [], total: 0 })
+  // KENZ-GUEST-CART: a visitor shops without an account. Their cart is this browser's, and it moves
+  // into their account the moment they sign in.
+  const [gcart, setGcart] = useState<GuestCart>(guestRead())
   const [msg, setMsg] = useState('')
   const [need, setNeed] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -146,7 +150,12 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     document.addEventListener('visibilitychange', again)
     return () => { window.clearInterval(t); window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
   }, [])
-  const qOf = (p: P) => (stock[p.id] === undefined ? p.quantity : stock[p.id])
+  // KENZ-GUEST-CART: for a visitor the number on the card also takes off what is already in their own
+  // cart, because the server cannot hold a cart that has no account behind it.
+  const qOf = (p: P) => {
+    const base = stock[p.id] === undefined ? p.quantity : stock[p.id]
+    return buyer ? base : Math.max(0, base - guestQty(gcart, p.id))
+  }
   useEffect(() => {
     const t = setTimeout(() => api<P[]>(`/public/products?q=${encodeURIComponent(q)}&store=${store}`).then(setItems), 200)
     return () => clearTimeout(t)
@@ -164,6 +173,22 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   useEffect(loadCart, [buyer])
   const cartSig = cart.items.map((i) => i.product_id + ':' + i.quantity).join(',')
   useEffect(() => { if (buyer) sync() }, [cartSig])
+  // KENZ-GUEST-CART: signing in does not throw the visitor's cart away. Every line moves into the
+  // account's own cart first, then the browser's copy is emptied - and a line the server refuses
+  // (sold out while they were deciding) is named out loud rather than dropped in silence.
+  useEffect(() => {
+    if (!buyer) return
+    if (!guestRead().items.length) { setGcart(guestRead()); return }
+    let live = true
+    guestMerge().then(({ moved, dropped }) => {
+      if (!live) return
+      setGcart(guestRead()); loadCart(); sync()
+      if (dropped.length) setMsg(`مش متاح خلاص: ${dropped.join(' · ')}`)
+      else if (moved) setMsg('✓ السلة اللي كنت جمعتها اتحولت لحسابك')
+      if (dropped.length || moved) setTimeout(() => setMsg(''), 3500)
+    }).catch(() => {})
+    return () => { live = false }
+  }, [buyer])
   // KENZ-FIX-8: one category, one place. The key ignores case and stray spaces, so "Casual" and
   // " Casual " (two stores, two spellings) count as the same category here and in the grid below.
   // KENZ-CATS-2: one category, one place, and the group is the cleaned name rather than the raw text
@@ -195,7 +220,23 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     return () => { el.removeEventListener('scroll', measure); ro.disconnect() }
   }, [view, all.length, allStores.length, cats.length, store])
   async function add(p: P, el?: HTMLElement) {
-    if (!buyer) { setNeed(true); return }
+    // KENZ-GUEST-CART: a visitor adds to their own cart with the same answer on the press - the toast,
+    // the picture flying, the count moving - and only meets the account at checkout.
+    if (!buyer) {
+      const color = colorOf(p)
+      const before = guestQty(gcart, p.id)
+      setGcart(guestAdd({ id: p.id, name: p.name, price: p.price, image_url: imgOf(p, color) }, color, qOf(p) + before))
+      setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''} للسلة`)
+      if (el) {
+        const im = (el.closest('.pcard') ?? el.closest('.sheet'))?.querySelector('img') as HTMLImageElement | null
+        const r = el.getBoundingClientRect()
+        confetti(r.left + r.width / 2, r.top, 18)
+        flyToCart(el, im?.src)
+      }
+      closeSel()
+      setTimeout(() => setMsg(''), 2500)
+      return
+    }
     // KENZ-FIX-8: the click is answered on the spot. The picture starts flying, the cart count moves and
     // the toast shows before the server is asked; its answer (or its error) replaces the guess a moment later.
     const color = colorOf(p)
@@ -214,7 +255,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     catch (x) { setMsg((x as Error).message); loadCart(); sync() }
   }
   useBodyLock(!!sel || need || menu)   // the menu is a drawer too: nothing behind it scrolls
-  const count = cart.items.reduce((a, i) => a + i.quantity, 0)
+  // KENZ-GUEST-CART: the bubble counts the cart this screen is actually showing - the account's or the
+  // browser's.
+  const count = (buyer ? cart.items : gcart.items).reduce((a, i) => a + i.quantity, 0)
   const searching = q.trim().length > 0
   const storeCard = (st: StoreHit) => <button key={st.slug} type="button" className="scard" onClick={() => { setQ(''); setBrowse('products'); setStore(st.slug) }}>
     {st.logo_url ? <img className="logo-prev" src={st.logo_url} alt="" loading="lazy" decoding="async" /> : <span className="logo-prev"><Icon name="shop" size={22} /></span>}
@@ -257,7 +300,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
         <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => setView('settings')}><Icon name="gear" size={18} /></button>
-        <button type="button" className="mact sq cartbtn" title="السلة" aria-label="السلة" onClick={() => (buyer ? setView('cart') : setNeed(true))}><Icon name="cart" size={18} />{count > 0 && <b className="bubble">{count}</b>}</button>
+        <button type="button" className="mact sq cartbtn" title="السلة" aria-label="السلة" onClick={() => setView('cart')}><Icon name="cart" size={18} />{count > 0 && <b className="bubble">{count}</b>}</button>
         {buyer ? (isSeller ? <button type="button" className="mact" onClick={onHome}><Icon name="grid" size={16} /> لوحة التحكم</button> : <button type="button" className="mact" onClick={onLogout}>خروج</button>) : <button type="button" className="primary mact" onClick={onLogin}>دخول</button>}
       </div>
     </header>
@@ -276,7 +319,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     {need && <div className="modal" style={{ zIndex: 1000 }} onClick={() => setNeed(false)}><div className="sheet dlg" role="dialog" aria-modal="true" style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
       <div className="dlg-scroll">
       <h3>لازم حساب مشتري</h3>
-      <p className="muted">{isSeller ? 'أنت داخل كبائع. اعمل خروج وبعدين سجّل حساب جديد بنوع "مشتري".' : 'سجّل دخول أو اعمل حساب جديد بنوع "مشتري" عشان تضيف للسلة.'}</p>
+      <p className="muted">{isSeller ? 'أنت داخل كبائع. اعمل خروج وبعدين سجّل حساب جديد بنوع "مشتري".' : 'سجّل دخول أو اعمل حساب جديد بنوع "مشتري" عشان تكمّل الطلب. السلة اللي جمعتها محفوظة وهتتحول لحسابك.'}</p>
       </div>
       <div className="dlg-foot">
         <button className="primary" onClick={() => { setNeed(false); if (isSeller) onLogout(); else onLogin() }}>{isSeller ? 'خروج' : 'دخول / حساب جديد'}</button>
@@ -352,7 +395,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         </>}
       </div>
     </div>}
-    {view === 'cart' && <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />}
+    {view === 'cart' && (buyer
+      ? <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />
+      : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))} onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
     {view === 'orders' && <MyOrders />}
     {view === 'settings' && <div className="mbody single page">{me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}</div>}
     {sel && <div className="modal" onClick={() => closeSel()}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
@@ -375,6 +420,24 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
         <button type="button" onClick={() => closeSel()}>{t('إغلاق')}</button>
       </div>
     </div></div>}
+  </div>
+}
+
+// KENZ-GUEST-CART: the cart a visitor sees before making an account. Same list, same remove button,
+// same total on the screen; the account is asked for at the last press, on the checkout button, not
+// on the way in. Delivery is priced by the server from the governorate, so that number arrives with
+// the account at checkout.
+function GuestCartView({ items, onRemove, onShop, onCheckout }: { items: GuestLine[]; onRemove: (id: number) => void; onShop: () => void; onCheckout: () => void }) {
+  const goods = items.reduce((a, i) => a + i.line_total, 0)
+  return <div className="mbody single page"><h2>السلة</h2>
+    {items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجع هنا تكمّل الطلب."
+      action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
+    {items.map((i) => <div key={i.id} className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => onRemove(i.id)}>مسح</button></div></div>)}
+    {items.length > 0 && <div className="card">
+      <div className="row"><h3>{t('الإجمالي')}</h3><b className="big sm">{egp(goods)}</b></div>
+      <div className="muted kz-ship-note">{t('الشحن بيتحسب على حسب المحافظة بعد ما تسجّل الدخول.')}</div>
+      <button className="primary" onClick={onCheckout}>{t('إتمام الطلب')}</button>
+    </div>}
   </div>
 }
 

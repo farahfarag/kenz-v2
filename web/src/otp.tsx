@@ -7,7 +7,7 @@ type Req = { channel: 'email' | 'phone'; expires_in: number; is_new: boolean; vi
 import { GoogleSignIn } from './GoogleSignIn' // KENZ-GOOGLE
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { t as tr, useLang } from './i18n' // KENZ-LANG-SWEEP: this screen follows the language switch like the rest
-export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+export function OtpLogin({ onDone, onBack, onMenu }: { onDone: () => void; onBack: () => void; onMenu?: () => void }) {
   const lang = useLang() // KENZ-LANG-SWEEP: a switch repaints this screen at once
   const [step, setStep] = useState<'id' | 'code' | 'check' | 'ok'>('id')
   const [tab, setTab] = useState<'email' | 'phone'>('email')
@@ -128,6 +128,13 @@ export function OtpLogin({ onDone, onBack }: { onDone: () => void; onBack: () =>
         <button className="primary" disabled={busy}>{busy ? '...' : tr('أرسل الكود')}</button>
         <GoogleSignIn onDone={onDone} />{/* KENZ-GOOGLE */}
         <button type="button" className="link" onClick={onBack}>{tr('الدخول بكلمة السر')}</button>
+        {onMenu && <>
+          <div className="login-sep" />
+          <button type="button" className="login-back" onClick={onMenu}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+            {tr('رجوع للمينيو')}
+          </button>
+        </>}
       </form>}
       {(step === 'code' || step === 'check') && <div>
         <h2>{tr('اكتب الكود')}</h2>

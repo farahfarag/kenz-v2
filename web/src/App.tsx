@@ -61,7 +61,7 @@ export default function App() {
   }, [loggedIn])
   if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
   if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} /></Sus>
-  if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} />
+  if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} />
   if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
   if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} /></Sus>
   return <Seller onLogout={out} />
@@ -74,7 +74,7 @@ function Shell({ children, onLogout }: { children: React.ReactNode; onLogout: ()
   </div>
 }
 
-function Login({ onDone }: { onDone: () => void }) {
+function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [useCode, setUseCode] = useState(true)
   const [f, setF] = useState({ name: '', email: auth.lastEmail, password: '', role: 'seller' })
@@ -90,8 +90,8 @@ function Login({ onDone }: { onDone: () => void }) {
       auth.save(d); localStorage.setItem('last_email', f.email); onDone()
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
-  if (useCode) return <OtpLogin onDone={onDone} onBack={() => setUseCode(false)} />
-  return <div className="wrap narrow" dir="rtl">
+  if (useCode) return <OtpLogin onDone={onDone} onBack={() => setUseCode(false)} onMenu={onBack} />
+  return <div className="wrap narrow login-pw" dir="rtl">
     <h1 className="kz-brand"><Icon name="cart" size={22} /> Kenz</h1>
     <p className="sub">Make Business Management Easier</p>
     <form onSubmit={submit} className="card">
@@ -108,6 +108,11 @@ function Login({ onDone }: { onDone: () => void }) {
         {mode === 'login' ? 'معنديش حساب' : 'عندي حساب'}
       </button>
       <button type="button" className="link" onClick={() => setUseCode(true)}>الدخول بكود (إيميل أو موبايل)</button>
+      <div className="login-sep" />
+      <button type="button" className="login-back" onClick={onBack}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+        {t('رجوع للمينيو')}
+      </button>
     </form>
   </div>
 }

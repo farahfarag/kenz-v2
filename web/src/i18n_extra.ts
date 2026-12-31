@@ -18,6 +18,8 @@ export const EXTRA: Record<string, string> = {
  "الدفع هنا تجريبي.": "Payment here is a demo.",
  "مفيش فلوس بتتخصم ومفيش بوابة دفع متوصلة: الزرار بيسجل إنك دفعت وبأي طريقة، وبس. الباقة بتتفتح على طول عشان تجرب المتجر.": "No money is charged and no payment gateway is connected: the button records that you paid and how, nothing more. The plan opens at once so you can try the store.",
  "الحساب اللي بيتحوّل عليه لسه مش متظبط. كلّمنا على ": "The account to transfer to is not set up yet. Message us on ",
+ "إتمام الطلب": "Checkout",
+ "الشحن بيتحسب على حسب المحافظة بعد ما تسجّل الدخول.": "Delivery is priced by your governorate once you sign in.",
  "الحساب اللي بيتحوّل عليه لسه مش متظبط. كلّمنا على ${FOOTER_EMAIL} ونبعتلك بيانات التحويل، أو حوّل على حساب المتجر اللي في «متجري».": "The account to transfer to is not set up yet. Message us on ${FOOTER_EMAIL} and we will send you the transfer details, or transfer to the store account in “My store”.",
  "ولو مش عايز واتساب، ابعت صورة التحويل على ": "And if you do not want WhatsApp, send the transfer picture to ",
  "· نفس الحساب اللي فوق.": "· the same account as above.",

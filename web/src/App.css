@@ -1362,3 +1362,15 @@ html[data-mode="light"] .kpi>.ic,html[data-mode="light"] .xp-kpi>.xp-ic{box-shad
   .kz-planhead,.kz-planprice,.kz-planline{min-height:0}
   .kz-planfeats{flex:0 0 auto}
 }
+
+/* ---- KENZ-LOGIN-FIX: the password form's button and its two links were sharing one line ------- */
+.login-pw .card button.primary{display:block;width:100%;margin:18px 0 2px}
+.login-pw .card button.link{display:block;width:100%;margin:10px 0 0;text-align:center}
+.login-sep{height:1px;background:var(--line);margin:18px 0 12px}
+.login-back{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:42px;margin:0;padding:0 14px;
+  border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--dim);font-weight:800;font-size:13px;
+  cursor:pointer;transition:border-color .2s,color .2s,background .2s}
+.login-back:hover{border-color:color-mix(in srgb,var(--c1) 50%,transparent);color:var(--c1)}
+.login-back svg{flex:0 0 auto}
+html[dir="rtl"] .login-back svg{transform:scaleX(-1)}
+@media (max-width:520px){.login-back{height:44px;font-size:13.5px}}
