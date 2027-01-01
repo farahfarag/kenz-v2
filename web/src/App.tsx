@@ -8,7 +8,7 @@ import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
 import { readRoute, writeRoute, type Route } from './routes'   // KENZ-ROUTES
-import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, curLabel, imgSrc, fmtDate, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -50,8 +50,11 @@ export default function App() {
   const [start] = useState(readRoute)
   const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>(
     start.screen === 'login' ? 'login' : start.screen === 'landing' ? 'landing' : 'market')
+  // KENZ-FIX-41: the two policy pages open over whatever is on screen, and have their own address
+  const [legal, setLegal] = useState<'privacy' | 'terms' | null>(
+    start.screen === 'privacy' || start.screen === 'terms' ? start.screen : null)
   // the address bar follows the screen that is open, so a refresh, a share or a bookmark lands on it
-  useEffect(() => { if (view !== 'market') writeRoute({ screen: view }) }, [view])
+  useEffect(() => { if (view !== 'market') writeRoute({ screen: legal ?? view }) }, [view, legal])
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
@@ -64,12 +67,109 @@ export default function App() {
       .catch(() => {}).finally(() => { if (live) setChecked(true) })
     return () => { live = false }
   }, [loggedIn])
-  if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
-  if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} initialRoute={start} /></Sus>
-  if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} />
-  if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
-  if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} initialRoute={start} /></Sus>
-  return <Seller onLogout={out} />
+  // the screen, then the two policy pages on top of it when one is open
+  const body = (() => {
+    if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
+    if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} initialRoute={start} /></Sus>
+    if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} onLegal={(k) => setLegal(k)} />
+    if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
+    if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} initialRoute={start} /></Sus>
+    return <Seller onLogout={out} />
+  })()
+  return <>{body}{legal && <Legal kind={legal} onClose={() => setLegal(null)} />}</>
+}
+
+/** KENZ-FIX-41: privacy and terms, in one short sheet each. Written from what the app actually does -
+ *  what is stored, who sees it, what the seller owes the buyer, and the 5% - so nothing here promises
+ *  something the code does not do. Her copy of it is worth a read before the site goes public. */
+function Legal({ kind, onClose }: { kind: 'privacy' | 'terms'; onClose: () => void }) {
+  const ar = useLang() !== 'en'
+  const title = kind === 'privacy' ? (ar ? 'سياسة الخصوصية' : 'Privacy policy') : (ar ? 'الشروط والأحكام' : 'Terms of use')
+  const privacy: [string, string[]][] = [
+    [ar ? 'إيه اللي بنحفظه' : 'What is stored', ar ? [
+      'بيانات الحساب: الإيميل أو رقم الموبايل، والاسم، ونوع الحساب.',
+      'بيانات المتجر: الاسم والوصف واللوجو والمنتجات والأسعار والمخزون والمصروفات.',
+      'الطلبات: المنتجات والكمية والعنوان ورقم الموبايل وطريقة الدفع وصورة التحويل لو اتبعتت.',
+      'الشات: الرسائل بين العميل والمتجر على الطلب.',
+    ] : [
+      'Account: email or phone number, name, and account type.',
+      'Store: name, description, logo, products, prices, stock and expenses.',
+      'Orders: items, quantity, address, phone number, payment method, and the transfer receipt if one was sent.',
+      'Chat: the messages between the customer and the store about an order.',
+    ]],
+    [ar ? 'مين بيشوفها' : 'Who sees it', ar ? [
+      'المتجر اللي بتشتري منه بيشوف تفاصيل طلبك (الاسم والعنوان والموبايل) عشان يوصّله.',
+      'إدارة كنز بتشوف بيانات المنصة على مستوى المتاجر (الطلبات والعمولة)، مش كلمات السر.',
+      'كلمات السر متحفظة مشفّرة، ومش بتظهر لأي حد.',
+    ] : [
+      'The store you buy from sees your order details (name, address, phone) so it can deliver.',
+      'Kenz sees platform-level data across stores (orders and commission), never passwords.',
+      'Passwords are stored hashed and are never shown to anyone.',
+    ]],
+    [ar ? 'على جهازك' : 'On your device', ar ? [
+      'بنحفظ في المتصفح: اللغة، والمظهر (فاتح أو غامق)، والسلة قبل تسجيل الدخول، ومكان القطة.',
+      'مفيش تتبّع إعلانات ولا بيع بيانات لأي حد.',
+    ] : [
+      'The browser keeps your language, your theme, the cart before you sign in, and where you left the cat.',
+      'No ad tracking and no selling of data to anyone.',
+    ]],
+    [ar ? 'حذف البيانات' : 'Deleting it', ar ? [
+      'تقدر تمسح المتجر من صفحة «متجري»، والحساب من الإعدادات.',
+      'لأي طلب تاني: kenz.eg.app@gmail.com',
+    ] : [
+      'You can delete the store from «متجري» and the account from settings.',
+      'For anything else: kenz.eg.app@gmail.com',
+    ]],
+  ]
+  const terms: [string, string[]][] = [
+    [ar ? 'الحساب' : 'The account', ar ? [
+      'حساب واحد لكل شخص، بائع أو مشتري. اللي بيسجّل بائع مسؤول عن صحة بيانات متجره.',
+      'المنتجات والأسعار والمخزون مسؤولية البائع، ولازم تتحدّث عشان الطلب ما يتلغيش.',
+    ] : [
+      'One account per person, seller or buyer. A seller is responsible for the accuracy of their store.',
+      'Products, prices and stock are the seller\'s responsibility, and have to stay up to date.',
+    ]],
+    [ar ? 'العمولة والدفع' : 'Commission and payment', ar ? [
+      'كنز بتاخد 5% على سعر المنتجات في كل عملية بيع من السوق، من غير الشحن. مفيش أي رسوم تانية على البائع.',
+      'الدفع عند الاستلام أو عربون أو تحويل، حسب اللي المتجر بيقبله، وبيظهر في السلة قبل التأكيد.',
+    ] : [
+      'Kenz takes 5% of the goods price on every marketplace sale, delivery excluded. No other seller fees.',
+      'Payment is cash on delivery, a deposit, or a transfer, depending on what the store accepts, and it is shown in the cart before you confirm.',
+    ]],
+    [ar ? 'الاسترجاع والإلغاء' : 'Returns and cancellations', ar ? [
+      'الإلغاء والاسترجاع بالاتفاق مع المتجر، وكلّم البائع من صفحة المنتج أو الطلب.',
+      'كنز بتوصل العميل بالمتجر، ومش طرف في الاتفاق بينهم على الاسترجاع.',
+    ] : [
+      'Cancellations and returns are agreed with the store; message the seller from the product or the order.',
+      'Kenz connects the customer with the store and is not a party to their return agreement.',
+    ]],
+    [ar ? 'الاستخدام' : 'Using the site', ar ? [
+      'ممنوع رفع صور أو كلام مخالف، أو محاولة الدخول على حساب حد تاني.',
+      'أي حساب بيخالف ده ممكن يتوقف.',
+    ] : [
+      'No unlawful pictures or text, and no trying to get into someone else\'s account.',
+      'An account that does either can be stopped.',
+    ]],
+  ]
+  const rows = kind === 'privacy' ? privacy : terms
+  return <div className="kz-legal" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="kz-legal-card">
+      <div className="kz-legal-head">
+        <button type="button" className="kz-set-back" onClick={onClose}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          {ar ? 'رجوع' : 'Back'}
+        </button>
+        <h2>{title}</h2>
+      </div>
+      <div className="kz-legal-body">
+        {rows.map(([h, items]) => <section key={h}>
+          <h3>{h}</h3>
+          <ul>{items.map((i) => <li key={i}>{i}</li>)}</ul>
+        </section>)}
+        <p className="muted kz-legal-foot">{ar ? 'آخر تحديث: يناير 2027' : 'Last updated: January 2027'}</p>
+      </div>
+    </div>
+  </div>
 }
 
 function Shell({ children, onLogout }: { children: React.ReactNode; onLogout: () => void }) {
@@ -79,12 +179,13 @@ function Shell({ children, onLogout }: { children: React.ReactNode; onLogout: ()
   </div>
 }
 
-function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+function Login({ onDone, onBack, onLegal }: { onDone: () => void; onBack: () => void; onLegal: (k: 'privacy' | 'terms') => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [useCode, setUseCode] = useState(true)
   const [f, setF] = useState({ name: '', email: auth.lastEmail, password: '', role: 'seller' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)   // KENZ-FIX-10: the button says it is working
+  const [show, setShow] = useState(false)   // KENZ-FIX-41: see what was typed before sending it
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -106,13 +207,27 @@ function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
         <label>نوع الحساب<select value={f.role} onChange={set('role')}><option value="seller">بائع (صاحب متجر)</option><option value="buyer">مشتري</option></select></label>
       </>}
       <label>الإيميل<input type="email" name="email" autoComplete="username" required value={f.email} onChange={set('email')} dir="ltr" /></label>
-      <label>كلمة السر<input type="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={f.password} onChange={set('password')} dir="ltr" /></label>
+      <label>كلمة السر
+        <span className="kz-pw">
+          <input type={show ? 'text' : 'password'} name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={f.password} onChange={set('password')} dir="ltr" />
+          <button type="button" className="kz-pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'} aria-pressed={show}>
+            {show ? <Icon name="eyeoff" size={17} /> : <Icon name="eye" size={17} />}
+          </button>
+        </span>
+      </label>
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={busy}>{busy ? '...' : mode === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
       <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr('') }}>
         {mode === 'login' ? 'معنديش حساب' : 'عندي حساب'}
       </button>
       <button type="button" className="link" onClick={() => setUseCode(true)}>الدخول بكود (إيميل أو موبايل)</button>
+      {/* KENZ-FIX-41: a forgotten password is not a dead end any more - the code screen is the way back in */}
+      {mode === 'login' && <button type="button" className="link kz-forgot" onClick={() => setUseCode(true)}>نسيت كلمة السر؟</button>}
+      <div className="kz-legal-links">
+        <a href="/privacy" onClick={(e) => { e.preventDefault(); onLegal('privacy') }}>سياسة الخصوصية</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms" onClick={(e) => { e.preventDefault(); onLegal('terms') }}>الشروط والأحكام</a>
+      </div>
       <div className="login-sep" />
       <button type="button" className="login-back" onClick={onBack}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
@@ -197,14 +312,14 @@ function Seller({ onLogout }: { onLogout: () => void }) {
       <BrandLine className="side-bl" />{/* KENZ-BRANDLINE */}
       <nav>{tabs.map(([k, l, ic, feat]) => {
         const locked = !!feat && !planAllows(plan, feat)
-        return <button key={k} className={'nav' + (page === k ? ' on' : '') + (locked ? ' locked' : '')}
+        return <button type="button" key={k} className={'nav' + (page === k ? ' on' : '') + (locked ? ' locked' : '')}
           onClick={() => { setPage(k); setNavOpen(false) }}
           aria-label={locked ? `${l} — متاح في ${planFor(feat!)}` : undefined}>
           <span><Icon name={ic} /></span><b className="kz-navlabel">{l}</b>{locked && <LockChip feature={feat!} bare />}
         </button>
       })}</nav>
-      <button className="nav" onClick={() => { setNavOpen(false); setPeekStore(''); setPeek(true) }}><span><Icon name="bag" /></span>شوف السوق</button>
-      <button className="nav out" onClick={onLogout}>خروج</button>
+      <button type="button" className="nav" onClick={() => { setNavOpen(false); setPeekStore(''); setPeek(true) }}><span><Icon name="bag" /></span>شوف السوق</button>
+      <button type="button" className="nav out" onClick={onLogout}>خروج</button>
     </aside>
     <main>
       <Hairline />
@@ -263,7 +378,7 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
         <h3>تفاصيل المبيعات</h3>
         <div className="muted">إجمالي {egp(sum.sales)} من {sum.orders} طلب (من غير الملغي)</div>
         <div className="dlist">{allOrders.filter((o) => o.status !== 'canceled').length === 0 && <p className="muted">مفيش مبيعات لسه.</p>}
-          {allOrders.filter((o) => o.status !== 'canceled').map((o) => <div key={o.id} className="row line"><span>#{o.id} {o.customer_name}</span><span className="muted">{SOURCE[o.source] ?? o.source} · {o.created_at.slice(0, 10)}</span><b>{egp(o.total)}</b></div>)}</div>
+          {allOrders.filter((o) => o.status !== 'canceled').map((o) => <div key={o.id} className="row line"><span>#{o.id} {o.customer_name}</span><span className="muted">{SOURCE[o.source] ?? o.source} · {fmtDate(o.created_at, false)}</span><b>{egp(o.total)}</b></div>)}</div>
         <button className="link" onClick={() => { setDetail(null); go('orders') }}>فتح صفحة الطلبات ←</button>
       </> : <>
         <h3>تفاصيل صافي الربح</h3>
@@ -427,8 +542,8 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
             </div>
           </div>
         </div>
-        <label>اسم المتجر<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>وصف المتجر (بيظهر للمشترين)<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+        <label htmlFor="kz-store-name">اسم المتجر<input id="kz-store-name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label htmlFor="kz-store-desc">وصف المتجر (بيظهر للمشترين)<textarea id="kz-store-desc" rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
         <div className="muted store-slug">رابط المتجر: <span dir="ltr">{`${location.origin}/store/${store.slug}`}</span></div>
       </div>
       <div className="card">
@@ -438,14 +553,14 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
             <input type="checkbox" checked={f.payment_methods.includes(k)} onChange={() => togglePay(k)} />{PAYM[k]}</label>)}
         </div>
         {f.payment_methods.includes('deposit') && <>
-          <label>{t('بيانات استلام العربون (إنستاباي أو فودافون كاش)')}<input value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
-          <label>{t('نسبة العربون %')}<input type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
+          <label htmlFor="kz-store-deposit">{t('بيانات استلام العربون (إنستاباي أو فودافون كاش)')}<input id="kz-store-deposit" value={f.deposit_info} onChange={(e) => setF({ ...f, deposit_info: e.target.value })} maxLength={300} /></label>
+          <label htmlFor="kz-store-depositpct">{t('نسبة العربون %')}<input id="kz-store-depositpct" type="number" min={5} max={90} value={f.deposit_percent} onChange={(e) => setF({ ...f, deposit_percent: Number(e.target.value) })} dir="ltr" /></label>
         </>}
         {/* KENZ-TRANSFER: the buyer sends the money here, then uploads the receipt */}
-        {f.payment_methods.includes('instapay') && <label>{t('حساب إنستاباي اللي العميل يحوّل عليه (الرقم أو الـ IPA)')}
-          <input value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
-        {f.payment_methods.includes('vodafone') && <label>{t('رقم فودافون كاش اللي العميل يحوّل عليه')}
-          <input value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
+        {f.payment_methods.includes('instapay') && <label htmlFor="kz-store-instapay">{t('حساب إنستاباي اللي العميل يحوّل عليه (الرقم أو الـ IPA)')}
+          <input id="kz-store-instapay" value={f.instapay} onChange={(e) => setF({ ...f, instapay: e.target.value })} maxLength={120} dir="ltr" placeholder="01012345678" /></label>}
+        {f.payment_methods.includes('vodafone') && <label htmlFor="kz-store-vodafone">{t('رقم فودافون كاش اللي العميل يحوّل عليه')}
+          <input id="kz-store-vodafone" value={f.vodafone_cash} onChange={(e) => setF({ ...f, vodafone_cash: e.target.value })} maxLength={40} dir="ltr" placeholder="01012345678" /></label>}
         {(f.payment_methods.includes('instapay') || f.payment_methods.includes('vodafone')) && <div className="muted">{t('العميل بيشوف الرقم ده والمبلغ بالظبط في السلة، بيحوّل، وبيرفع صورة التحويل. الطلب بيفضل «مستني تأكيد المبلغ» لحد ما تأكدي انتي إن الفلوس وصلت.')}</div>}
         {f.payment_methods.length === 0 && <div className="err">{t('اختر طريقة دفع واحدة على الأقل')}</div>}
       </div>
@@ -489,7 +604,7 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">{L('مسح المتجر', 'Delete the store')}</h4></div>
-        <p className="muted">{L('مسح المتجر بيشيل معاه كل حاجة عليه: المنتجات، الطلبات، الكوبونات، والمصاريف. حسابك بيفضل زي ما هو، وتقدري تفتحي متجر جديد بعدها.', 'Deleting the store removes everything on it: products, orders, coupons and expenses. Your account stays, and you can open a new store afterwards.')}</p>
+        <p className="muted">{L('مسح المتجر بيشيل معاه كل حاجة عليه: المنتجات، الطلبات، الكوبونات، والمصاريف. حسابك بيفضل زي ما هو، وتقدر تفتح متجر جديد بعدها.', 'Deleting the store removes everything on it: products, orders, coupons and expenses. Your account stays, and you can open a new store afterwards.')}</p>
         <button type="button" className="danger" onClick={() => { setDelWord(''); setDelErr(''); setDelOpen(true) }}>{L('مسح المتجر', 'Delete the store')}</button>
       </div>
     </form>
@@ -1055,6 +1170,13 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
 // KENZ-PLANS-VISIBLE: the plans and the commission belong on the public site, not only inside the
 // account. The rate is read from the server (/platform/rate) so the number here is the same number the
 // orders are priced at, and changing it in one setting changes this line too.
+// the plan features in English, the same three lists the seller sees at sign-up
+const PLAN_FEATS_EN: Record<string, string[]> = {
+  free: ['One store', 'Products, orders and stock', 'One person on the store'],
+  pro: ['Everything in FREE', 'Reports and profit day by day', 'Deeper analytics for the store'],
+  business: ['Everything in PRO', 'A manager working with you', 'An orders-only role', 'Permissions checked on the server'],
+}
+
 function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
   const [rate, setRate] = useState<number | null>(null)
   useEffect(() => { api<{ percent: number }>('/platform/rate').then((d) => setRate(d.percent)).catch(() => setRate(5)) }, [])
@@ -1063,9 +1185,18 @@ function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
     <p className="kz-price-lead">{ar ? 'ابدأ مجاناً، وطلّع الباقة لما المتجر يكبر.' : 'Start free, move up when the store grows.'}</p>
     <div className="kz-price-row">
       {PLANS.map((p) => <div key={p.id} className={'kz-price-card' + (p.id === 'pro' ? ' top' : '')}>
+        {/* KENZ-FIX-41: the card says what the plan gives, and carries its own button. The badge is on PRO
+            because that is the plan the store page and her own screen call «الأكثر اختيارًا». */}
+        {p.id === 'pro' && <span className="kz-price-badge">{ar ? 'الأكثر طلباً' : 'Most chosen'}</span>}
         <b className="kz-price-name">{p.name}</b>
         <span className="kz-price-num">{PRICES[p.id] ? <>{PRICES[p.id]} <small>{ar ? 'ج.م / شهر' : 'EGP / month'}</small></> : (ar ? 'مجاناً' : 'Free')}</span>
         <span className="kz-price-line">{ar ? p.line : ({ free: 'Start without paying anything', pro: 'When the store starts moving', business: 'More than one person on the store' } as Record<string, string>)[p.id]}</span>
+        <ul className="kz-price-feats">
+          {(ar ? p.feats : PLAN_FEATS_EN[p.id]).map((f) => <li key={f}><Icon name="check" size={14} />{f}</li>)}
+        </ul>
+        <button type="button" className={'kz-price-pick' + (p.id === 'pro' ? ' on' : '')} onClick={onStart}>
+          {PRICES[p.id] ? (ar ? `اشترك في ${p.name}` : `Choose ${p.name}`) : (ar ? 'ابدأ مجاناً' : 'Start free')}
+        </button>
       </div>)}
     </div>
     <div className="kz-price-fee"><Icon name="cart" size={16} /> {ar

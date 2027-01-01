@@ -1619,3 +1619,102 @@ html[dir="rtl"] .kz-set-back svg{transform:scaleX(-1)}
    carries «كل مشروع صغير جواه كنز.», so the copy above the card steps back; below that the column is
    hidden and the card's copy is the only one left, exactly as before. */
 @media (min-width:1101px){.login-shell>.wrap.narrow .login-bl{display:none}}
+
+/* =====================================================================================
+   KENZ-FIX-41 - batch two of her review: the parts that looked unfinished, the wording,
+   the empty states and the small accessibility gaps.
+   ===================================================================================== */
+
+/* 1. THE PLAN CARDS. They now carry what each plan gives, a badge on PRO, and a button of their own,
+   so the three of them read as three offers and not three prices. */
+.kz-price-card{position:relative}
+.kz-price-badge{position:absolute;top:-11px;inset-inline-start:16px;padding:3px 10px;border-radius:999px;
+  background:var(--k-grad-btn);color:#fff;font-size:11px;font-weight:900;letter-spacing:.2px;box-shadow:0 6px 16px -6px color-mix(in srgb,var(--c1) 70%,transparent)}
+.kz-price-feats{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px;flex:1}
+.kz-price-feats li{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.55;color:var(--ink);opacity:.86}
+.kz-price-feats svg{flex:none;margin-top:2px;color:var(--c1)}
+.kz-price-pick{margin-top:14px;width:100%;height:40px;border-radius:11px;border:1px solid var(--line2);background:var(--surface2);
+  color:var(--ink);font:inherit;font-size:13px;font-weight:800;cursor:pointer;transition:background .2s,border-color .2s,transform .12s}
+.kz-price-pick:hover{border-color:color-mix(in srgb,var(--c1) 45%,transparent);transform:translateY(-1px)}
+.kz-price-pick.on{background:var(--k-grad-btn);border-color:transparent;color:#fff;box-shadow:var(--k-shadow-btn)}
+
+/* 2. THE PRODUCT WINDOW: the picture opens, the colours are a strip of their own photos, the pieces
+   go up and down, and the delivery/return note sits under the price. */
+.kz-prod-img{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:14px;overflow:hidden}
+.kz-gal{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:thin}
+.kz-gal-i{flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden;padding:0;border:2px solid transparent;background:var(--surface2);cursor:pointer}
+.kz-gal-i img{width:100%;height:100%;object-fit:cover;display:block}
+.kz-gal-i.on{border-color:var(--c1)}
+.kz-qty-row{display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:10px 0 4px}
+.kz-qty-row>span{font-size:13px;font-weight:800;color:var(--ink)}
+/* KENZ-FIX-42: the stepper reads the same in Arabic and in English - minus on the left, the number in
+   the middle, plus on the right - because the digits themselves are written left to right in both.
+   It is told direction:ltr on purpose, so the page's direction cannot mirror it into + on the left.
+   Nothing inside it may shrink, which is what cut the minus button at the edge of the pill. */
+.kz-qty{direction:ltr;display:inline-flex;align-items:center;justify-content:center;gap:2px;flex:0 0 auto;
+  border:1px solid var(--line);border-radius:999px;background:var(--surface2);padding:2px;overflow:visible}
+.kz-qty button{flex:0 0 auto;width:30px;height:30px;min-width:30px;border-radius:50%;border:0;background:transparent;
+  color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0;line-height:0}
+.kz-qty button:disabled{opacity:.4;cursor:default;background:transparent}
+.kz-qty button:not(:disabled):hover{background:color-mix(in srgb,var(--c1) 14%,transparent)}
+.kz-qty button:focus-visible{outline:2px solid color-mix(in srgb,var(--c1) 55%,transparent);outline-offset:1px}
+.kz-qty span{flex:0 0 auto;min-width:28px;padding:0 2px;text-align:center;font-weight:900;font-size:14px;
+  color:var(--ink);font-variant-numeric:tabular-nums;direction:ltr}
+.kz-cart-end .kz-qty,.kz-qty-row .kz-qty{flex:0 0 auto}
+.kz-prod-policy{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.kz-prod-policy b{display:block;font-size:13px;margin-bottom:6px;color:var(--ink)}
+.kz-prod-policy ul{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:5px}
+.kz-prod-policy li{font-size:12.5px;line-height:1.65;color:var(--muted2)}
+.kz-share-btn{margin-top:10px;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface2);
+  color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.kz-share-btn:hover{border-color:color-mix(in srgb,var(--c1) 45%,transparent)}
+
+/* 3. THE CART: a store name per line, a stepper, and a way back to the market. */
+.kz-cart-row{align-items:flex-start;gap:12px;flex-wrap:wrap}
+.kz-cart-store{font-size:12px;font-weight:700;color:var(--muted2);margin-top:2px}
+.kz-cart-end{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.kz-cart-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.kz-cart-acts .primary{margin:0}
+
+/* 4. THE TWO POLICY PAGES: a sheet over the page, readable at any width. */
+.kz-legal{position:fixed;inset:0;z-index:3200;background:rgba(9,6,24,.62);display:grid;place-items:center;padding:18px;backdrop-filter:blur(3px)}
+.kz-legal-card{width:min(680px,100%);max-height:min(86vh,860px);display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);
+  border-radius:18px;box-shadow:0 30px 70px -30px #000;overflow:hidden}
+html[data-mode="light"] .kz-legal-card{background:#fff}
+.kz-legal-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.kz-legal-head h2{margin:0;font-size:1.05rem;color:var(--ink)}
+.kz-legal-body{padding:14px 18px 18px;overflow-y:auto}
+.kz-legal-body h3{margin:14px 0 6px;font-size:.92rem;color:var(--ink)}
+.kz-legal-body ul{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:5px}
+.kz-legal-body li{font-size:13px;line-height:1.75;color:var(--muted2)}
+.kz-legal-foot{margin-top:16px;font-size:11.5px}
+
+/* 5. THE LOGIN SCREEN: see the password, and the two policies at the bottom of the card. */
+.kz-pw{position:relative;display:block}
+/* the password box itself is written left to right, so the eye sits on the right edge of it, where the
+   typing ends - not on the right of the Arabic label around it */
+.kz-pw input{width:100%;padding-right:44px;padding-left:12px}
+.kz-pw-eye{position:absolute;top:50%;right:6px;left:auto;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;
+  border:0;background:transparent;color:var(--muted2);display:grid;place-items:center;cursor:pointer}
+.kz-pw-eye:hover{background:var(--surface2);color:var(--ink)}
+.kz-forgot{display:block;margin:2px auto 0;font-size:12.5px}
+.kz-legal-links{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font-size:11.5px;color:var(--muted2)}
+.kz-legal-links a{color:var(--muted2);text-decoration:none}
+.kz-legal-links a:hover{color:var(--c1);text-decoration:underline}
+
+/* 6. THE CHATS LIST: a search box and an unread switch. */
+.kz-chat-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 0 10px}
+.kz-chat-tools input{flex:1;min-width:160px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-size:13px}
+.kz-chat-tools .btn-sm.on{background:var(--k-grad-btn);color:#fff;border-color:transparent}
+
+/* 7. THE EXPENSES PERIOD, and the footer's two policy links. */
+.xp-period{display:flex;gap:6px;flex-wrap:wrap}
+.kz-flegal{display:inline-flex;gap:8px;margin-inline-start:10px}
+.kz-flegal a{color:inherit;text-decoration:none;opacity:.8}
+.kz-flegal a:hover{opacity:1;text-decoration:underline}
+
+/* 8. THE HERO'S SAMPLE NUMBERS, labelled on the panel itself. */
+.kz-demo{margin-top:10px;text-align:center;font-size:10.5px;font-weight:700;letter-spacing:.2px;color:var(--muted2);opacity:.85}
+/* the expenses period sits on its own line, named, so it cannot be read as one more category chip */
+.xp-periodrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 10px}
+.xp-periodlbl{font-size:11.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted2);opacity:.85}

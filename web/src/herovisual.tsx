@@ -6,10 +6,10 @@ import { useLang } from './i18n' // KENZ-LANG: the hero panel speaks the selecte
    draws itself, the peak dot lands and a ripple crosses the total. It runs once, then holds on the
    finished frame. If the device asks for reduced motion it starts already finished.
 
-   KENZ-NO-NUMBERS: the panel is a picture of the dashboard, not a dashboard, and every number in it
-   would be one we made up - "38 orders", "12,450 EGP", "up 12% on last month". She asked for no
-   numbers on the landing page, so the values are a quiet dash: the shape of the screen still reads
-   (tiles, bars, a rising line, a total) and nothing on the page claims a figure that is not hers. */
+   KENZ-NO-NUMBERS was her rule from Dec 11: dashes instead of numbers. On Jan 1 she asked for the
+   opposite - "حط أرقام تجريبية واقعية واكتب جنبها معاينة توضيحية" - so the panel now shows one small
+   shop's real-looking week and says, on the panel itself, that the numbers are a preview and not hers.
+   The figures agree with each other: 128 orders × 312 average = 39,936 in sales. */
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const seg = (t: number, s: number, d: number) => clamp((t - s) / d, 0, 1)
@@ -44,7 +44,8 @@ export function HeroVisual() {
     avg: ar ? 'متوسط الطلب' : 'Avg. order',
     week: ar ? 'أداء الأسبوع' : 'This week',
     total: ar ? 'إجمالي المبيعات' : 'Total sales',
-    cur: ar ? 'ج' : 'EGP',
+    cur: ar ? 'ج.م' : 'EGP',
+    preview: ar ? 'معاينة توضيحية · أرقام تجريبية' : 'Sample preview · demo numbers',
   }
   const ripple = useRef<HTMLDivElement>(null)
 
@@ -94,7 +95,9 @@ export function HeroVisual() {
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  return <div className="kz-visual" aria-hidden="true">
+  // KENZ-FIX-41: the panel is a picture, so it is one image to a screen reader - and the label says the
+  // numbers are a preview instead of reading eight invented figures out loud.
+  return <div className="kz-visual" role="img" aria-label={L.preview}>
     <div className="kz-ring" ref={ring} />
     <div className="kz-hpanel" ref={panel}>
       <div className="kz-top">
@@ -102,9 +105,9 @@ export function HeroVisual() {
         <div className="kz-live"><b />{L.live}</div>
       </div>
       <div className="kz-tiles">
-        <div className="kz-tile" ref={tiles[0]}><div className="kz-tl">{L.orders}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[0]} /></div></div>
-        <div className="kz-tile" ref={tiles[1]}><div className="kz-tl">{L.profit}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[1]} /></div></div>
-        <div className="kz-tile" ref={tiles[2]}><div className="kz-tl">{L.avg}</div><div className="kz-tv"><span className="kz-dash">—</span></div><div className="kz-barw"><div className="kz-barfill" ref={bars[2]} /></div></div>
+        <div className="kz-tile" ref={tiles[0]}><div className="kz-tl">{L.orders}</div><div className="kz-tv">128</div><div className="kz-barw"><div className="kz-barfill" ref={bars[0]} /></div></div>
+        <div className="kz-tile" ref={tiles[1]}><div className="kz-tl">{L.profit}</div><div className="kz-tv">8,450 <small>{L.cur}</small></div><div className="kz-barw"><div className="kz-barfill" ref={bars[1]} /></div></div>
+        <div className="kz-tile" ref={tiles[2]}><div className="kz-tl">{L.avg}</div><div className="kz-tv">312 <small>{L.cur}</small></div><div className="kz-barw"><div className="kz-barfill" ref={bars[2]} /></div></div>
       </div>
       <div className="kz-chart">
         <div className="kz-lbl">{L.week}</div>
@@ -121,9 +124,10 @@ export function HeroVisual() {
       </div>
       <div className="kz-sum">
         <div><div className="kz-sl">{L.total}</div></div>
-        <div className="kz-sv"><span className="kz-dash">—</span></div>
+        <div className="kz-sv">39,936 <small>{L.cur}</small></div>
         <div className="kz-ripple" ref={ripple} />
       </div>
+      <div className="kz-demo">{L.preview}</div>
     </div>
   </div>
 }

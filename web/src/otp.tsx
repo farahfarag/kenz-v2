@@ -116,7 +116,7 @@ export function OtpLogin({ onDone, onBack, onMenu }: { onDone: () => void; onBac
     <div className="card otp-card">
       {step === 'id' && <form onSubmit={request}>
         <h2>{tr('دخول / إنشاء حساب')}</h2>
-        <p className="otp-sub">{tr('اختر إيميل أو رقم موبايل وهنبعتلك كود من ٦ أرقام. لو معندكش حساب هيتعمل لك تلقائي')}</p>
+        <p className="otp-sub">{tr('اختر إيميل أو رقم موبايل وهنبعتلك كود من 6 أرقام. لو معندكش حساب هيتعمل لك تلقائي')}</p>
         <div className="otp-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'email'} className={tab === 'email' ? 'on' : ''} onClick={() => { setTab('email'); setIdent(auth.lastEmail); setErr('') }}>{tr('إيميل')}</button>
           <button type="button" role="tab" aria-selected={tab === 'phone'} className={tab === 'phone' ? 'on' : ''} onClick={() => { setTab('phone'); setIdent(''); setErr('') }}>{tr('رقم')}</button>
@@ -138,7 +138,7 @@ export function OtpLogin({ onDone, onBack, onMenu }: { onDone: () => void; onBac
       </form>}
       {(step === 'code' || step === 'check') && <div>
         <h2>{tr('اكتب الكود')}</h2>
-        <p className="otp-sub">{(info?.channel === 'email' ? tr('بعتنا كود من ٦ أرقام على') : tr('بعتنا كود من ٦ أرقام على واتساب رقم'))} <b dir="ltr">{ident}</b></p>
+        <p className="otp-sub">{(info?.channel === 'email' ? tr('بعتنا كود من 6 أرقام على') : tr('بعتنا كود من 6 أرقام على واتساب رقم'))} <b dir="ltr">{ident}</b></p>
         {info?.is_new && <div className="otp-new">
           <label>{tr('الاسم')}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
           <label>{tr('نوع الحساب')}<select value={role} onChange={(e) => setRole(e.target.value as any)}><option value="seller">{tr('بائع (صاحب متجر)')}</option><option value="buyer">{tr('مشتري')}</option></select></label>

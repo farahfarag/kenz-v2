@@ -4,7 +4,7 @@
 import { api } from './api'
 
 export type GuestLine = {
-  id: number; product_id: number; store_id?: number; name: string; color?: string
+  id: number; product_id: number; store_id?: number; store_name?: string; name: string; color?: string
   image_url?: string; price: number; quantity: number; line_total: number
 }
 export type GuestCart = { items: GuestLine[]; total: number }
@@ -31,7 +31,7 @@ function save(c: GuestCart): GuestCart {
  *  cart, so a second press makes it two pieces instead of two lines. `max` is what is still available
  *  to this browser, so the last piece cannot be added twice. */
 export function guestAdd(
-  p: { id: number; store_id?: number; name: string; price: number; image_url?: string },
+  p: { id: number; store_id?: number; store_name?: string; name: string; price: number; image_url?: string },
   color: string, max: number,
 ): GuestCart {
   const c = guestRead()
@@ -43,10 +43,22 @@ export function guestAdd(
   } else {
     if (max <= 0) return c
     c.items.push({
-      id: -Date.now(), product_id: p.id, store_id: p.store_id, name: p.name, color,
+      id: -Date.now(), product_id: p.id, store_id: p.store_id, store_name: p.store_name, name: p.name, color,
       image_url: p.image_url, price: p.price, quantity: 1, line_total: p.price,
     })
   }
+  return save(c)
+}
+
+/** KENZ-FIX-41: the pieces in a line, from the cart itself. One piece is the floor: taking the last one
+ *  out is the line's own "مسح". */
+export function guestSetQty(productId: number, color: string, qty: number, max: number): GuestCart {
+  const c = guestRead()
+  const row = c.items.find((i) => i.product_id === productId && (i.color || '') === (color || ''))
+  if (!row) return c
+  const next = Math.max(1, Math.min(Math.max(1, max), qty))
+  row.quantity = next
+  row.line_total = row.price * next
   return save(c)
 }
 

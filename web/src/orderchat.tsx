@@ -145,7 +145,7 @@ export function OrderThread({ orderId, withName, onClose }: { orderId: number; w
         if (!blob.size) return
         const data = await blobToData(blob)
         if (kind === 'video' && data.length > VIDEO_MAX_CHARS) {
-          setErr(ar ? 'الفيديو طويل. خليه ٨ ثواني' : 'That video is too long. Keep it to 8 seconds'); return
+          setErr(ar ? 'الفيديو طويل. خليه 8 ثواني' : 'That video is too long. Keep it to 8 seconds'); return
         }
         await pushFile(kind, data)
       }

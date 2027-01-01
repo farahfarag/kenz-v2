@@ -32,6 +32,16 @@ export const egp = (n: number) => {
 
 /** KENZ-SETTLEMENT: money with its piastres, so a column of amounts adds up to the total printed
  *  under it by hand. A whole pound still shows without «.00». */
+/** KENZ-DATES: one date for the whole app - «10 يناير 2027», Latin digits, following the language.
+ *  Every place that used to print the first ten characters of a timestamp uses this instead. */
+export const fmtDate = (iso?: string | null, withYear = true) => {
+  if (!iso) return ''
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  if (isNaN(d.getTime())) return String(iso).slice(0, 10)
+  const opts: Intl.DateTimeFormatOptions = withYear ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' }
+  try { return d.toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', opts) } catch { return String(iso).slice(0, 10) }
+}
+
 export const egp2 = (n: number) => {
   const v = Math.round((Number(n) || 0) * 100) / 100
   const digits = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -60,8 +70,8 @@ export type SettleT = { mode: string; days: string; days_set: boolean; today: nu
 /** KENZ-SETTLEMENT-DAYS: the three settlement days, the way a merchant reads them. The stored value
  *  is still a plain list underneath, but nobody ever sees it as one. */
 export const DAY_CHOICES = [
-  { key: '10', ar: 'يوم ١٠', en: 'The 10th' },
-  { key: '20', ar: 'يوم ٢٠', en: 'The 20th' },
+  { key: '10', ar: 'يوم 10', en: 'The 10th' },
+  { key: '20', ar: 'يوم 20', en: 'The 20th' },
   { key: 'last', ar: 'آخر الشهر', en: 'Month end' },
 ]
 const daysOn = (s: string) => new Set((s || '').split(',').map((x) => x.trim()).filter(Boolean))

@@ -9,7 +9,7 @@ const CAT: [string[], string, string][] = [
   // KENZ-CATS-2: the words a seller actually types, plural and singular, English and Arabic. Every
   // one of them lands on the same chip, so "hodies", "Hoodies" and "ملابس" are one category in the
   // market instead of three.
-  [['shoes', 'shoe', 'sneakers', 'sandals', 'أحذية', 'احذية', 'حذاء', 'كوتشي', 'صندل'], 'أحذية', 'Shoes'],
+  [['shoes', 'shoe', 'shoeses', 'shoses', 'shose', 'sneakers', 'sandals', 'أحذية', 'احذية', 'حذاء', 'كوتشي', 'صندل'], 'أحذية', 'Shoes'],
   [['accessories', 'accessory', 'أكسسوارات', 'اكسسوارات', 'إكسسوار'], 'أكسسوارات', 'Accessories'],
   [['cloths', 'clothes', 'clothing', 'ملابس', 'hodies', 'hoodie', 'hoodies', 'هودي', 'هوديز', 'blouse', 'blouses',
     'بلوزة', 'بلوزات', 'suit', 'suits', 'بدلة', 'بدل', 'pants', 'trousers', 'بنطلون', 'بناطيل', 'sweatpants',
@@ -49,6 +49,10 @@ export const catKeyOf = (c?: string): string => {
   if (!raw) return ''
   const k = raw.toLowerCase()
   if (AR_OF[k]) return AR_OF[k]                  // a known word, Arabic or English
+  // KENZ-CATS-3: «Baggy Sweatpants black» is a piece of clothing with two extra words around it, not an
+  // unknown category. Any single word of the text that is a known category carries the whole line.
+  const words = k.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2)
+  for (const w of words) if (AR_OF[w]) return AR_OF[w]
   if (/^[\d\s.,\-_/]+$/.test(raw)) return 'أخرى'  // a number is not a category
   if (raw.length > 28) return 'أخرى'              // a whole sentence is not a category
   if (ARABIC.test(raw)) return raw               // her own Arabic category, kept as she wrote it

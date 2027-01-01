@@ -14,7 +14,7 @@ import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { Profile, type MeT } from './profile'
 import { Hairline, SkeletonCards, usePending } from './kz-load'
 import { StoreShare } from './intel'
-import { guestAdd, guestMerge, guestQty, guestRead, guestRemove, type GuestCart, type GuestLine } from './guestcart'
+import { guestAdd, guestMerge, guestQty, guestRead, guestRemove, guestSetQty, type GuestCart, type GuestLine } from './guestcart'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
 type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number
@@ -113,6 +113,12 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   const [stock, setStock] = useState<Record<number, number>>({})
   const [liveOk, setLiveOk] = useState(true)
   const [sel, setSel, setSelNow] = useBackState<P | null>(null, 'sel')
+  // KENZ-FIX-41: the product window can now take more than one piece, show the picture full size,
+  // and hand out the product's own link.
+  const [qty, setQty] = useState(1)
+  const [zoom, setZoom] = useState('')
+  const [copied, setCopied] = useState(false)
+  useEffect(() => { setQty(1); setCopied(false) }, [sel?.id])
   // closing a product is going back one screen, not opening a new one
   const closeSel = () => { if (!navBackTag('sel')) setSelNow(null) }
   // KENZ-ROUTES: the address bar follows what is open, so every screen has a link that can be shared
@@ -252,14 +258,19 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     ro.observe(el)
     return () => { el.removeEventListener('scroll', measure); ro.disconnect() }
   }, [view, all.length, allStores.length, cats.length, store])
-  async function add(p: P, el?: HTMLElement) {
+  async function add(p: P, el?: HTMLElement, many = 1) {
+    const n = Math.max(1, Math.min(many, qOf(p) || 1))
     // KENZ-GUEST-CART: a visitor adds to their own cart with the same answer on the press - the toast,
     // the picture flying, the count moving - and only meets the account at checkout.
     if (!buyer) {
       const color = colorOf(p)
-      const before = guestQty(gcart, p.id)
-      setGcart(guestAdd({ id: p.id, name: p.name, price: p.price, image_url: imgOf(p, color) }, color, qOf(p) + before))
-      setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''} للسلة`)
+      let next = gcart
+      for (let k = 0; k < n; k++) {
+        const before = guestQty(next, p.id)
+        next = guestAdd({ id: p.id, store_name: p.store_name, name: p.name, price: p.price, image_url: imgOf(p, color) }, color, qOf(p) + before)
+      }
+      setGcart(next)
+      setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''}${n > 1 ? ` × ${n}` : ''} للسلة`)
       if (el) {
         const im = (el.closest('.pcard') ?? el.closest('.sheet'))?.querySelector('img') as HTMLImageElement | null
         const r = el.getBoundingClientRect()
@@ -273,9 +284,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     // KENZ-FIX-8: the click is answered on the spot. The picture starts flying, the cart count moves and
     // the toast shows before the server is asked; its answer (or its error) replaces the guess a moment later.
     const color = colorOf(p)
-    const line = { id: -Date.now(), product_id: p.id, name: p.name, color, image_url: imgOf(p, color), price: p.price, quantity: 1, line_total: p.price }
-    setCart((c) => ({ ...c, items: [...c.items, line], total: c.total + p.price }))
-    setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''} للسلة`)
+    const line = { id: -Date.now(), product_id: p.id, name: p.name, color, image_url: imgOf(p, color), price: p.price, quantity: n, line_total: p.price * n }
+    setCart((c) => ({ ...c, items: [...c.items, line], total: c.total + p.price * n }))
+    setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''}${n > 1 ? ` × ${n}` : ''} للسلة`)
     if (el) {
       const im = (el.closest('.pcard') ?? el.closest('.sheet'))?.querySelector('img') as HTMLImageElement | null
       const r = el.getBoundingClientRect()
@@ -284,7 +295,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     }
     closeSel()
     setTimeout(() => setMsg(''), 2500)
-    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: 1, color })); sync() }
+    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: n, color })); sync() }
     catch (x) { setMsg((x as Error).message); loadCart(); sync() }
   }
   useBodyLock(!!sel || need || menu)   // the menu is a drawer too: nothing behind it scrolls
@@ -432,7 +443,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     </div>}
     {view === 'cart' && (buyer
       ? <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />
-      : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))} onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
+      : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))}
+          onQty={(i, next) => setGcart(guestSetQty(i.product_id, i.color || '', next, stock[i.product_id] ?? 99))}
+          onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
     {view === 'orders' && <MyOrders />}
     {view === 'settings' && <div className="mbody single page">
       {/* KENZ-FIX-40: the gear used to open a page with no title and no way out. It now says where it
@@ -449,23 +462,71 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     {sel && <div className="modal" onClick={() => closeSel()}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
       <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => closeSel()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div className="dlg-scroll">
-        <Thumb p={sel} color={colorOf(sel)} /><h2 className="dlg-t">{sel.name}</h2>
+        {/* KENZ-FIX-41: the picture opens full size, and every colour's own photo is one tap away */}
+        <button type="button" className="kz-prod-img" onClick={() => { const src = imgSrc(imgOf(sel, colorOf(sel))); if (src) setZoom(src) }} aria-label={t('كبّر الصورة')}>
+          <Thumb p={sel} color={colorOf(sel)} />
+        </button>
+        {(() => {
+          const shots = [{ key: 'main', url: sel.image_url, color: sel.colors?.[0]?.name ?? '' },
+            ...(sel.colors ?? []).filter((c) => c.image_url).map((c) => ({ key: c.name, url: c.image_url, color: c.name }))]
+            .filter((g) => g.url)
+          const uniq = shots.filter((g, i) => shots.findIndex((x) => x.url === g.url) === i)
+          if (uniq.length < 2) return null
+          return <div className="kz-gal" role="group" aria-label={t('صور المنتج')}>
+            {uniq.map((g) => <button type="button" key={g.key} className={'kz-gal-i' + (g.color === colorOf(sel) ? ' on' : '')}
+              onClick={() => setPick({ ...pick, [sel.id]: g.color })} aria-label={g.color || t('الصورة')} aria-pressed={g.color === colorOf(sel)}>
+              <img src={imgSrc(g.url)} alt="" loading="lazy" decoding="async" />
+            </button>)}
+          </div>
+        })()}
+        <h2 className="dlg-t">{sel.name}</h2>
         <Swatches p={sel} value={colorOf(sel)} onPick={(n) => setPick({ ...pick, [sel.id]: n })} />
         <div className="muted">{catAr(sel.category)} · <button className="link small" onClick={() => { closeSel(); setStore(sel.store_slug) }}>{sel.store_name}</button></div>
         <div className="dlg-price">{egp(sel.price)}</div>
         <div className="muted">{qOf(sel) > 0 ? `${t('متاح')}: ${qOf(sel)} ${t('قطعة')}` : t('خلص')}</div>
+        {qOf(sel) > 0 && <div className="kz-qty-row">
+          <span>{t('الكمية')}</span>
+          <div className="kz-qty" role="group" aria-label={t('الكمية')}>
+            <button type="button" onClick={() => setQty((v) => Math.max(1, v - 1))} disabled={qty <= 1} aria-label={t('قلل الكمية')}><Icon name="minus" size={15} /></button>
+            <span aria-live="polite">{qty}</span>
+            <button type="button" onClick={() => setQty((v) => Math.min(qOf(sel), v + 1))} disabled={qty >= qOf(sel)} aria-label={t('زود الكمية')}><Icon name="plus" size={15} /></button>
+          </div>
+        </div>}
         {selInfo?.contacts?.some((c) => c.p === 'whatsapp') ? <div className="kz-cta-row">
           {selInfo.contacts.filter((c) => c.p === 'whatsapp').map((c) => <a key="wa" className="kz-cta-wa" href={contactHref('whatsapp', c.v, `أهلاً 👋 بخصوص "${sel.name}" (${Math.round(sel.price)} ${curLabel()}) من ${sel.store_name} على Kenz — لسه متاح؟`)} target="_blank" rel="noreferrer" title="واتساب" aria-label="اسأل البائع على واتساب"><Brand p="whatsapp" size={19} color="#ffffff" />اسأل البائع على واتساب</a>)}
         </div> : null}
         {selInfo?.contacts?.some((c) => c.p !== 'whatsapp') ? <div className="kz-socials">
           {selInfo.contacts.filter((c) => c.p !== 'whatsapp').map((c) => <a key={c.p} className="kz-social" href={contactHref(c.p, c.v)} target="_blank" rel="noreferrer" title={CONTACT_LABEL[c.p] ?? c.p} aria-label={CONTACT_LABEL[c.p] ?? c.p}><Brand p={c.p} size={18} /></a>)}
         </div> : null}
+        {/* KENZ-FIX-41: what the buyer needs to know before paying, said from what the store really does -
+            the delivery is priced by the governorate in the cart, the payment is the store's own choice,
+            and a return is agreed with the store. */}
+        <div className="kz-prod-policy">
+          <b>{t('الشحن والاسترجاع')}</b>
+          <ul>
+            <li>{t('الشحن بيتحسب حسب المحافظة وبيظهر في السلة قبل الدفع.')}</li>
+            <li>{t('طريقة الدفع اللي المتجر بيقبلها بتظهرلك في السلة (عند الاستلام، عربون، أو تحويل).')}</li>
+            <li>{t('الاسترجاع بالاتفاق مع المتجر. كلّم البائع من الأزرار فوق لو فيه أي مشكلة.')}</li>
+          </ul>
+          <button type="button" className="kz-share-btn" onClick={async () => {
+            const url = `${location.origin}/product/${sel.id}`
+            const nav = navigator as Navigator & { share?: (d: { title: string; url: string }) => Promise<void> }
+            if (typeof nav.share === 'function') { try { await nav.share({ title: sel.name, url }); return } catch (e) { if ((e as Error).name === 'AbortError') return } }
+            try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 1800) } catch { /* no clipboard: nothing to do */ }
+          }}>
+            <Icon name="share" size={15} />{copied ? t('اتنسخ اللينك') : t('شارك المنتج')}
+          </button>
+        </div>
       </div>
       <div className="dlg-foot">
-        <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget)}>{qOf(sel) <= 0 ? t('خلص') : t('أضف للسلة')}</button>
+        <button className="primary" disabled={qOf(sel) <= 0} onClick={(e) => add(sel, e.currentTarget, qty)}>{qOf(sel) <= 0 ? t('خلص') : `${t('أضف للسلة')}${qty > 1 ? ` · ${qty}` : ''}`}</button>
         <button type="button" onClick={() => closeSel()}>{t('إغلاق')}</button>
       </div>
     </div></div>}
+    {zoom && <div className="kz-zoom" role="dialog" aria-modal="true" aria-label={t('الصورة')} onClick={() => setZoom('')}>
+      <img src={zoom} alt="" onClick={(e) => e.stopPropagation()} />
+      <button type="button" className="kz-zoom-x" onClick={() => setZoom('')}>{t('إغلاق')}</button>
+    </div>}
   </div>
 }
 
@@ -473,16 +534,43 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
 // same total on the screen; the account is asked for at the last press, on the checkout button, not
 // on the way in. Delivery is priced by the server from the governorate, so that number arrives with
 // the account at checkout.
-function GuestCartView({ items, onRemove, onShop, onCheckout }: { items: GuestLine[]; onRemove: (id: number) => void; onShop: () => void; onCheckout: () => void }) {
+// KENZ-FIX-41: the cart shows which store each line comes from, lets the pieces go up and down, and
+// carries a way back to the market - the three things that were missing from it.
+function CartQty({ n, max, onSet }: { n: number; max: number; onSet: (v: number) => void }) {
+  return <div className="kz-qty" role="group" aria-label={t('الكمية')}>
+    <button type="button" onClick={() => onSet(n - 1)} disabled={n <= 1} aria-label={t('قلل الكمية')}><Icon name="minus" size={15} /></button>
+    <span aria-live="polite">{n}</span>
+    <button type="button" onClick={() => onSet(n + 1)} disabled={n >= Math.max(1, max)} aria-label={t('زود الكمية')}><Icon name="plus" size={15} /></button>
+  </div>
+}
+
+function GuestCartView({ items, onRemove, onQty, onShop, onCheckout }: { items: GuestLine[]; onRemove: (id: number) => void; onQty: (i: GuestLine, next: number) => void; onShop: () => void; onCheckout: () => void }) {
   const goods = items.reduce((a, i) => a + i.line_total, 0)
   return <div className="mbody single page"><h2>السلة</h2>
     {items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجع هنا تكمّل الطلب."
       action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
-    {items.map((i) => <div key={i.id} className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => onRemove(i.id)}>مسح</button></div></div>)}
+    {items.map((i) => <div key={i.id} className="card row kz-cart-row">
+      <div className="row" style={{ gap: 10 }}>
+        {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
+        <div>
+          <b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}
+          {i.store_name && <div className="muted kz-cart-store">{i.store_name}</div>}
+          <div className="muted">{egp(i.price)}</div>
+        </div>
+      </div>
+      <div className="kz-cart-end">
+        <CartQty n={i.quantity} max={99} onSet={(v) => onQty(i, v)} />
+        <b>{egp(i.line_total)}</b>
+        <button type="button" className="danger" onClick={() => onRemove(i.id)}>مسح</button>
+      </div>
+    </div>)}
     {items.length > 0 && <div className="card">
       <div className="row"><h3>{t('الإجمالي')}</h3><b className="big sm">{egp(goods)}</b></div>
       <div className="muted kz-ship-note">{t('الشحن بيتحسب على حسب المحافظة بعد ما تسجّل الدخول.')}</div>
-      <button className="primary" onClick={onCheckout}>{t('إتمام الطلب')}</button>
+      <div className="kz-cart-acts">
+        <button type="button" className="btn-sm" onClick={onShop}>{t('متابعة التسوق')}</button>
+        <button className="primary" onClick={onCheckout}>{t('إتمام الطلب')}</button>
+      </div>
     </div>}
   </div>
 }
@@ -506,6 +594,15 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   const [have,setHave]=useState<Record<number,number>>({});const lh=()=>api<{id:number;quantity:number}[]>('/public/products','GET',undefined,true)
   .then((rs)=>{const n:Record<number,number>={};rs.forEach((r)=>{n[r.id]=r.quantity});setHave(n)}).catch(()=>setHave({}))
   const ck=cart.items.map((i)=>i.product_id+':'+i.quantity).join(',');useEffect(()=>{lh()},[ck])
+  // KENZ-FIX-41: one press moves a line up or down by one piece; the server still owns the limit.
+  async function bump(i: { id: number; product_id: number; color?: string; quantity: number }, d: number) {
+    const next = i.quantity + d
+    if (next < 1) return
+    if (next > av(i)) { setErr(`${i.quantity > 0 ? '' : ''}الكمية المتاحة ${av(i)} بس`); return }
+    try { setCart(await api<Cart>(`/cart/${i.id}`, 'DELETE')); setCart(await api<Cart>('/cart', 'POST', { product_id: i.product_id, quantity: next, color: i.color || '' })); lh() }
+    catch (x) { setErr((x as Error).message); lh() }
+  }
+  const storeOf = (id?: number) => (cart.payment?.stores ?? []).find((s) => s.store_id === id)?.name || ''
   const av=(i:{product_id:number;quantity:number})=>(have[i.product_id]===undefined?i.quantity:have[i.product_id])
   const sh=cart.items.filter((i)=>i.quantity>av(i))
   async function tr(i:{id:number;product_id:number;color?:string;quantity:number}){const t=Math.min(i.quantity,av(i))
@@ -577,7 +674,21 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   return <div className="mbody single page"><h2>السلة</h2>
     {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجع هنا تكمّل الطلب."
       action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
-    {cart.items.map((i) => <div key={i.id}><div className="card row"><div className="row" style={{ gap: 10 }}>{i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}<div><b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}<div className="muted">{egp(i.price)} × {i.quantity}</div></div></div><div><b>{egp(i.line_total)}</b> <button className="danger" onClick={() => rm(i.id)}>مسح</button></div></div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّل الكمية أو امسحها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّل لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحها</button></span></div>}</div>)}
+    {cart.items.map((i) => <div key={i.id}><div className="card row kz-cart-row">
+      <div className="row" style={{ gap: 10 }}>
+        {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
+        <div>
+          <b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}
+          {storeOf(i.store_id) && <div className="muted kz-cart-store">{storeOf(i.store_id)}</div>}
+          <div className="muted">{egp(i.price)}</div>
+        </div>
+      </div>
+      <div className="kz-cart-end">
+        <CartQty n={i.quantity} max={Math.max(av(i), i.quantity)} onSet={(v) => bump(i, v - i.quantity)} />
+        <b>{egp(i.line_total)}</b>
+        <button type="button" className="danger" onClick={() => rm(i.id)}>مسح</button>
+      </div>
+    </div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّل الكمية أو امسحها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّل لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحها</button></span></div>}</div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
       <div className="kz-cp">
         <input placeholder="كود الخصم" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />
@@ -641,9 +752,13 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <textarea dir="auto" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('أي حاجة تحب تقولها للبائع: المقاس، وقت التسليم، لون تاني...')} />
       </label>
       {err && <div className="err">{err}</div>}
-      <button className="primary" disabled={paying || sh.length > 0}>
-        {paying ? 'بنأكد الطلب...'
-          : (pm === 'instapay' || pm === 'vodafone') ? t('أكدت إني حوّلت') : t('تأكيد الطلب')}</button>
+      <div className="kz-cart-acts">
+        {/* KENZ-FIX-41: a way back to the market without losing the cart */}
+        <button type="button" className="btn-sm" onClick={onShop}>{t('متابعة التسوق')}</button>
+        <button className="primary" disabled={paying || sh.length > 0}>
+          {paying ? 'بنأكد الطلب...'
+            : (pm === 'instapay' || pm === 'vodafone') ? t('أكدت إني حوّلت') : t('تأكيد الطلب')}</button>
+      </div>
     </form>}
   </div>
 }

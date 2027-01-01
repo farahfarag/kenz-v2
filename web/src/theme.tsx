@@ -107,6 +107,14 @@ const ICONS: Record<string, ReactNode> = {
   ring: <><circle cx="12" cy="15.5" r="5" /><path d="M9 8.5h6L13.5 5h-3z" /></>,
   users: <><circle cx="9" cy="8" r="3.4" /><path d="M3 20c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6" /><path d="M16.2 4.9a3.2 3.2 0 0 1 0 6.2M17.6 14.7c2.1.6 3.4 2.3 3.4 4.6" /></>,
   lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" /><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7" /><path d="M12 14.6v2.2" /></>,
+  // KENZ-FIX-41: the small marks the new controls need - show a password, a tick on a plan, the two
+  // ends of a quantity, and share.
+  eye: <><path d="M2.6 12S6.1 5.6 12 5.6 21.4 12 21.4 12 17.9 18.4 12 18.4 2.6 12 2.6 12z" /><circle cx="12" cy="12" r="3.1" /></>,
+  eyeoff: <><path d="M4 4l16 16" /><path d="M9.8 5.8A9.4 9.4 0 0 1 12 5.6c5.9 0 9.4 6.4 9.4 6.4a17.6 17.6 0 0 1-2.7 3.4" /><path d="M6.4 7.9A17 17 0 0 0 2.6 12S6.1 18.4 12 18.4c1.2 0 2.3-.2 3.3-.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>,
+  check: <path d="M4.6 12.6l4.9 4.9L19.4 6.6" />,
+  plus: <path d="M12 5.2v13.6M5.2 12h13.6" />,
+  minus: <path d="M5.2 12h13.6" />,
+  share: <><circle cx="18" cy="5.2" r="2.9" /><circle cx="6" cy="12" r="2.9" /><circle cx="18" cy="18.8" r="2.9" /><path d="M8.6 13.5l6.8 3.9M15.4 6.6l-6.8 3.9" /></>,
   // KENZ-COUPON: a ticket for the discount codes page
   tag: <><path d="M3.6 12.4V5.2a1.6 1.6 0 0 1 1.6-1.6h7.2l8 8-8.8 8.8z" /><circle cx="8.4" cy="8.4" r="1.5" /></>,
 }

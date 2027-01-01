@@ -70,7 +70,7 @@ export function Coupons() {
     {rows && rows.length === 0 && <div className="card kz-cp-empty">
       <span className="xp-ring"><Icon name="tag" size={26} /></span>
       <b>{t('لسه مفيش كوبونات')}</b>
-      <p>{t('اعمل كود لأول عرض: خصم ١٠٪ على أول طلب، أو كود لأصحابك على انستجرام.')}</p>
+      <p>{t('اعمل كود لأول عرض: خصم 10% على أول طلب، أو كود لأصحابك على إنستجرام.')}</p>
       <button className="primary" onClick={() => setOpen(true)}>+ {t('أول كوبون')}</button>
     </div>}
 

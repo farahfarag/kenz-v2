@@ -235,7 +235,9 @@ const TAR = {
   hi1: 'أهلاً، أنا كنز، مساعد المتجر', hi2: 'أي سؤال عن المنتجات أو استخدام التطبيق، أنا هنا',
   startersGuest: ['إيه المنتجات المتوفرة؟', 'إزاي أعمل أوردر؟', 'الدفع والشحن إزاي؟'],
   startersBuyer: ['إيه المنتجات الجديدة؟', 'أوردراتي فين؟', 'إيه اللي في سلتي؟'],
-  starters: ['بعت كام النهاردة؟', 'إيه المنتجات اللي قربت تخلص؟', 'صافي ربح الشهر ده كام؟', 'آخر الأوردرات إيه؟'],
+  // KENZ-FIX-41: a store with nothing in it yet cannot answer "how much did I sell today", so the
+  // first two questions are the ones a new seller needs.
+  starters: ['إزاي أضيف أول منتج؟', 'إزاي أظبط المخزون؟', 'بعت كام النهاردة؟', 'إيه المنتجات اللي قربت تخلص؟', 'صافي ربح الشهر ده كام؟'],
   guestHello: 'أهلاً، أنا كنز، مساعد المتجر. تقدر تسألني عن أي منتج أو سعر، أو إزاي تعمل أوردر. ولو مسجل دخول أقدر أساعدك في أوردراتك كمان.',
   buyerHello: 'أهلاً، أنا كنز، مساعد المتجر. تقدر تسألني عن المنتجات والأسعار، أو عن أوردراتك وسلتك.',
   login: 'تسجيل الدخول',
@@ -251,7 +253,7 @@ const TAR = {
   mic: 'اتكلم بدل ما تكتب', recStop: 'وقّف التسجيل', recOn: 'بسمعك... اتكلم وقول اللي عايزه',
   cam: 'ابعت صورة حاجة عجبتك', heard: (t: string) => `🎙 ${t}`,
   noMic: 'المتصفح مش سامح بالميكروفون. اسمح له من إعدادات الموقع وجرّب تاني.',
-  tooLong: 'التسجيل طال، خليته ٢٠ ثانية. جرّب تقول الحاجة في جملة قصيرة.',
+  tooLong: 'التسجيل طال، خليته 20 ثانية. جرّب تقول الحاجة في جملة قصيرة.',
   photo: '📷 صورة',
   eMedia: 'مش قادر أقرا الملف ده، جرّب تاني.',
   // KENZ-ORDER-STATUS: the order card the cat puts in the chat when an order's status changes
@@ -266,7 +268,7 @@ const TEN = {
   hi1: "Hi, I'm Kenz, the store assistant", hi2: 'Ask me anything about products or how to use the app',
   startersGuest: ['What products do you have?', 'How do I place an order?', 'How do payment and delivery work?'],
   startersBuyer: ['What is new in the market?', 'Where are my orders?', 'What is in my cart?'],
-  starters: ['How much did I sell today?', 'Which products are running low?', 'What is my net profit this month?', 'What are my latest orders?'],
+  starters: ['How do I add my first product?', 'How do I set up stock?', 'How much did I sell today?', 'Which products are running low?', 'What is my net profit this month?'],
   guestHello: "Hi, I'm Kenz, the store assistant. Ask me about any product or price, or how to place an order. If you're logged in I can help with your own orders too.",
   buyerHello: "Hi, I'm Kenz, the store assistant. Ask me about products and prices, or about your own orders and cart.",
   login: 'Log in',
@@ -432,7 +434,15 @@ function KenzFooter({ lang }: { lang: 'ar' | 'en' }) {
           </div>
         </div>
       </div>
-      <div className="kz-fcopy">© {name} {new Date().getFullYear()}. {ar ? 'كل الحقوق محفوظة.' : 'All rights reserved.'}</div>
+      <div className="kz-fcopy">
+        <span>© {name} {new Date().getFullYear()}. {ar ? 'كل الحقوق محفوظة.' : 'All rights reserved.'}</span>
+        {/* KENZ-FIX-41: real links, so they can be opened, shared and found by a search engine */}
+        <span className="kz-flegal">
+          <a href="/privacy">{ar ? 'سياسة الخصوصية' : 'Privacy'}</a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms">{ar ? 'الشروط والأحكام' : 'Terms'}</a>
+        </span>
+      </div>
     </footer>
   )
 }

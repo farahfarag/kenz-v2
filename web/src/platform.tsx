@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ownerKey } from './api'
-import { egp2, imgSrc, DaysPicker, daysLabel } from './shared'
+import { egp2, imgSrc, fmtDate, DaysPicker, daysLabel } from './shared'
 import { createPortal } from 'react-dom'
 import { useLang } from './i18n'
 import { Icon } from './theme'
@@ -343,7 +343,7 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
         <div className="tbl kz-set-tbl kz-set-done">
           <div className="tbl-h"><span>{t('المتجر', 'Store')}</span><span>{t('اليوم', 'Day')}</span><span>{t('الفترة دي', 'This period')}</span><span>{t('مترحّل', 'Carried')}</span><span>{t('اتسلم', 'Received')}</span><span>{t('الحالة', 'State')}</span><span>{t('إجراء', 'Action')}</span></div>
           {pts.filter((p) => p.status === 'paid').map((p) => <div key={p.id} className="tbl-r">
-            <span className="kz-plat-who"><b>{p.store_name}</b><small>{p.paid_at ? p.paid_at.slice(0, 10) : ''}</small></span>
+            <span className="kz-plat-who"><b>{p.store_name}</b><small>{p.paid_at ? fmtDate(p.paid_at, false) : ''}</small></span>
             <span className="num" dir="ltr">{p.due_at}</span>
             <span className="num">{egp2(p.amount)}</span>
             <span className="num">—</span>
@@ -409,7 +409,7 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
           {rows.map((r) => <div key={r.id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
             <span className="kz-plat-who">
               <b><span className="kz-oid" dir="ltr">#{r.id}</span> {r.customer_name}</b>
-              <small>{r.store_name} · {r.created_at.slice(0, 10)}{!r.counted ? ` · ${ar ? STATUS_AR[r.status] : STATUS_EN[r.status]}` : ''}</small>
+              <small>{r.store_name} · {fmtDate(r.created_at, false)}{!r.counted ? ` · ${ar ? STATUS_AR[r.status] : STATUS_EN[r.status]}` : ''}</small>
             </span>
             <span className="num"><span className="kz-mlbl">{t('المنتجات', 'Goods')}</span>{egp2(r.goods)}</span>
             <span className="num"><span className="kz-mlbl">{t('التوصيل', 'Delivery')}</span>{r.shipping ? egp2(r.shipping) : '—'}</span>
@@ -432,7 +432,7 @@ function OwnerPanel({ onLock, onExit }: { onLock: () => void; onExit?: () => voi
     <div className="card kz-snaps">
       <div className="card-head">
         <h3>{t('رجّع آخر مسح', 'Restore the last delete')} <span className="cnt">{snaps.length}</span></h3>
-        <span className="muted">{t('آخر ٣ مسحات محفوظة', 'The last 3 deletes are kept')}</span>
+        <span className="muted">{t('آخر 3 مسحات محفوظة', 'The last 3 deletes are kept')}</span>
       </div>
       <p>{t('قبل أي مسح، نسخة من اللي هيتمسح بتتحفظ هنا: المتاجر ومنتجاتها وطلباتها وشاتاتها ومصاريفها وكوبوناتها وتسوياتها. الزرار بيرجّعها كلها زي ما كانت، بنفس الأرقام.',
         'Before any delete, a copy of exactly what is about to go is kept here: the stores, their products, orders, chats, expenses, coupons and settlements. The button puts it all back as it was, with the same ids.')}</p>

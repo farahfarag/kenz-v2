@@ -122,7 +122,7 @@ const EN: Record<string, string> = {
   "الكمية": "Quantity",
   "الكمية:": "Quantity:",
   "اللون": "Color",
-  "المبلغ (ج)": "Amount (EGP)",
+  "المبلغ (ج.م)": "Amount (EGP)",
   "المبيعات آخر 14 يوم ←": "Sales, last 14 days →",
   "المصاريف": "Expenses",
   "المصاريف:": "Expenses:",
