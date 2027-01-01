@@ -8,7 +8,7 @@ import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
 import { readRoute, writeRoute, type Route } from './routes'   // KENZ-ROUTES
-import { Count, egp, curLabel, imgSrc, fmtDate, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
+import { Count, egp, curLabel, imgSrc, fmtDate, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, hasFancy, toPlain, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
@@ -543,6 +543,13 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
           </div>
         </div>
         <label htmlFor="kz-store-name">اسم المتجر<input id="kz-store-name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        {/* KENZ-FIX-43: the store name is what buyers search for. Fancy Unicode letters look pretty and
+            break that search, so the field says so and offers to put the plain letters back. */}
+        {hasFancy(f.name) && <div className="kz-fancy">
+          <b>{L('حروف مزخرفة في الاسم', 'Fancy letters in the name')}</b>
+          <span>{L('الحروف المزخرفة بتكسر البحث ومش بتظهر على كل الأجهزة.', 'Fancy letters break search and do not show on every device.')}</span>
+          <button type="button" className="btn-sm" onClick={() => setF({ ...f, name: toPlain(f.name) })}>{L('نظّف الاسم', 'Clean the name')}</button>
+        </div>}
         <label htmlFor="kz-store-desc">وصف المتجر (بيظهر للمشترين)<textarea id="kz-store-desc" rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
         <div className="muted store-slug">رابط المتجر: <span dir="ltr">{`${location.origin}/store/${store.slug}`}</span></div>
       </div>
@@ -631,6 +638,7 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
  *  then fill the store the way she wants buyers to see it: name, link, logo, description, how
  *  buyers pay her, and the accounts they can reach her on. */
 function Onboarding({ onDone }: { onDone: (s: any) => void }) {
+  const L = (ar: string, en: string) => (getLang() === 'en' ? en : ar)
   const [step, setStep] = useState<'plan' | 'store'>('plan')
   const [plan, setPlan] = useState<PlanId>('free')
   const [method, setMethod] = useState<string | null>(null)
@@ -693,6 +701,11 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
           </div>
         </div>
         <label>اسم المتجر<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        {hasFancy(f.name) && <div className="kz-fancy">
+          <b>{L('حروف مزخرفة في الاسم', 'Fancy letters in the name')}</b>
+          <span>{L('الحروف المزخرفة بتكسر البحث ومش بتظهر على كل الأجهزة.', 'Fancy letters break search and do not show on every device.')}</span>
+          <button type="button" className="btn-sm" onClick={() => setF({ ...f, name: toPlain(f.name) })}>{L('نظّف الاسم', 'Clean the name')}</button>
+        </div>}
         <label>الرابط (حروف إنجليزي صغيرة وأرقام وشرطة)<input required dir="ltr" pattern="[a-z0-9\-]{2,}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value })} /></label>
         <label>وصف المتجر (بيظهر للمشترين)<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       </div>

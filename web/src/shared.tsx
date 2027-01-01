@@ -22,6 +22,13 @@ export function Count({ to, suffix = '' }: { to: number; suffix?: string }) {
 export type SummaryT = { sales: number; cost_of_goods: number; expenses: number; net_profit: number; orders: number; top_products: { name: string; sold: number }[] }
 // KENZ-CURRENCY: one currency label for the whole site, following the language.
 // Arabic keeps her currency mark, English shows EGP, and the number formatting stays exactly as it was.
+// KENZ-FIX-43: some store names are typed with fancy Unicode letters (𝑹𝒐𝒎𝒂 𝑺𝒕𝒐𝒓𝒆). They break search,
+// because nobody can type them, and they show as empty boxes on phones without that font. NFKC turns
+// them back into the plain letters they are drawn to look like, so search can compare like with like.
+export const plain = (s: string) => { try { return (s || '').normalize('NFKC').toLowerCase() } catch { return (s || '').toLowerCase() } }
+export const toPlain = (s: string) => { try { return (s || '').normalize('NFKC') } catch { return s } }
+export const hasFancy = (s: string) => (s || '') !== toPlain(s)
+
 export const curLabel = () => (getLang() === 'en' ? 'EGP' : '\u062c.\u0645')
 export const egp = (n: number) => {
   const v = Math.round(n)

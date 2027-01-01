@@ -15,6 +15,7 @@ import { Profile, type MeT } from './profile'
 import { Hairline, SkeletonCards, usePending } from './kz-load'
 import { StoreShare } from './intel'
 import { guestAdd, guestMerge, guestQty, guestRead, guestRemove, guestSetQty, type GuestCart, type GuestLine } from './guestcart'
+import { plain } from './shared'
 
 type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
 type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number
@@ -233,7 +234,33 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   // KENZ-CATS-2: one category, one place, and the group is the cleaned name rather than the raw text
   // she typed, so "7" or a whole sentence in capitals cannot become a chip of its own.
   const catKey = (p: P) => catKeyOf(p.category)
-  const shown = cat ? items.filter((p) => catKey(p) === cat) : items
+  // KENZ-FIX-43: the market has a real order and real filters now, and a search that still finds a
+  // store whose name was typed with fancy Unicode (𝑹𝒐𝒎𝒂) by comparing the plain letters of both.
+  const [sort, setSort] = useState('')
+  const [colorF, setColorF] = useState('')
+  const [availOnly, setAvailOnly] = useState(false)
+  const kq = plain(q.trim())
+  const pool = (() => {
+    if (!kq) return items
+    const extra = all.filter((p) => !items.some((x) => x.id === p.id) && (plain(p.name).includes(kq) || plain(p.store_name).includes(kq)))
+    return [...items, ...extra]
+  })()
+  const colorOpts = (() => { const m = new Map<string, string>(); all.forEach((p) => (p.colors ?? []).forEach((c) => { if (c.name) m.set(plain(c.name), c.name) })); return [...m.values()] })()
+  const shown = (() => {
+    let list = cat ? pool.filter((p) => catKey(p) === cat) : pool
+    if (colorF) list = list.filter((p) => (p.colors ?? []).some((c) => c.name === colorF))
+    if (availOnly) list = list.filter((p) => qOf(p) > 0)
+    if (sort === 'cheap') return [...list].sort((a, b) => a.price - b.price)
+    if (sort === 'rich') return [...list].sort((a, b) => b.price - a.price)
+    if (sort === 'new') return [...list].sort((a, b) => b.id - a.id)
+    return list
+  })()
+  // the same tolerance for the store list: a search for "roma" finds «𝑹𝒐𝒎𝒂 𝑺𝒕𝒐𝒓𝒆»
+  const storeHits = (() => {
+    if (!kq) return stores
+    const extra = allStores.filter((s) => !stores.some((x) => x.slug === s.slug) && plain(s.name).includes(kq))
+    return [...stores, ...extra]
+  })()
   const cats = (() => { const m = new Map<string, string>(); all.forEach((p) => { const k = catKey(p); if (k && !m.has(k)) m.set(k, k) }); return [...m.entries()] })()
   // KENZ-FIX-17: on a phone the category row is a scroller, and a chip that did not fit was cut
   // through the middle of its word at the edge. The row now rests on a chip edge, and the edge where
@@ -298,7 +325,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: n, color })); sync() }
     catch (x) { setMsg((x as Error).message); loadCart(); sync() }
   }
-  useBodyLock(!!sel || need || menu)   // the menu is a drawer too: nothing behind it scrolls
+  useBodyLock(!!sel || need || menu || view === 'settings')   // KENZ-FIX-43: settings is a drawer now, so the page behind it stays still   // the menu is a drawer too: nothing behind it scrolls
   // KENZ-GUEST-CART: the bubble counts the cart this screen is actually showing - the account's or the
   // browser's.
   const count = (buyer ? cart.items : gcart.items).reduce((a, i) => a + i.quantity, 0)
@@ -323,6 +350,27 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
         </div>
   // KENZ-FIX-9: one continuous grid of every product, the way it was before the category sections.
   const cards = <div className="pgrid">{shown.map((p, i) => cardOf(p, i))}</div>
+  // KENZ-FIX-43: a product link opens a page of its own; tapping a card still opens the quick window.
+  const [prodPage] = useState(() => initialRoute?.screen === 'product' && !!initialRoute.id)
+  // KENZ-FIX-43: a real order and real filters, above the grid, on the market and on a search
+  const filtersBar = <div className="kz-filters">
+    <label className="kz-f"><span>{t('الترتيب')}</span>
+      <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t('الترتيب')}>
+        <option value="">{t('الافتراضي')}</option>
+        <option value="new">{t('الأحدث')}</option>
+        <option value="cheap">{t('الأقل سعرًا')}</option>
+        <option value="rich">{t('الأعلى سعرًا')}</option>
+      </select>
+    </label>
+    {colorOpts.length > 1 ? <label className="kz-f"><span>{t('اللون')}</span>
+      <select value={colorF} onChange={(e) => setColorF(e.target.value)} aria-label={t('اللون')}>
+        <option value="">{t('كل الألوان')}</option>
+        {colorOpts.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </label> : null}
+    <button type="button" className={'kz-f kz-fbtn' + (availOnly ? ' on' : '')} aria-pressed={availOnly} onClick={() => setAvailOnly((v) => !v)}>{t('المتوفر فقط')}</button>
+    {(sort || colorF || availOnly) ? <button type="button" className="kz-f kz-fbtn kz-fclear" onClick={() => { setSort(''); setColorF(''); setAvailOnly(false) }}>{t('امسح الفلاتر')}</button> : null}
+  </div>
   // KENZ-LOAD: past 200ms with no products yet, the cards' own shapes shimmer in; the moment the
   // list lands the real cards replace them. On a fast connection this never renders at all.
   const slowProducts = usePending('/public/products', 200)
@@ -340,6 +388,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
       <div className="msearchwrap">
         <svg className="msearch-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" /></svg>
         <input className="msearch" placeholder={t('ابحث عن منتج أو متجر...')} value={q} onChange={(e) => { setQ(e.target.value); setView('shop') }} />
+        {q ? <button type="button" className="msearch-x" aria-label={t('امسح البحث')} onClick={() => { setQ(''); setView('shop') }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button> : null}
       </div>
       <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
@@ -370,7 +421,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
         <button type="button" onClick={() => setNeed(false)}>إلغاء</button>
       </div>
     </div></div>}
-    {view === 'shop' && <div className="mbody page">
+    {view === 'shop' && !(prodPage && sel) && <div className="mbody page">
       <aside className={'cats' + (catsEdge ? ' ' + catsEdge : '')} ref={catsRef}><h3>التصنيفات</h3>
         <button className={!cat && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(''); setBrowse('products'); setStore('') }}>الكل{loaded ? <span>{all.length}</span> : null}</button>
         <button className={browse === 'stores' ? 'nav2 on' : 'nav2'} onClick={() => { setBrowse('stores'); setCat(''); setQ(''); setStore('') }}>متاجر<span>{allStores.length}</span></button>
@@ -410,15 +461,16 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
               </div>
             : storeGrid(allStores)}
         </> : searching ? <>
-          <div className="sec-head"><h3>متاجر<span className="cnt">{stores.length}</span></h3>{cat ? <span className="sec-note">التصنيف بيخص المنتجات</span> : null}</div>
-          {stores.length === 0
+          <div className="sec-head"><h3>متاجر<span className="cnt">{storeHits.length}</span></h3>{cat ? <span className="sec-note">التصنيف بيخص المنتجات</span> : null}</div>
+          {storeHits.length === 0
             ? <div className="xp-empty sm">
                 <span className="xp-ring"><Icon name="shop" size={24} /></span>
                 <b>مفيش متجر بالاسم ده</b>
                 <p>جرّب اسم تاني، أو بصّ على المنتجات تحت.</p>
               </div>
-            : storeGrid(stores)}
+            : storeGrid(storeHits)}
           <div className="sec-head"><h3>منتجات<span className="cnt">{shown.length}</span></h3></div>
+          {filtersBar}
           {shown.length === 0
             ? <div className="xp-empty sm">
                 <span className="xp-ring"><Icon name="bag" size={24} /></span>
@@ -431,6 +483,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
           {/* KENZ-FIX-40: while the store's own list is still coming, neither a count nor "no products"
               is true yet, so neither is shown - the shimmering cards below are the whole answer. */}
           <div className="sec-head"><h3>{store ? 'منتجات المتجر' : 'منتجات مميزة'}{storePending || !loaded ? null : <span className="cnt">{shown.length}</span>}</h3></div>
+          {loaded && all.length > 0 ? filtersBar : null}
           {!storePending && loaded && shown.length === 0 && <div className="xp-empty">
             <span className="xp-ring"><Icon name="bag" size={26} /></span>
             <b>مفيش منتجات مطابقة</b>
@@ -447,19 +500,25 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
           onQty={(i, next) => setGcart(guestSetQty(i.product_id, i.color || '', next, stock[i.product_id] ?? 99))}
           onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
     {view === 'orders' && <MyOrders />}
-    {view === 'settings' && <div className="mbody single page">
-      {/* KENZ-FIX-40: the gear used to open a page with no title and no way out. It now says where it
-          is and carries its own way back to the market. */}
+    {/* KENZ-FIX-43: the settings are a drawer that slides over the market, not a page you have to
+        come back from. The address still says /settings, and the gear closes it again. */}
+    {view === 'settings' && <div className="kz-set-bk" aria-hidden="true" onClick={() => setView('shop')} />}
+    {view === 'settings' && <aside className="kz-set-dr" role="dialog" aria-modal="true" aria-label={t('الإعدادات')}>
       <div className="kz-set-head">
-        <button type="button" className="kz-set-back" onClick={() => setView('shop')}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-          {t('رجوع للسوق')}
-        </button>
         <h2>{t('الإعدادات')}</h2>
+        <button type="button" className="xbtn" aria-label={t('إغلاق الإعدادات')} onClick={() => setView('shop')}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
       </div>
-      {me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}
-    </div>}
-    {sel && <div className="modal" onClick={() => closeSel()}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
+      <div className="kz-set-body">
+        {me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}
+      </div>
+    </aside>}
+    {sel && <div className={prodPage ? 'kz-ppage' : 'modal'} onClick={prodPage ? undefined : () => closeSel()}><div className="sheet dlg kz-prod" role={prodPage ? 'region' : 'dialog'} aria-modal={prodPage ? undefined : true} aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
+      {prodPage ? <button type="button" className="kz-ppage-back" onClick={() => { setSelNow(null); setView('shop') }}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        {t('رجوع للسوق')}
+      </button> : null}
       <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => closeSel()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div className="dlg-scroll">
         {/* KENZ-FIX-41: the picture opens full size, and every colour's own photo is one tap away */}
@@ -546,10 +605,21 @@ function CartQty({ n, max, onSet }: { n: number; max: number; onSet: (v: number)
 
 function GuestCartView({ items, onRemove, onQty, onShop, onCheckout }: { items: GuestLine[]; onRemove: (id: number) => void; onQty: (i: GuestLine, next: number) => void; onShop: () => void; onCheckout: () => void }) {
   const goods = items.reduce((a, i) => a + i.line_total, 0)
+  // KENZ-FIX-43: the visitor's cart is grouped by store too, so two stores never look like one order.
+  const groups = (() => {
+    const m = new Map<string, GuestLine[]>()
+    items.forEach((i) => { const k = i.store_name || ''; const a = m.get(k) ?? []; a.push(i); m.set(k, a) })
+    return [...m.entries()]
+  })()
   return <div className="mbody single page"><h2>السلة</h2>
     {items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجع هنا تكمّل الطلب."
       action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
-    {items.map((i) => <div key={i.id} className="card row kz-cart-row">
+    {groups.map(([gname, lines]) => <div key={gname} className={'kz-cart-group' + (groups.length > 1 ? ' kz-cart-grouped' : '')}>
+      {groups.length > 1 && <div className="kz-cart-ghead">
+        <b><Icon name="shop" size={15} /> {gname || t('متجر')}</b>
+        <span>{egp(lines.reduce((a, i) => a + i.line_total, 0))}</span>
+      </div>}
+    {lines.map((i) => <div key={i.id} className="card row kz-cart-row">
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
@@ -563,6 +633,8 @@ function GuestCartView({ items, onRemove, onQty, onShop, onCheckout }: { items: 
         <b>{egp(i.line_total)}</b>
         <button type="button" className="danger" onClick={() => onRemove(i.id)}>مسح</button>
       </div>
+    </div>)}
+      {groups.length > 1 && <div className="kz-cart-ship">{t('الشحن يتحسب عند الدفع')}</div>}
     </div>)}
     {items.length > 0 && <div className="card">
       <div className="row"><h3>{t('الإجمالي')}</h3><b className="big sm">{egp(goods)}</b></div>
@@ -671,10 +743,22 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       window.dispatchEvent(new Event('order-confirmed')); reload(); onDone()
     } catch (x) { setPaying(false); setErr((x as Error).message) }
   }
+  // KENZ-FIX-43: a cart with two stores in it is shown as two groups, each with its own subtotal and
+  // its own delivery line, instead of one long list where the delivery is a single mystery number.
+  const groups = (() => {
+    const m = new Map<number, typeof cart.items>()
+    cart.items.forEach((i) => { const k = i.store_id ?? 0; const a = m.get(k) ?? []; a.push(i); m.set(k, a) })
+    return [...m.entries()]
+  })()
   return <div className="mbody single page"><h2>السلة</h2>
     {cart.items.length === 0 && <Empty icon="cart" title="السلة فاضية" text="اختر حاجة تعجبك من السوق، وارجع هنا تكمّل الطلب."
       action={<button className="primary" onClick={onShop}>روح للسوق</button>} />}
-    {cart.items.map((i) => <div key={i.id}><div className="card row kz-cart-row">
+    {groups.map(([sid, lines]) => <div key={sid} className={'kz-cart-group' + (groups.length > 1 ? ' kz-cart-grouped' : '')}>
+      {groups.length > 1 && <div className="kz-cart-ghead">
+        <b><Icon name="shop" size={15} /> {storeOf(sid) || t('متجر')}</b>
+        <span>{egp(lines.reduce((a, i) => a + i.line_total, 0))}</span>
+      </div>}
+    {lines.map((i) => <div key={i.id}><div className="card row kz-cart-row">
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
@@ -689,6 +773,13 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
         <button type="button" className="danger" onClick={() => rm(i.id)}>مسح</button>
       </div>
     </div>{i.quantity > av(i) && <div className="card err"><b>{i.name}: المتاح {av(i)} · في سلتك {i.quantity}</b><br />المتجر مبقى فيه غير {av(i)} من {i.name}. قلّل الكمية أو امسحها عشان الطلب يعدي.<br /><span style={{ display: 'inline-flex', gap: 8, marginTop: 6 }}>{av(i) > 0 && <button type="button" className="btn-sm" onClick={() => tr(i)}>قلّل لـ {av(i)}</button>}<button type="button" className="btn-sm danger" onClick={() => rm(i.id)}>امسحها</button></span></div>}</div>)}
+      {groups.length > 1 && (() => {
+        const sh = shipRows.find((r) => r.store_id === sid)
+        if (!sh) return null
+        const fee = sh.shipping ?? 0
+        return <div className="kz-cart-ship">{fee > 0 ? `${t('الشحن')}: ${egp(fee)}` : t('شحن مجاني')}</div>
+      })()}
+    </div>)}
     {cart.items.length > 0 && <form className="card" onSubmit={order}>
       <div className="kz-cp">
         <input placeholder="كود الخصم" value={cp} onChange={(e) => { setCp(e.target.value); setCpInfo(null); setCpErr('') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCp() } }} />

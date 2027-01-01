@@ -414,9 +414,11 @@ function KenzFooter({ lang }: { lang: 'ar' | 'en' }) {
         </div>
         <nav className="kz-fcol" aria-label={ar ? 'روابط سريعة' : 'Quick links'}>
           <h4>{ar ? 'روابط سريعة' : 'Quick links'}</h4>
-          <button type="button" className="kz-flink" onClick={goMarket}>{ar ? 'السوق' : 'Market'}</button>
-          <button type="button" className="kz-flink" onClick={() => goPart('store')}>{ar ? 'المتجر' : 'Store'}</button>
-          <button type="button" className="kz-flink" onClick={() => goPart('intelligence')}>{ar ? 'التحليلات' : 'Intelligence'}</button>
+          {/* KENZ-FIX-43: real links, not buttons: a search engine can follow them and a phone can
+              long-press them, while the click still moves the app the way it did before */}
+          <a className="kz-flink" href="/market" onClick={(e) => { e.preventDefault(); goMarket() }}>{ar ? 'السوق' : 'Market'}</a>
+          <a className="kz-flink" href="#store" onClick={(e) => { e.preventDefault(); goPart('store') }}>{ar ? 'المتجر' : 'Store'}</a>
+          <a className="kz-flink" href="#intelligence" onClick={(e) => { e.preventDefault(); goPart('intelligence') }}>{ar ? 'التحليلات' : 'Intelligence'}</a>
         </nav>
         <div className="kz-fcol">
           <h4>{ar ? 'تواصل' : 'Contact'}</h4>
