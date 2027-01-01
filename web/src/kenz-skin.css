@@ -1752,7 +1752,16 @@ html[data-mode="light"] .kz-legal-card{background:#fff}
 .kz-fbtn{cursor:pointer;background:var(--surface2);color:var(--ink);font-size:12.5px}
 .kz-fbtn.on{background:color-mix(in srgb,var(--c1) 16%,transparent);border-color:color-mix(in srgb,var(--c1) 45%,transparent)}
 .kz-fclear{color:var(--c1);border-color:color-mix(in srgb,var(--c1) 35%,transparent)}
-@media (max-width:560px){.kz-f{padding:4px 8px;font-size:11.5px}.kz-f select{font-size:12px}}
+/* KENZ-FIX-45: on a phone the three filters stacked into three full-width blocks and pushed the
+   products most of a screen down. They now stay one compact row that scrolls sideways, the same way
+   the category row above them already works. */
+@media (max-width:700px){
+  .kz-filters{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;gap:6px;padding:0 0 6px;margin-bottom:10px}
+  .kz-filters::-webkit-scrollbar{height:0;display:none}
+  .kz-f{flex:0 0 auto;padding:6px 10px;font-size:11.5px;gap:5px}
+  .kz-f>span{font-size:11px}
+  .kz-f select{font-size:12px;max-width:none}
+}
 
 /* --- the cart, grouped by store ----------------------------------------- */
 .kz-cart-group{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
@@ -1769,11 +1778,36 @@ html[data-mode="light"] .kz-legal-card{background:#fff}
   display:flex;flex-direction:column;background:var(--surface);border-inline-start:1px solid var(--line);
   box-shadow:-18px 0 50px rgba(20,10,40,.18);animation:kz-set-in .2s ease}
 @keyframes kz-set-in{from{opacity:.35;transform:translateY(10px)}to{opacity:1;transform:none}}
-.kz-set-dr .kz-set-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-  margin:0;padding:15px 18px;border-bottom:1px solid var(--line)}
-.kz-set-dr .kz-set-head h2{margin:0;font-size:17px;color:var(--ink)}
-.kz-set-body{flex:1;overflow:auto;padding:16px 18px 28px;overscroll-behavior:contain}
-@media (max-width:560px){.kz-set-dr{width:100vw;border-inline-start:0}}
+.kz-set-dr{align-items:stretch}
+.kz-set-dr .kz-set-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;
+  width:100%;box-sizing:border-box;margin:0;padding:14px 16px;border-bottom:1px solid var(--line)}
+.kz-set-dr .kz-set-head h2{flex:1;margin:0;font-size:17px;text-align:start;color:var(--ink)}
+/* KENZ-FIX-44: the ✕ was drawn for the dark store header, so on the light drawer it was white on white
+   and could not be seen. It takes the drawer's own colours here. */
+.kz-set-dr .kz-set-head .xbtn{flex:0 0 auto;color:var(--ink);background:var(--surface2);border:1px solid var(--line)}
+.kz-set-dr .kz-set-head .xbtn:hover{background:color-mix(in srgb,var(--c1) 12%,transparent);color:var(--ink)}
+.kz-set-body{width:100%;box-sizing:border-box;flex:1;overflow:auto;padding:16px 16px 28px;overscroll-behavior:contain}
+/* KENZ-FIX-45: the drawer is a narrow panel on a wide screen, so the page's own width breakpoints
+   never fired inside it - the three plan cards stayed three columns in a 430px panel, wrapped every
+   line in the middle, and pushed a horizontal scrollbar along the bottom. The drawer is now wide
+   enough for its contents, its body is its own container, and the cards inside it are always one
+   per row, whatever the window is doing. */
+.kz-set-dr{width:min(560px,100vw)}
+.kz-set-body{container-type:inline-size}
+.kz-set-body .kz-plans{grid-template-columns:1fr;align-items:stretch}
+.kz-set-body .kz-plan{height:auto}
+.kz-set-body .kz-planhead,.kz-set-body .kz-planprice,.kz-set-body .kz-planline{min-height:0}
+.kz-set-body .kz-planfeats{flex:0 0 auto}
+/* and anything else that only went to one column on a small window follows the drawer's own width */
+@container (max-width:560px){
+  .kz-set-body .kz-person{flex-wrap:wrap}
+  .kz-set-body .kz-tools{width:100%;justify-content:flex-end}
+  .kz-set-body .kz-mrow{grid-template-columns:1.15fr .7fr .7fr .7fr;font-size:.76rem;padding:8px 6px;gap:4px}
+  .kz-set-body .kz-mhead{font-size:.7rem}
+  .kz-set-body .kz-leave{flex-direction:column;align-items:stretch}
+  .kz-set-body .prof-head{flex-wrap:wrap}
+}
+@media (max-width:640px){.kz-set-dr{width:100vw}}
 
 /* --- a product link opens a page, not a window -------------------------- */
 .kz-ppage{display:block;padding:18px 16px 44px}

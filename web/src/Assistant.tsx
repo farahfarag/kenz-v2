@@ -9,6 +9,9 @@ export const FOOTER_BRAND = 'Kenz'
 export const FOOTER_EMAIL = 'kenz.eg.app@gmail.com'
 // The social accounts. All three icons are in the footer; an account with no URL shows its icon
 // unlinked, and putting the profile URL in turns that icon into a real link. One line per account.
+// KENZ-FIX-45: the footer carries the three accounts again, as it did before fix 44 - email, Instagram,
+// Facebook and TikTok, same icons, same place, same hover. The two lines to change are facebook and
+// tiktok below: swap the address after the colon and nothing else needs touching.
 export const FOOTER_SOCIAL: Record<'instagram' | 'facebook' | 'tiktok', string> = {
   instagram: 'https://www.instagram.com/kenz.eg.app',
   // KENZ-FB: the Kenz page. This is the address the share link resolves to (facebook.com/people/Kenz/61597690395599),

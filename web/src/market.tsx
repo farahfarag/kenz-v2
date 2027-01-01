@@ -98,6 +98,10 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   const [view, setView] = useBackState<View>(
     initialRoute && (initialRoute.screen === 'cart' || initialRoute.screen === 'orders' || initialRoute.screen === 'settings')
       ? initialRoute.screen as View : 'shop')
+  // KENZ-FIX-44: the settings are a drawer OVER a screen, not instead of one. What was on the screen
+  // when the gear was pressed stays rendered and dimmed behind it, and closing goes back to it.
+  const [setBack, setSetBack] = useState<View>('shop')
+  const under: View = view === 'settings' ? setBack : view
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
   // KENZ-QR: the store's printed link opens the market already filtered to that store
@@ -152,7 +156,14 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   const [pick, setPick] = useState<Record<number, string>>({})
   const [me, setMe] = useState<MeT | null>(null)
   useEffect(() => { if (view === 'settings' && auth.token) api<MeT>('/me').then(setMe).catch(() => setMe(null)) }, [view])
-  const colorOf = (p: P) => pick[p.id] ?? p.colors?.[0]?.name ?? ''
+  // KENZ-FIX-43: the market's own order and filters
+  const [sort, setSort] = useState('')
+  const [colorF, setColorF] = useState('')
+  const [availOnly, setAvailOnly] = useState(false)
+  // KENZ-FIX-44: with a colour filter on, a card shows that colour's own photo. Before this the filter
+  // only removed cards, so a "black" filter looked like it had done nothing at all: every card that
+  // stayed was still standing on its default colour.
+  const colorOf = (p: P) => pick[p.id] ?? (colorF && (p.colors ?? []).some((c) => c.name === colorF) ? colorF : p.colors?.[0]?.name ?? '')
   const isSeller = !!auth.token && auth.role === 'seller'
   // KENZ-FAST: the grid paints from this list the moment it is here, instead of waiting for the
   // debounced search pass below to come back with the same products.
@@ -236,9 +247,6 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   const catKey = (p: P) => catKeyOf(p.category)
   // KENZ-FIX-43: the market has a real order and real filters now, and a search that still finds a
   // store whose name was typed with fancy Unicode (𝑹𝒐𝒎𝒂) by comparing the plain letters of both.
-  const [sort, setSort] = useState('')
-  const [colorF, setColorF] = useState('')
-  const [availOnly, setAvailOnly] = useState(false)
   const kq = plain(q.trim())
   const pool = (() => {
     if (!kq) return items
@@ -394,7 +402,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
       </div>
       <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
-        <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => setView(view === 'settings' ? 'shop' : 'settings')}><Icon name="gear" size={18} /></button>
+        <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => { if (view === 'settings') setView(setBack); else { setSetBack(view); setView('settings') } }}><Icon name="gear" size={18} /></button>
         <button type="button" className="mact sq cartbtn" title="السلة" aria-label="السلة" onClick={() => setView('cart')}><Icon name="cart" size={18} />{count > 0 && <b className="bubble">{count}</b>}</button>
         {buyer ? (isSeller ? <button type="button" className="mact" onClick={onHome}><Icon name="grid" size={16} /> لوحة التحكم</button> : <button type="button" className="mact" onClick={onLogout}>خروج</button>) : <button type="button" className="primary mact" onClick={onLogin}>دخول</button>}
       </div>
@@ -404,7 +412,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
       <div className="mdrawer-head"><b><Icon name="cart" size={18} /> Kenz Market</b><button className="xbtn" aria-label="إغلاق القائمة" onClick={() => setMenu(false)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
       <button className="nav" onClick={() => { setMenu(false); setView('shop') }}><Icon name="shop" size={18} /> كل المتاجر</button>
       {buyer && <button className="nav" onClick={() => { setMenu(false); setView('orders') }}><Icon name="list" size={18} /> طلباتي</button>}
-      <button className="nav" onClick={() => { setMenu(false); setView('settings') }}><Icon name="gear" size={18} /> الإعدادات</button>
+      <button className="nav" onClick={() => { setMenu(false); setSetBack('shop'); setView('settings') }}><Icon name="gear" size={18} /> الإعدادات</button>
       {isSeller ? <button className="nav" onClick={() => { setMenu(false); onHome() }}><Icon name="grid" size={18} /> لوحة التحكم</button>
         : buyer ? <button className="nav" onClick={() => { setMenu(false); onLogout() }}>خروج</button>
         : <button className="nav" onClick={() => { setMenu(false); onLogin() }}>دخول</button>}
@@ -421,7 +429,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
         <button type="button" onClick={() => setNeed(false)}>إلغاء</button>
       </div>
     </div></div>}
-    {view === 'shop' && !(prodPage && sel) && <div className="mbody page">
+    {under === 'shop' && !(prodPage && sel) && <div className="mbody page">
       <aside className={'cats' + (catsEdge ? ' ' + catsEdge : '')} ref={catsRef}><h3>التصنيفات</h3>
         <button className={!cat && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(''); setBrowse('products'); setStore('') }}>الكل{loaded ? <span>{all.length}</span> : null}</button>
         <button className={browse === 'stores' ? 'nav2 on' : 'nav2'} onClick={() => { setBrowse('stores'); setCat(''); setQ(''); setStore('') }}>متاجر<span>{allStores.length}</span></button>
@@ -494,19 +502,19 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
         </>}
       </div>
     </div>}
-    {view === 'cart' && (buyer
+    {under === 'cart' && (buyer
       ? <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />
       : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))}
           onQty={(i, next) => setGcart(guestSetQty(i.product_id, i.color || '', next, stock[i.product_id] ?? 99))}
           onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
-    {view === 'orders' && <MyOrders />}
+    {under === 'orders' && <MyOrders />}
     {/* KENZ-FIX-43: the settings are a drawer that slides over the market, not a page you have to
         come back from. The address still says /settings, and the gear closes it again. */}
-    {view === 'settings' && <div className="kz-set-bk" aria-hidden="true" onClick={() => setView('shop')} />}
+    {view === 'settings' && <div className="kz-set-bk" aria-hidden="true" onClick={() => setView(setBack)} />}
     {view === 'settings' && <aside className="kz-set-dr" role="dialog" aria-modal="true" aria-label={t('الإعدادات')}>
       <div className="kz-set-head">
         <h2>{t('الإعدادات')}</h2>
-        <button type="button" className="xbtn" aria-label={t('إغلاق الإعدادات')} onClick={() => setView('shop')}>
+        <button type="button" className="xbtn" aria-label={t('إغلاق الإعدادات')} onClick={() => setView(setBack)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
