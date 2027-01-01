@@ -190,6 +190,35 @@ export function Mascot() {
       el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.bottom = 'auto'
       return p
     }
+    // KENZ-FIX-46: the footer is the one place the cat may not sit on, and on a phone the footer fills
+    // the bottom of the screen while it scrolls past, so there is no free corner to step to. There the
+    // cat steps off the page instead: it fades out while any line of footer text is under it, and
+    // fades back the moment it is clear. Nothing about its place or the drag changes.
+    const clearOfFooter = () => {
+      if (el.dataset.drag === '1') return      // mid-drag it follows the finger; it is checked again on release
+      const w = el.offsetWidth || 0, h = el.offsetHeight || 0
+      if (!w || !h) return
+      const f = document.querySelector('.kz-foot')
+      if (!f) { el.classList.remove('is-away'); return }
+      // the lines of text themselves, not the whole footer: its side margins and its bottom padding
+      // are empty, and the cat is welcome there
+      const zones = [...document.querySelectorAll('.kz-foot-in, .kz-fcopy')].map((e) => e.getBoundingClientRect())
+      if (!zones.length) { el.classList.remove('is-away'); return }
+      const onText = (x: number, y: number) => zones.some((r) => x < r.right + 4 && x + w > r.left - 4 && y < r.bottom + 4 && y + h > r.top - 4)
+      const c = el.getBoundingClientRect()
+      if (!onText(c.left, c.top)) { el.classList.remove('is-away'); return }
+      // it is over a line of footer text. Its own corner at the bottom of the screen is free whenever
+      // the page is scrolled to the end, so step there first; only when there is no free corner at all
+      // (a phone, with the footer filling the screen) does it step off the page.
+      const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight
+      const near = boxes()
+      const freeAt = (x: number, y: number) => !onText(x, y) && !near.some((q) => touches(q, x, y, w, h))
+      for (const t of [{ x: W - w - 4, y: H - h - 4 }, { x: 4, y: H - h - 4 }]) {
+        const p = clamp(t.x, t.y)
+        if (freeAt(p.x, p.y)) { put(p.x, p.y); el.classList.remove('is-away'); return }
+      }
+      el.classList.add('is-away')
+    }
     // where the cat is now, made safe. Used when the page opens, when the window changes size and when
     // the page scrolls a footer under it. It only writes when the cat would really be in the way, so
     // an ordinary screen never sees it move.
@@ -199,11 +228,13 @@ export function Mascot() {
       const r = el.getBoundingClientRect()
       const p = freeSpot(r.left, r.top)
       if (Math.abs(p.x - r.left) > 1 || Math.abs(p.y - r.top) > 1) put(p.x, p.y)
+      clearOfFooter()
     }
     try {
       const saved = localStorage.getItem(KEY)
       if (saved) { const p = JSON.parse(saved); if (typeof p.x === 'number' && typeof p.y === 'number') put(p.x, p.y) }
     } catch { /* a broken saved spot just means the corner */ }
+    clearOfFooter()
     let sx = 0, sy = 0, ox = 0, oy = 0, dx = 0, dy = 0, frame = 0, down = false, moved = false
     let cw = 0, ch = 0, cwid = 0, chei = 0   // read once on the way down: reading a size mid-drag forces a layout
     const onDown = (e: PointerEvent) => {
@@ -243,9 +274,13 @@ export function Mascot() {
       el.style.willChange = ''
       el.style.cursor = ''
       delete el.dataset.drag
-      try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* private mode: the spot just does not stick */ }
+      clearOfFooter()
+      // if that spot was over a line of footer text the cat stepped out of it, so the spot to remember
+      // is the one it ended on, not the one the finger let go of
+      const fin = { x: parseFloat(el.style.left) || p.x, y: parseFloat(el.style.top) || p.y }
+      try { localStorage.setItem(KEY, JSON.stringify(fin)) } catch { /* private mode: the spot just does not stick */ }
       // the chat is glued to the cat, so it moves to the new side straight away
-      window.dispatchEvent(new CustomEvent('kz-cat-moved', { detail: p }))
+      window.dispatchEvent(new CustomEvent('kz-cat-moved', { detail: fin }))
       // the finger that dragged must not also open the chat
       const kill = (ev: Event) => { ev.stopPropagation(); ev.preventDefault() }
       window.addEventListener('click', kill, true)

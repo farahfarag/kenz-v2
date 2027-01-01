@@ -1340,6 +1340,15 @@ body:has(.kz-zoom) .kz-zoom-x{position:fixed;z-index:2900}
   body:has(.app) main{padding-bottom:68px;position:relative;z-index:2;background:var(--bg)}
 }
 
+/* KENZ-FIX-46: the cat never sits on the footer's text. On a phone the footer is the whole bottom of
+   the screen while it scrolls past, so there is no free corner left to step to - the cat fades out
+   for as long as a line of footer text is under it, and fades back the moment it is clear. At the
+   very bottom of the page the footer's own bottom padding leaves it an empty strip to rest in, so it
+   is visible there and touches nothing. Only the opacity changes: the drag and the saved spot are
+   untouched. */
+.sp-cat{transition:opacity .25s ease}
+.sp-cat.is-away{opacity:0!important}
+
 /* KENZ-PANEL-PHONE: at phone width every figure in the panel's two money tables gets its own line and
    its own label, so two amounts can never sit on top of each other, and an order number never shares a
    line with the customer's name. The labels are real elements (kz-mlbl), so they read in English too. */
