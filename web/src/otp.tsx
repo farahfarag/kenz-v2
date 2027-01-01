@@ -154,7 +154,9 @@ export function OtpLogin({ onDone, onBack, onMenu }: { onDone: () => void; onBac
           <button type="button" className="link" disabled={busy || step === 'check'} onClick={() => request()}>{tr('أرسل كود جديد')}</button></div>
         <div className="otp-links">
           <button type="button" className="link" onClick={() => { setStep('id'); setErr('') }}>{tr('تغيير الإيميل أو الرقم')}</button>
-          <a className="link" href="https://mail.google.com/mail/u/0/" target="_blank" rel="noreferrer">{tr('افتح Gmail')}</a>
+          {/* KENZ-FIX-47: «افتح Gmail» is only for the code that went to an inbox. On the WhatsApp
+              number there is no mail to open, so the link is not drawn at all. */}
+          {info?.channel === 'email' && <a className="link" href="https://mail.google.com/mail/u/0/" target="_blank" rel="noreferrer">{tr('افتح Gmail')}</a>}
         </div>
       </div>}
       {step === 'ok' && <div className="otp-ok">
