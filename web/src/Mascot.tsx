@@ -136,7 +136,7 @@ export function Mascot() {
     // KENZ-CAT-CLEAR-2: the «وفّر أكتر» card's own link sits at the bottom of the dashboard, in the same
     // corner the cat rests in, so the card's controls are in the keep-out set too - not every card on the
     // page, or the cat would have nowhere left to stand.
-    const CLICKABLE = 'aside .nav, aside a, aside button, footer a, footer button, .kz-foot a, .kz-foot button, .kz-save button, .kz-save a'
+    const CLICKABLE = 'aside .nav, aside a, aside button, footer a, footer button, .kz-foot a, .kz-foot button, .kz-fname, .kz-fcopy, .kz-save button, .kz-save a'
     const M = 8
     const boxes = () => {
       const H = document.documentElement.clientHeight

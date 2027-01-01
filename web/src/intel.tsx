@@ -112,7 +112,7 @@ export function StoreShare({ name, slug }: { name: string; slug: string }) {
   useLang()
   const [copied, setCopied] = useState(false)
   const [qr, setQr] = useState(false)
-  const link = `${location.origin}/?store=${encodeURIComponent(slug)}`
+  const link = `${location.origin}/store/${encodeURIComponent(slug)}`   // KENZ-ROUTES: the store's own address
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800) }
     catch { setCopied(false) }
@@ -141,7 +141,7 @@ export function StoreShare({ name, slug }: { name: string; slug: string }) {
 export function StoreLinkCard({ slug, name }: { slug: string; name: string }) {
   useLang()
   const [copied, setCopied] = useState(false)
-  const link = `${location.origin}/?store=${encodeURIComponent(slug)}`
+  const link = `${location.origin}/store/${encodeURIComponent(slug)}`   // KENZ-ROUTES: the store's own address
   const box = useRef<HTMLDivElement>(null)
   let matrix: boolean[][] = []
   try { matrix = qrMatrix(link) } catch { matrix = [] }

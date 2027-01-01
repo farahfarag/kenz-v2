@@ -63,12 +63,12 @@ html[data-mode=dark] .kz-st.new{background:#312e81;color:#c7d2fe}
 html[data-mode=dark] .kz-st.shipped{background:#1e3a8a;color:#bfdbfe}
 html[data-mode=dark] .kz-st.delivered{background:#14532d;color:#bbf7d0}
 html[data-mode=dark] .kz-st.canceled{background:#4c1d1d;color:#fecaca}
-.kz-form{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line,#e9d5ff);background:var(--surface,#fff)}
-.kz-form input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid var(--line,#d8b4fe);font:inherit;color:var(--ink,#0f1b3d);background:var(--surface2,#fff)}
-.kz-form button{border:0;border-radius:999px;padding:0 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
+.kz-form{display:flex;gap:5px;padding:8px;border-top:1px solid var(--line,#e9d5ff);background:var(--surface,#fff)}
+.kz-form input{flex:1;min-width:92px;padding:9px 12px;border-radius:999px;border:1px solid var(--line,#d8b4fe);font:inherit;color:var(--ink,#0f1b3d);background:var(--surface2,#fff)}
+.kz-form button{border:0;border-radius:999px;padding:0 12px;color:#fff;font-weight:800;font-size:.9rem;cursor:pointer;background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777))}
 .kz-form button:disabled{opacity:.5;cursor:default}
 /* KENZ-SHOPCAT: the microphone and the camera sit beside the box, quiet until she needs them */
-.kz-form .kz-mic,.kz-form .kz-cam{flex:none;width:38px;height:38px;padding:0;display:inline-grid;place-items:center;
+.kz-form .kz-mic,.kz-form .kz-cam{flex:none;width:34px;height:34px;padding:0;display:inline-grid;place-items:center;
   border-radius:50%;background:var(--surface2,#fff) !important;color:var(--c1,#7c3aed) !important;border:1px solid var(--line,#d8b4fe) !important}
 .kz-form .kz-mic:hover,.kz-form .kz-cam:hover{background:color-mix(in srgb,var(--c1,#7c3aed) 10%,var(--surface2,#fff)) !important}
 .kz-form .kz-mic.on{background:linear-gradient(90deg,var(--c1,#7c3aed),var(--c2,#db2777)) !important;color:#fff !important;
@@ -182,6 +182,18 @@ function catBox(): Box | null {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
 }
 
+// KENZ-FIX-40: the seller app keeps its own column on one side (الفريق، شوف السوق، خروج). The chat
+// opens on the side the cat is on, which is the same side, so it covered that menu. When the column is
+// really on screen, the panel opens on the other side of it.
+function sideBox(): Box | null {
+  const el = document.querySelector('.app > aside') as HTMLElement | null
+  if (!el) return null
+  if (getComputedStyle(el).position === 'fixed') return null   // a phone: that column is a drawer, not a column
+  const r = el.getBoundingClientRect()
+  if (r.width < 60 || r.width > 360 || r.height < 200) return null
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+}
+
 function panelBox(cat: Box | null, W: number, H: number) {
   const width = Math.min(340, W - EDGE * 2)
   const tall = Math.min(460, H - EDGE * 2)
@@ -197,7 +209,13 @@ function panelBox(cat: Box | null, W: number, H: number) {
   const top = clamp(up ? cat.top - GAP - height : cat.bottom + GAP, EDGE, H - height - EDGE)
   // the panel keeps to the side of the screen the cat is on, so the two read as one thing
   const mid = cat.left + cat.width / 2
-  const left = clamp(mid < W / 2 ? cat.left : cat.right - width, EDGE, W - width - EDGE)
+  let left = clamp(mid < W / 2 ? cat.left : cat.right - width, EDGE, W - width - EDGE)
+  const side = sideBox()
+  if (side) {
+    const sideOnRight = side.left + side.width / 2 > W / 2
+    const clear = sideOnRight ? side.left - width - 12 : side.right + 12
+    if (sideOnRight ? left + width > side.left - 6 : left < side.right + 6) left = clamp(clear, EDGE, W - width - EDGE)
+  }
   return { left, top, width, height, origin: up ? '50% 100%' : '50% 0%' }
 }
 
@@ -254,7 +272,7 @@ const TEN = {
   login: 'Log in',
   back1: "Welcome back. You're signed in", back2: (st: string) => st ? `to ${st}. Tap me and ask anything` : 'to your store. Tap me and ask anything',
   helloStore: (st: string) => st ? `Welcome back! You're signed in to ${st}. Ask me about your sales, orders, stock and expenses.` : "Welcome back! You're signed in. Ask me about your sales, orders, stock and expenses.",
-  thinking: 'Thinking...', stillThinking: 'Still getting the answer, this one is taking a little longer...', placeholder: 'Type your question here...', send: 'Send',
+  thinking: 'Thinking...', stillThinking: 'Still getting the answer, this one is taking a little longer...', placeholder: 'Ask me anything...', send: 'Send',
   expand: 'Expand chat', shrink: 'Shrink chat',
   iconOut: 'M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5', iconIn: 'M4 9h5V4M20 9h-5V4M20 15h-5v5M4 15h5v5',
   e503: "I can't answer that right now, try again in a moment.",

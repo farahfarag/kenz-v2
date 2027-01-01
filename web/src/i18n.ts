@@ -64,7 +64,7 @@ const EN: Record<string, string> = {
   "= صافي الربح": "= Net profit",
   "· مصاريف": "· expenses",
   "آخر الطلبات": "Latest orders",
-  "أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.": "Manage your products, orders, stock and profit in one smart platform, and let your customers buy from you in one place.",
+  "أدِر منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.": "Manage your products, orders, stock and profit in one smart platform, and let your customers buy from you in one place.",
   "أضف للسلة": "Add to cart",
   "ألوان": "colors",
   "إجمالي": "Total",

@@ -7,12 +7,13 @@ import { Empty, catAr, CAT_NAMES } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
-import { Count, egp, egp2, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, DaysPicker, daysLabel, type ColorT, type OrderT, type SummaryT, type SettleT } from './shared'
+import { readRoute, writeRoute, type Route } from './routes'   // KENZ-ROUTES
+import { Count, egp, curLabel, imgSrc, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
 // Market and the two analysis screens are split out of the first download: a phone
 // only pays for them when they are opened.
-const Market = lazy(() => import('./market').then((m) => ({ default: m.Market }))) as unknown as ComponentType<{ onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string }>
+const Market = lazy(() => import('./market').then((m) => ({ default: m.Market }))) as unknown as ComponentType<{ onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string; initialRoute?: Route }>
 const Expenses = lazy(() => import('./seller2').then((m) => ({ default: m.Expenses })))
 const Analytics = lazy(() => import('./seller2').then((m) => ({ default: m.Analytics })))
 const Team = lazy(() => import('./team').then((m) => ({ default: m.Team })))
@@ -43,10 +44,14 @@ const Sus = ({ children }: { children: React.ReactNode }) => <Suspense fallback=
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(!!auth.token)
-  // KENZ-QR: a printed store link (?store=slug) lands straight on that store in the market, not on the landing page
+  // KENZ-ROUTES: the address the visitor arrived on decides the first screen - /#/login is the login,
+  // /#/store/roma is that store, /#/product/12 is that product - and the old printed ?store= link and
+  // the code email's #otp= link keep working.
+  const [start] = useState(readRoute)
   const [view, setView, setViewNow] = useBackState<'landing' | 'login' | 'market'>(
-    new URLSearchParams(location.search).get('store') ? 'market'
-      : /[#&]otp=\d{6}/.test(location.hash) ? 'login' : 'landing')  // KENZ-OTP-LINK: the code email's link opens the login screen
+    start.screen === 'login' ? 'login' : start.screen === 'landing' ? 'landing' : 'market')
+  // the address bar follows the screen that is open, so a refresh, a share or a bookmark lands on it
+  useEffect(() => { if (view !== 'market') writeRoute({ screen: view }) }, [view])
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
@@ -60,10 +65,10 @@ export default function App() {
     return () => { live = false }
   }, [loggedIn])
   if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
-  if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} /></Sus>
+  if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} initialRoute={start} /></Sus>
   if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} />
   if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
-  if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} /></Sus>
+  if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} initialRoute={start} /></Sus>
   return <Seller onLogout={out} />
 }
 
@@ -111,7 +116,7 @@ function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
       <div className="login-sep" />
       <button type="button" className="login-back" onClick={onBack}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-        {t('رجوع للمينيو')}
+        {t('الرجوع للرئيسية')}
       </button>
     </form>
   </div>
@@ -171,6 +176,12 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   // a person's permissions hide a screen; a plan shows it locked. Those are different things.
   const tabs = ALL_TABS.filter(([k]) => may(k, who ? who.caps : ALL_CAPS))
   const isLocked = (k: Page) => { const t = ALL_TABS.find((x) => x[0] === k); return !!t?.[3] && !planAllows(plan, t[3]!) }
+  // KENZ-FIX-40: on a store named after its owner the greeting read "مساء الخير يا farah · farah".
+  // The store name is only added when it is a different word.
+  const whoName = me?.name || auth.name
+  const shopName = (store && store.name) || ''
+  const greetName = shopName.trim() && shopName.trim().toLowerCase() !== whoName.trim().toLowerCase()
+    ? `${whoName} · ${shopName}` : whoName
   return <div className={'app' + (navOpen ? ' nav-open' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
     <div className="mbar">
       <button className="mburger" aria-label="القائمة" aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
@@ -197,7 +208,7 @@ function Seller({ onLogout }: { onLogout: () => void }) {
     </aside>
     <main>
       <Hairline />
-      <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {me?.name || auth.name} · {store.name}</div></div><div className="kz-top-end"><HeaderTools /><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div></div>
+      <div className="top"><div><h1>{page === 'profile' ? 'الإعدادات' : (tabs.find((t) => t[0] === page) ?? [page, 'المتجر'])[1]}</h1><div className="muted greet"><span className="wave"><Icon name="sun" size={16} /></span> {new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {greetName}</div></div><div className="kz-top-end"><HeaderTools /><button className={page === 'profile' ? 'avatar-btn on' : 'avatar-btn'} onClick={() => setPage('profile')} title="الإعدادات" aria-label="الإعدادات"><Avatar me={me} name={me?.name || auth.name} /></button></div></div>
       <div key={page} className="page"><Sus>
         {isLocked(page)
           ? <LockedPage feature={ALL_TABS.find((x) => x[0] === page)![3]!} onGo={goUpgrade} />
@@ -225,6 +236,9 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
   const orders = allOrders.slice(0, 4)
   const [detail, setDetail] = useState<'sales' | 'profit' | null>(null)
   const [low, setLow] = useState<Product[]>([])
+  // KENZ-FIX-40: an empty store used to be told "المخزون كله تمام", which reads as if it had stock.
+  // The count decides which of the two empty states is the true one.
+  const [prodCount, setProdCount] = useState<number | null>(null)
   useEffect(() => {
     // KENZ-DASH-FRESH: these four are read fresh every time the dashboard opens. A cached copy is fine
     // for a screen you come back to unchanged, but not for the numbers: an order deleted a minute ago
@@ -233,6 +247,7 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
     api('/summary/daily?days=14', 'GET', undefined, true).then(setDaily)
     api<OrderT[]>('/orders', 'GET', undefined, true).then(setAllOrders)
     api<Product[]>('/inventory/low', 'GET', undefined, true).then(setLow)
+    api<Product[]>('/products', 'GET', undefined, true).then((d) => setProdCount(d.length)).catch(() => setProdCount(null))
   }, [])
   if (!sum) return <div className="kz-boot" aria-busy="true" />
   const margin = sum.sales ? Math.round((sum.net_profit / sum.sales) * 100) : 0
@@ -315,7 +330,10 @@ function Dashboard({ go, plan, onGo }: { go: (p: Page) => void; plan: string; on
             {orders.map((o) => <div key={o.id} className="tbl-r"><span>#{o.id} {o.customer_name}</span><span className="num">{egp(o.total)}</span><span><span className={'badge ' + o.status}>{STATUS[o.status]}</span></span></div>)}</div>}</div>
       <div className="card alert click" onClick={() => go('products')}><div className="card-head"><h3><Icon name="warn" size={16} /> تنبيه المخزون</h3><span className="link">عرض الكل ←</span></div>
         {low.length === 0
-          ? <Empty icon="box" title="المخزون كله تمام" text="مفيش منتج قرب يخلص." />
+          ? (prodCount === 0
+              ? <Empty icon="box" title="لسه مفيش منتجات" text="ضيف أول منتج في متجرك، وبعد كده الكارت ده هيقولك أي حاجة قربت تخلص."
+                  action={<button className="primary" onClick={(e) => { e.stopPropagation(); go('products') }}>ضيف أول منتج</button>} />
+              : <Empty icon="box" title="المخزون كله تمام" text="مفيش منتج قرب يخلص." />)
           : <div className="tbl tbl-min tbl-2"><div className="tbl-h"><span>المنتج</span><span>المتبقي</span></div>
             {low.map((p) => <div key={p.id} className="tbl-r"><span>{p.name}</span><span className="num low">{p.quantity}</span></div>)}</div>}</div>
     </div>
@@ -411,7 +429,7 @@ function StoreProfile({ store, onSaved, preview, onDeleted }: { store: any; onSa
         </div>
         <label>اسم المتجر<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label>وصف المتجر (بيظهر للمشترين)<textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
-        <div className="muted store-slug">رابط المتجر: <span dir="ltr">/{store.slug}</span></div>
+        <div className="muted store-slug">رابط المتجر: <span dir="ltr">{`${location.origin}/store/${store.slug}`}</span></div>
       </div>
       <div className="card">
         <div className="card-head"><h4 className="card-t">طرق الدفع</h4></div>
@@ -873,33 +891,16 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   const [del, setDel] = useState<OrderT | null>(null)  // KENZ-DELETE: the order waiting for a yes
   const [delBusy, setDelBusy] = useState(false)        // KENZ-DELETE-FEEDBACK: one delete at a time, and it says so
   const [f, setF] = useState({ customer_name: '', customer_phone: '', address: '', source: 'instagram', product_id: '', quantity: '1' })
-  // KENZ-COMMISSION-VISIBLE: her own 5%, order by order, and its total - only her store's
-  const [cm, setCm] = useState<{ percent: number; total: number; due: number; pending?: number; rows: { order_id: number; date: string; goods: number; shipping?: number; percent: number; commission: number; confirmed: boolean; counted: boolean }[] } | null>(null)
-  const [cmOpen, setCmOpen] = useState(false)
-  const loadCm = () => api<any>('/commission/mine').then(setCm).catch(() => setCm(null))
-  // KENZ-SETTLEMENT: what she owes, when the next point is, and whether the shop is stopped
-  const [st, setSt] = useState<SettleT | null>(null)
-  const [daysDraft, setDaysDraft] = useState('')
-  const [daysMsg, setDaysMsg] = useState('')
-  const [claimBusy, setClaimBusy] = useState(0)
-  const loadSt = () => api<SettleT>('/settlements/mine', 'GET', undefined, true).then((r) => { setSt(r); setDaysDraft(r.days) }).catch(() => setSt(null))
-  async function claim(id: number) {
-    if (claimBusy) return
-    if (!confirm(t('تأكيد إنك حوّلت المبلغ؟ هيتسجل عند كنز إنك حوّلت، والمبلغ يتأكد من عندهم.'))) return
-    setClaimBusy(id)
-    try { await api(`/settlements/${id}/claim`, 'POST'); loadSt() } catch (x) { setErr((x as Error).message) } finally { setClaimBusy(0) }
-  }
-  async function saveDays(next: string) {
-    setDaysDraft(next); setDaysMsg('')
-    try { const r = await api<SettleT>('/settlements/days', 'POST', { days: next }); setSt(r); setDaysDraft(r.days); setDaysMsg(t('اتحفظ')) }
-    catch (x) { setDaysMsg((x as Error).message) }
-  }
+  // KENZ-FIX-40: the 5% commission and its settlement belong to Kenz alone, on the owner's own page
+  // (/platform). The seller's Orders page used to carry two cards of it - her own numbers, her own
+  // settlement days - against the decision that the seller never sees the commission. They are gone
+  // from here, and nothing is read for them any more.
   const load = () => api<OrderT[]>('/orders' + (filter ? `?status=${filter}` : '')).then(setOrders)
   // KENZ-BULK-CONFIRM: how many transfers are waiting today, and how much money they are
   const [tr, setTr] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
   const [trBusy, setTrBusy] = useState(false)
   const loadTr = () => api<{ count: number; total: number }>('/orders/transfers/today').then(setTr).catch(() => setTr({ count: 0, total: 0 }))
-  useEffect(() => { load(); loadTr(); loadCm(); loadSt() }, [filter])
+  useEffect(() => { load(); loadTr() }, [filter])
   async function confirmToday() {
     if (trBusy || tr.count === 0) return
     const ask = t(`هتأكد استلام المبلغ في ${tr.count} طلب، بإجمالي ${egp(tr.total)}. متأكدة إن الفلوس وصلت كلها؟`)
@@ -1048,83 +1049,7 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
         </div>
       </div>
     </div>}
-        {st && <div className={'card kz-set-mine' + (st.blocked ? ' stopped' : '')}>
-          <div className="card-head">
-            <h3>{t('تسوية عمولة كنز')}</h3>
-            <span className="muted">{t('أيام التسوية: ')}<b>{daysLabel(st.days)}</b></span>
-          </div>
-          {/* KENZ-SETTLEMENT: a shop stops taking new orders only while a settlement point is unpaid.
-              Nothing of hers is suspended, and the amount stays owed until the money is confirmed. */}
-          {st.blocked && <div className="kz-stop">
-            <b>{t('المتجر واقف عن استقبال طلبات جديدة لحد ما التسوية تتسدد')}</b>
-            <span>{t('عليك')} {egp2(st.owed)}. {t('أول ما كنز تأكد إن الفلوس وصلت، الطلبات ترجع زي ما كانت. مفيش حاجة اتوقفت غير استقبال الطلبات.')}</span>
-          </div>}
-          <div className="kz-set-tiles">
-            <div className="kz-set-tile"><b>{egp2(st.today)}</b><span>{t('عمولة النهاردة')}</span></div>
-            <div className="kz-set-tile"><b>{egp2(st.week)}</b><span>{t('عمولة الأسبوع')}</span></div>
-            <div className="kz-set-tile"><b>{egp2(st.owed)}</b><span>{t('إجمالي المستحق')}</span></div>
-          </div>
-          {st.points.length === 0
-            ? <p className="muted">{t('لسه مفيش نقط تسوية. أول نقطة تتحسب في ')} <b>{st.next_due_at ? st.next_due_at.slice(0, 10) : '—'}</b></p>
-            : <div className="tbl kz-myset-tbl">
-                <div className="tbl-h"><span>{t('اليوم')}</span><span>{t('الفترة دي')}</span><span>{t('مترحّل')}</span><span>{t('المطلوب')}</span><span>{t('الحالة')}</span><span>{t('إجراء')}</span></div>
-                {st.points.map((p) => <div key={p.id} className={'tbl-r' + (p.status === 'paid' ? ' kz-set-row-paid' : '')}>
-                  <span className="num" dir="ltr">{p.due_at}</span>
-                  <span className="num">{egp2(p.amount)}</span>
-                  <span className="num">{p.carried ? egp2(p.carried) : '—'}</span>
-                  <span className="num"><b>{egp2(p.total)}</b></span>
-                  <span><span className={'badge st-' + p.status}>{p.status === 'paid' ? t('اتسددت') : p.status === 'claimed' ? t('مستنية تأكيد كنز') : t('مستحقة')}</span></span>
-                  <span className="acts">
-                    {p.status === 'due' && <button type="button" className="btn-sm primary" disabled={claimBusy === p.id} onClick={() => claim(p.id)}>
-                      {claimBusy === p.id ? '...' : t('حوّلت المبلغ')}</button>}
-                    {p.status !== 'due' && <span className="muted">{p.status === 'claimed' ? t('مستنية التأكيد') : '✓'}</span>}
-                  </span>
-                </div>)}
-              </div>}
-          {/* KENZ-SETTLE-ACCOUNT: where to send it, as saved by Kenz right now - never typed in the page */}
-          {(st.owed > 0 || st.points.some((p) => p.status === 'due')) && <div className="kz-set-pay">
-            <b>{t('تحوّل المبلغ على')}</b>
-            {st.pay.set ? <div className="kz-set-pay-acc">
-                {st.pay.vodafone && <span dir="ltr"><b>{t('فودافون كاش:')}</b> {st.pay.vodafone}</span>}
-                {st.pay.instapay && <span dir="ltr"><b>{t('إنستاباي:')}</b> {st.pay.instapay}</span>}
-              </div>
-              : <span className="muted">{t('رقم التحويل لسه مش متحدد من إدارة كنز. كلّمهم قبل ما تحوّل.')}</span>}
-          </div>}
-          <div className="kz-set-days">
-            <b>{t('أيام التسوية بتاعتك')}</b>
-            <DaysPicker value={daysDraft} onChange={saveDays} />
-            {daysMsg && <span className={daysMsg.startsWith('اتحفظ') ? 'ok' : 'err'}>{daysMsg}</span>}
-          </div>
-          <p className="muted kz-set-line">{t('التسوية تلات مرات في الشهر، وكل نقطة بتاخد المستحق من آخر تسوية، واليوم نفسه بيتحسب في النقطة اللي بعده.')}</p>
-        </div>}
-        <div className="card kz-cmlog">
-        <div className="card-head">
-          <h3>{t('عمولة كنز عليّا')}</h3>
-          <button type="button" className="btn-sm" onClick={() => setCmOpen((v) => !v)}>{cmOpen ? t('اقفل') : t('شوف السجل')}</button>
-        </div>
-        {cm ? <>
-          <div className="kz-cm-tot">
-            <div><b>{egp2(cm.total)}</b><span>{t('إجمالي المستحق عليّا')}</span></div>
-            <div><b>{egp2(cm.pending ?? 0)}</b><span>{t('مستنية تأكيد المبلغ')}</span></div>
-            <div><b>{cm.percent}%</b><span>{t('النسبة الحالية')}</span></div>
-          </div>
-          {cmOpen && (cm.rows.length === 0
-            ? <p className="muted">{t('مفيش طلبات لسه.')}</p>
-            : <div className="tbl kz-cm-tbl">
-                <div className="tbl-h"><span>{t('الطلب')}</span><span>{t('المنتجات')}</span><span>{t('التوصيل')}</span><span>{t('النسبة')}</span><span>{t('العمولة')}</span><span>{t('الحالة')}</span></div>
-                {cm.rows.map((r) => <div key={r.order_id} className={'tbl-r' + (r.counted ? '' : ' kz-plat-off')}>
-                  <span><b>#{r.order_id}</b><small className="muted"> {r.date.slice(0, 10)}</small></span>
-                  <span className="num">{egp2(r.goods)}</span>
-                  <span className="num">{r.shipping ? egp2(r.shipping) : '—'}</span>
-                  <span className="num">{r.percent}%</span>
-                  <span className="num"><b>{egp2(r.commission)}</b></span>
-                  <span>{r.confirmed ? t('اتخصمت') : t('مستنية تأكيد المبلغ')}</span>
-                </div>)}
-              </div>)}
-          <p className="muted kz-cm-note">{t('العمولة 5% على سعر المنتجات من غير التوصيل، والعمود اللي فوق بيوري المنتجات والتوصيل كل واحد لوحده. الأرقام بالقروش عشان مجموع الصفوف يساوي الإجمالي بالظبط.')}</p>
-        </> : <p className="muted">...</p>}
-      </div>
-</section>
+  </section>
 }
 
 // KENZ-PLANS-VISIBLE: the plans and the commission belong on the public site, not only inside the
@@ -1157,7 +1082,7 @@ function Landing({ onStart, onMarket }: { onStart: () => void; onMarket: () => v
     <section className="hero">
       <div className="hero-text">
         <BrandLine hero />{/* KENZ-BRANDLINE: her line is the headline now */}
-        <p>{ar ? 'أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.' : 'Your products, orders, stock and profit in one smart place, and your customers buy from you in one place too.'}</p>
+        <p>{ar ? 'أدِر منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.' : 'Your products, orders, stock and profit in one smart place, and your customers buy from you in one place too.'}</p>
         <div className="cta"><button className="primary big-btn" onClick={onStart}>{ar ? 'ابدأ دلوقتي ←' : 'Get started →'}</button> <button className="big-btn ghost" onClick={onMarket}>{ar ? 'تصفح السوق' : 'Browse the market'}</button></div>
       </div>
       <HeroVisual />{/* KENZ-HERO-ANIM: the approved timeline, ported */}

@@ -9,6 +9,7 @@
  *  names, colours, notes, customer names and addresses. Those are content, not interface.
  */
 export const EXTRA2: Record<string, string> = {
+  "رجوع للسوق": "Back to the market",
   /* KENZ-ORDER-VIEW: the order window and the invoice page */
   "تفاصيل": "Details",
   "تفاصيل الطلب": "Order details",
@@ -157,7 +158,7 @@ export const EXTRA2: Record<string, string> = {
   "دخول": "Log in",
   "مشروعك،": "Your business,",
   "في إيدك.": "in your hands.",
-  "أدّي منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.": "Your products, orders, stock and profit in one smart place, and your customers buying from you in one place.",
+  "أدِر منتجاتك وطلباتك ومخزونك وأرباحك في منصة واحدة ذكية، وخلّي عملاءك يشتروا منك من مكان واحد.": "Your products, orders, stock and profit in one smart place, and your customers buying from you in one place.",
   "ابدأ دلوقتي ←": "Get started →",
   "تصفح السوق": "Browse the market",
   "ما قدرناش نوصل لجوجل. اتأكد من النت وجرّب تاني.": "We couldn't reach Google. Check your connection and try again.",

@@ -3,6 +3,7 @@ import './kenz-addons.css'  // KENZ-ADDITIONS
 import { useEffect, useRef, useState } from 'react'
 import { api, auth } from './api'
 import { useBackState, navBackTag } from './nav'
+import { writeRoute, type Route } from './routes'   // KENZ-ROUTES
 import { successCheck } from './fx'
 import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, GOVERNORATES, type OrderT } from './shared'
 import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
@@ -80,18 +81,26 @@ function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: strin
 
 function Thumb({ p, color }: { p: P; color?: string }) {
   const src = imgSrc(imgOf(p, color))
-  return src ? <img className="thumb" src={src} alt={p.name} loading="lazy" decoding="async" />
-    : <div className="thumb ph"><Icon name={CAT_ICON[catKeyOf(p.category)] ?? 'bag'} size={40} /></div>
+  // KENZ-FIX-40: a picture still on its way shows a soft shimmer (drawn as the picture's own
+  // background, so nothing on the page moves), and one that never arrives falls back to the
+  // category mark instead of a flat empty box.
+  const [bad, setBad] = useState(false)
+  useEffect(() => { setBad(false) }, [src])
+  if (!src || bad) return <div className="thumb ph"><Icon name={CAT_ICON[catKeyOf(p.category)] ?? 'bag'} size={40} /></div>
+  return <img className="thumb" src={src} alt={p.name} loading="lazy" decoding="async" onError={() => setBad(true)} />
 }
 
-export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string }) {
+export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRoute }: { onLogin: () => void; onLogout: () => void; onHome: () => void; initialStore?: string; initialRoute?: Route }) {
   useLang()   // KENZ-FIX-9: the labels here follow the language switch without a reload
   const buyer = !!auth.token  // sellers can also shop with the same account
-  const [view, setView] = useBackState<View>('shop')
+  // KENZ-ROUTES: a link that names a screen opens that screen (/#/cart, /#/orders, /#/settings)
+  const [view, setView] = useBackState<View>(
+    initialRoute && (initialRoute.screen === 'cart' || initialRoute.screen === 'orders' || initialRoute.screen === 'settings')
+      ? initialRoute.screen as View : 'shop')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
   // KENZ-QR: the store's printed link opens the market already filtered to that store
-  const [store, setStore] = useBackState(initialStore || new URLSearchParams(location.search).get('store') || '')
+  const [store, setStore] = useBackState(initialStore || (initialRoute?.screen === 'store' ? initialRoute.slug : '') || new URLSearchParams(location.search).get('store') || '')
   type StoreHit = { name: string; slug: string; description: string; logo_url: string; product_count: number; contacts?: ContactT[] }
   const [info, setInfo] = useState<StoreHit | null>(null)
   const [stores, setStores] = useState<StoreHit[]>([])
@@ -106,6 +115,20 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const [sel, setSel, setSelNow] = useBackState<P | null>(null, 'sel')
   // closing a product is going back one screen, not opening a new one
   const closeSel = () => { if (!navBackTag('sel')) setSelNow(null) }
+  // KENZ-ROUTES: the address bar follows what is open, so every screen has a link that can be shared
+  useEffect(() => {
+    const screen = sel ? 'product' : view === 'cart' ? 'cart' : view === 'orders' ? 'orders' : view === 'settings' ? 'settings' : store ? 'store' : 'market'
+    writeRoute({ screen, slug: store, id: sel?.id })
+  }, [view, store, sel?.id])
+  // ...and a link that names a product opens that product, once its list is here
+  const openedLink = useRef(false)
+  useEffect(() => {
+    if (openedLink.current || initialRoute?.screen !== 'product' || !initialRoute.id || !all.length) return
+    const p = all.find((x) => x.id === initialRoute.id)
+    if (!p) return
+    openedLink.current = true
+    setSelNow(p)
+  }, [all])
   // KENZ-ADDITIONS: the seller's accounts, read when a product is opened (the WhatsApp button needs them)
   const [selInfo, setSelInfo] = useState<{ name: string; contacts?: ContactT[] } | null>(null)
   useEffect(() => {
@@ -126,7 +149,9 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   const isSeller = !!auth.token && auth.role === 'seller'
   // KENZ-FAST: the grid paints from this list the moment it is here, instead of waiting for the
   // debounced search pass below to come back with the same products.
-  useEffect(() => { api<P[]>('/public/products').then((d) => { setAll(d); setItems((cur) => (cur.length ? cur : d)); setLoaded(true) }).catch(() => setLoaded(true)) }, [])
+  // KENZ-FIX-40: this read is for the categories and their counts, not for the grid. It used to seed
+  // the grid too, which is how a search or a store page got painted with the whole market first.
+  useEffect(() => { api<P[]>('/public/products').then((d) => { setAll(d); setLoaded(true) }).catch(() => setLoaded(true)) }, [])
   // KENZ-STORES-TAB: the متاجر entry in the categories needs the whole store list, not a search.
   useEffect(() => { api<StoreHit[]>('/public/stores').then(setAllStores).catch(() => setAllStores([])) }, [])
   // KENZ-LIVE-STOCK: the number on a card is "how many you can still add right now", asked again
@@ -156,9 +181,17 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     const base = stock[p.id] === undefined ? p.quantity : stock[p.id]
     return buyer ? base : Math.max(0, base - guestQty(gcart, p.id))
   }
+  // KENZ-FIX-40: opening a store used to show the whole market for a moment before that store's own
+  // products arrived. The old list is not the answer to the new filter, so it steps aside for the
+  // skeletons until the right list lands.
+  const [storePending, setStorePending] = useState(false)
+  useEffect(() => { setStorePending(true) }, [store])
   useEffect(() => {
-    const t = setTimeout(() => api<P[]>(`/public/products?q=${encodeURIComponent(q)}&store=${store}`).then(setItems), 200)
-    return () => clearTimeout(t)
+    let live = true
+    const t = setTimeout(() => api<P[]>(`/public/products?q=${encodeURIComponent(q)}&store=${store}`)
+      .then((d) => { if (!live) return; setItems(d); setStorePending(false) })
+      .catch(() => { if (live) setStorePending(false) }), 200)
+    return () => { live = false; clearTimeout(t) }
   }, [q, cat, store])
   // KENZ-STORE-SEARCH: the box finds stores by name too, not only products. One query, two groups.
   useEffect(() => {
@@ -282,7 +315,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
   // KENZ-LOAD: past 200ms with no products yet, the cards' own shapes shimmer in; the moment the
   // list lands the real cards replace them. On a fast connection this never renders at all.
   const slowProducts = usePending('/public/products', 200)
-  const cardsOrLoader = shown.length === 0 && !loaded
+  const cardsOrLoader = storePending || (shown.length === 0 && !loaded)
     ? (slowProducts ? <SkeletonCards n={6} /> : <div className="pgrid kz-sk-blank" aria-hidden="true" />)
     : cards
   return <div className="market" dir="rtl">
@@ -299,7 +332,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       </div>
       <div className="macts"><HeaderTools />
         {buyer && <button type="button" className="mact" onClick={() => setView('orders')}><Icon name="list" size={16} /> طلباتي</button>}
-        <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => setView('settings')}><Icon name="gear" size={18} /></button>
+        <button type="button" className="mact sq" title="الإعدادات" aria-label="الإعدادات" onClick={() => setView(view === 'settings' ? 'shop' : 'settings')}><Icon name="gear" size={18} /></button>
         <button type="button" className="mact sq cartbtn" title="السلة" aria-label="السلة" onClick={() => setView('cart')}><Icon name="cart" size={18} />{count > 0 && <b className="bubble">{count}</b>}</button>
         {buyer ? (isSeller ? <button type="button" className="mact" onClick={onHome}><Icon name="grid" size={16} /> لوحة التحكم</button> : <button type="button" className="mact" onClick={onLogout}>خروج</button>) : <button type="button" className="primary mact" onClick={onLogin}>دخول</button>}
       </div>
@@ -328,7 +361,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
     </div></div>}
     {view === 'shop' && <div className="mbody page">
       <aside className={'cats' + (catsEdge ? ' ' + catsEdge : '')} ref={catsRef}><h3>التصنيفات</h3>
-        <button className={!cat && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(''); setBrowse('products'); setStore('') }}>الكل<span>{all.length}</span></button>
+        <button className={!cat && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(''); setBrowse('products'); setStore('') }}>الكل{loaded ? <span>{all.length}</span> : null}</button>
         <button className={browse === 'stores' ? 'nav2 on' : 'nav2'} onClick={() => { setBrowse('stores'); setCat(''); setQ(''); setStore('') }}>متاجر<span>{allStores.length}</span></button>
         {cats.map(([key, label]) => <button key={key} className={cat === key && browse === 'products' ? 'nav2 on' : 'nav2'} onClick={() => { setCat(key); setBrowse('products') }}>{catAr(label)}<span>{all.filter((p) => catKey(p) === key).length}</span></button>)}
         {store && <button className="nav2" onClick={() => setStore('')}>✕ إلغاء فلتر المتجر</button>}
@@ -384,8 +417,10 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
               </div>
             : cards}
         </> : <>
-          <div className="sec-head"><h3>{store ? 'منتجات المتجر' : 'منتجات مميزة'}<span className="cnt">{shown.length}</span></h3></div>
-          {shown.length === 0 && <div className="xp-empty">
+          {/* KENZ-FIX-40: while the store's own list is still coming, neither a count nor "no products"
+              is true yet, so neither is shown - the shimmering cards below are the whole answer. */}
+          <div className="sec-head"><h3>{store ? 'منتجات المتجر' : 'منتجات مميزة'}{storePending || !loaded ? null : <span className="cnt">{shown.length}</span>}</h3></div>
+          {!storePending && loaded && shown.length === 0 && <div className="xp-empty">
             <span className="xp-ring"><Icon name="bag" size={26} /></span>
             <b>مفيش منتجات مطابقة</b>
             <p>جرّب كلمة تانية أو اختر تصنيف مختلف.</p>
@@ -399,7 +434,18 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '' }: { onLog
       ? <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />
       : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))} onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
     {view === 'orders' && <MyOrders />}
-    {view === 'settings' && <div className="mbody single page">{me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}</div>}
+    {view === 'settings' && <div className="mbody single page">
+      {/* KENZ-FIX-40: the gear used to open a page with no title and no way out. It now says where it
+          is and carries its own way back to the market. */}
+      <div className="kz-set-head">
+        <button type="button" className="kz-set-back" onClick={() => setView('shop')}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          {t('رجوع للسوق')}
+        </button>
+        <h2>{t('الإعدادات')}</h2>
+      </div>
+      {me ? <Profile me={me} onChange={setMe} /> : <div className="card"><ThemeSettings /><LangPill /></div>}
+    </div>}
     {sel && <div className="modal" onClick={() => closeSel()}><div className="sheet dlg kz-prod" role="dialog" aria-modal="true" aria-label={sel.name} onClick={(e) => e.stopPropagation()}>
       <button className="dlg-x" aria-label={t('إغلاق')} onClick={() => closeSel()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <div className="dlg-scroll">

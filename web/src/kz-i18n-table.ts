@@ -10,7 +10,7 @@ export const KZ_TABLE: [string, string][] = [
   ['الإعدادات', 'Settings'],
   ['السلة', 'Cart'],
   ['دخول', 'Log in'],
-  ['رجوع للمينيو', 'Back to menu'],
+  ['الرجوع للرئيسية', 'Back to home'],
   ['خروج', 'Log out'],
   ['لوحة التحكم', 'Dashboard'],
   ['الإغلاق', 'Close'],

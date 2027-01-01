@@ -2,7 +2,7 @@
 // payment, deposit and note in one place, instead of a row that only shows a summary.
 import { useEffect, useState } from 'react'
 import { t, getLang } from './i18n'
-import { egp, egp2, STATUS, SOURCE, PAYM, PAYS, imgSrc, type OrderT } from './shared'
+import { egp, STATUS, SOURCE, PAYM, PAYS, imgSrc, type OrderT } from './shared'
 import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
 
 const day = (iso: string) => {
@@ -99,12 +99,8 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         <h3>{t('الدفع')}</h3>
         <Row k={t('طريقة الدفع')} v={PAYM[pm] ?? pm} />
         <Row k={t('حالة الدفع')} v={PAYS[ps] ?? ps} />
-        {/* KENZ-COMMISSION-VISIBLE: her own 5% on her own order, and when it became owed */}
-        {!!o.commission_amount && <Row k={t('عمولة كنز على الطلب ده')} v={<>
-          <b>{egp2(o.commission_amount)}</b> <span className="muted">({o.commission_percent}%)</span>
-          {o.commission_at ? <span className="muted"> · {t('اتخصمت لما اتأكد المبلغ')}</span>
-            : <span className="muted"> · {t('بتتخصم لما يتأكد استلام المبلغ')}</span>}
-        </>} />}
+        {/* KENZ-FIX-40: the commission is hers alone (owner page /platform), so the seller's order
+            window no longer shows it either. */}
         {!!o.deposit_due && o.deposit_due > 0 && <Row k={t('العربون المطلوب')} v={egp(o.deposit_due)} />}
         {pm === 'deposit' && o.deposit_info && <Row k={t('العربون يتبعت على')} v={<span dir="ltr">{o.deposit_info}</span>} />}
         {/* KENZ-TRANSFER: the buyer says they transferred; the money counts when she confirms it */}

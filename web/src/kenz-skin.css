@@ -1572,3 +1572,50 @@ aside>.logo,aside .logo{margin:0 0 16px;padding:0 10px}
 .kz-alert-row span{font-size:12.5px;color:var(--dim)}
 .kz-days-pick{display:flex;gap:8px;margin:2px 0 6px}
 .kz-days-pick .btn-sm.on{background:color-mix(in srgb,var(--c1) 18%,transparent);border-color:color-mix(in srgb,var(--c1) 45%,transparent);color:var(--ink);font-weight:800}
+
+/* =====================================================================================
+   KENZ-FIX-40 - the broken things from her visitor review (Jan 1 2027), first batch.
+   Each block names the symptom it takes away; nothing else on the page changes.
+   ===================================================================================== */
+
+/* 1. THE TOAST SAT BEHIND THE CARDS. Every direct child of .market is pinned to z-index 1 for the
+   background blobs, and that pin also caught the message, so the grid painted over it. The message
+   now floats above the page it belongs to. */
+.toast{z-index:2500}
+
+/* 2. DARK MODE, TWO BUTTONS. "Browse the market" was a dull grey plate and the two header switches
+   kept a pale fill that read as a light-mode leftover on the dark bar. Each gets a surface that
+   belongs to the dark palette, with an edge you can see. */
+/* the important flags are not decoration: App.css carries a seven-way :not() button rule in dark mode
+   that outranks any plain selector, so a secondary button has to say it once, loudly, to be heard */
+html[data-mode="dark"] .landing .big-btn.ghost{background:rgba(255,255,255,.14)!important;border-color:rgba(255,255,255,.34)!important;color:#fff!important}
+html[data-mode="dark"] .landing .big-btn.ghost:hover{background:rgba(255,255,255,.22)!important;border-color:rgba(255,255,255,.5)!important}
+html[data-mode="dark"] .kz-hlang,html[data-mode="dark"] .kz-hmode{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.24)!important;color:#f6f2ff!important}
+html[data-mode="dark"] .kz-hlang:hover,html[data-mode="dark"] .kz-hmode:hover{background:var(--k-grad-btn)!important;border-color:transparent!important;color:#fff!important}
+
+/* 3. THE PINK EMPTY SQUARES WHILE THE PICTURES ARRIVE. The tile keeps its shape and shimmers, drawn as
+   the picture's own background so not a single element moves, and it disappears by itself the moment
+   the picture paints over it. */
+.market .pcard .thumb{
+  background-image:linear-gradient(100deg,rgba(255,255,255,0) 24%,rgba(255,255,255,.34) 50%,rgba(255,255,255,0) 76%),
+                   linear-gradient(140deg,color-mix(in srgb,var(--c1) 22%,transparent),color-mix(in srgb,var(--c2) 22%,transparent));
+  background-size:220% 100%,100% 100%;background-repeat:no-repeat;animation:kzThumbSk 1.3s linear infinite}
+@keyframes kzThumbSk{from{background-position:150% 0,0 0}to{background-position:-150% 0,0 0}}
+@media (prefers-reduced-motion:reduce){
+  .market .pcard .thumb{animation:none;background-image:linear-gradient(140deg,color-mix(in srgb,var(--c1) 22%,transparent),color-mix(in srgb,var(--c2) 22%,transparent))}
+}
+
+/* 4. THE GEAR OPENED A PAGE WITH NO TITLE AND NO WAY BACK. The settings screen now says where it is
+   and carries its own way back to the market, in the same pill as the store page's "all stores". */
+.kz-set-head{display:flex;align-items:center;gap:12px;margin:2px 0 14px;flex-wrap:wrap}
+.kz-set-head h2{margin:0;font-size:1.15rem}
+.kz-set-back{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:999px;padding:8px 14px;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;line-height:1}
+.kz-set-back:hover{background:var(--surface2)}
+.kz-set-back svg{flex:none}
+html[dir="rtl"] .kz-set-back svg{transform:scaleX(-1)}
+
+/* 5. HER LINE SAID TWICE ON THE LOGIN SCREEN. Above 1100px the brand column is on screen and already
+   carries «كل مشروع صغير جواه كنز.», so the copy above the card steps back; below that the column is
+   hidden and the card's copy is the only one left, exactly as before. */
+@media (min-width:1101px){.login-shell>.wrap.narrow .login-bl{display:none}}
