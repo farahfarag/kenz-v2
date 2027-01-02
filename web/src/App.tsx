@@ -8,6 +8,7 @@ import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
 import { readRoute, writeRoute, type Route } from './routes'   // KENZ-ROUTES
+import { Track } from './track'   // KENZ-FIX-50: /track
 import { Count, egp, curLabel, imgSrc, fmtDate, STATUS, SOURCE, PAYM, PAYS, GOVERNORATES, resizeImage, hasFancy, toPlain, type ColorT, type OrderT, type SummaryT } from './shared'
 import type { ComponentType } from 'react'
 
@@ -54,7 +55,7 @@ export default function App() {
   const [legal, setLegal] = useState<'privacy' | 'terms' | null>(
     start.screen === 'privacy' || start.screen === 'terms' ? start.screen : null)
   // the address bar follows the screen that is open, so a refresh, a share or a bookmark lands on it
-  useEffect(() => { if (view !== 'market') writeRoute({ screen: legal ?? view }) }, [view, legal])
+  useEffect(() => { if (view !== 'market' && start.screen !== 'track') writeRoute({ screen: legal ?? view }) }, [view, legal, start.screen])
   // KENZ-TEAM: someone invited onto a store is a seller from their first second on it, whatever they
   // signed up as. The server decides that at login, so the role is read back once before routing.
   const [role, setRole] = useState<string | null>(auth.role)
@@ -69,6 +70,9 @@ export default function App() {
   }, [loggedIn])
   // the screen, then the two policy pages on top of it when one is open
   const body = (() => {
+    // KENZ-FIX-50: anyone with an order number and the phone it was placed with can follow the order,
+    // signed in or not.
+    if (start.screen === 'track') return <Track onMarket={() => setViewNow('market')} />
     if (!loggedIn && view === 'landing') return <Landing onStart={() => setView('login')} onMarket={() => setView('market')} />
     if (!loggedIn && view === 'market') return <Sus><Market onLogin={() => setView('login')} onLogout={out} onHome={() => setView('landing')} initialRoute={start} /></Sus>
     if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} onLegal={(k) => setLegal(k)} />
@@ -754,7 +758,8 @@ function Onboarding({ onDone }: { onDone: (s: any) => void }) {
   </div>
 }
 
-const empty = { name: '', category: '', price: '', cost: '', quantity: '', min_quantity: '', image_url: '', colors: [] as ColorT[] }
+const SIZE_CHOICES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+const empty = { name: '', category: '', price: '', cost: '', quantity: '', min_quantity: '', image_url: '', description: '', sizes: [] as string[], colors: [] as ColorT[] }
 
 // KENZ-STOCK-ALERTS: what is not moving (with the money paid for it) and what is about to run out,
 // from the store's own orders - see advisor.dead_stock / advisor.restock on the server
@@ -808,7 +813,7 @@ function Products() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (busy) return
-    const body = { name: form.name, category: form.category, price: num(form.price), cost: num(form.cost), quantity: num(form.quantity), min_quantity: num(form.min_quantity), image_url: form.image_url.trim(), colors: form.colors.filter((c) => c.name.trim()) }
+    const body = { name: form.name, category: form.category, price: num(form.price), cost: num(form.cost), quantity: num(form.quantity), min_quantity: num(form.min_quantity), image_url: form.image_url.trim(), colors: form.colors.filter((c) => c.name.trim()), description: form.description.trim(), sizes: form.sizes }
     setBusy(true)
     try {
       if (form.id) await api(`/products/${form.id}`, 'PUT', body); else await api('/products', 'POST', body)
@@ -816,7 +821,7 @@ function Products() {
     } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   function edit(p: Product) {
-    setForm({ id: p.id, name: p.name, category: p.category, price: String(p.price), cost: String(p.cost), quantity: String(p.quantity), min_quantity: String(p.min_quantity), image_url: p.image_url, colors: p.colors ?? [] })
+    setForm({ id: p.id, name: p.name, category: p.category, price: String(p.price), cost: String(p.cost), quantity: String(p.quantity), min_quantity: String(p.min_quantity), image_url: p.image_url, description: p.description ?? '', sizes: p.sizes ?? [], colors: p.colors ?? [] })
     setOpen(true)
   }
   // KENZ-FIX-10: the row answers the press at once and the server confirms a moment later, so a press
@@ -940,6 +945,17 @@ function Products() {
     </div>}
     {open && <form onSubmit={save} className="card">
       <label>الاسم<input required value={form.name} onChange={f('name')} /></label>
+      {/* KENZ-FIX-50: what the product is, in the seller's own words, and the sizes it comes in. The
+          sizes are a fixed row of chips so a buyer never reads «L» on one card and «large» on another. */}
+      <label>الوصف (اختياري)<textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="مثلاً: قماش قطن، مقاسه واسع، ومريح في اللبس" /></label>
+      <div className="kz-sizes">
+        <b>المقاسات (اختياري)</b>
+        <div className="kz-size-row">
+          {SIZE_CHOICES.map((sz) => <button type="button" key={sz} className={'kz-size' + (form.sizes.includes(sz) ? ' on' : '')}
+            aria-pressed={form.sizes.includes(sz)}
+            onClick={() => setForm({ ...form, sizes: form.sizes.includes(sz) ? form.sizes.filter((x) => x !== sz) : [...form.sizes, sz] })}>{sz}</button>)}
+        </div>
+      </div>
       {/* KENZ-FIX-48: the category is picked from the same list the market groups by, so a typo cannot
           create a second chip and nothing lands in «أخرى» just because it was written differently. */}
       <label>التصنيف<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
@@ -1257,9 +1273,10 @@ function Orders({ canCreate = true }: { canCreate?: boolean }) {
   </section>
 }
 
-// KENZ-PLANS-VISIBLE: the plans and the commission belong on the public site, not only inside the
-// account. The rate is read from the server (/platform/rate) so the number here is the same number the
-// orders are priced at, and changing it in one setting changes this line too.
+// KENZ-PLANS-VISIBLE: the plans belong on the public site, not only inside the account.
+// KENZ-FIX-49: the commission line that used to sit under them is gone, on her instruction (WhatsApp,
+// 2 January 2027). The 5% is still written on the Terms page, which is where a seller reads it before
+// signing up, and it stays the platform's own number on the owner's page.
 // the plan features in English, the same three lists the seller sees at sign-up
 const PLAN_FEATS_EN: Record<string, string[]> = {
   free: ['One store', 'Products, orders and stock', 'One person on the store'],
@@ -1268,8 +1285,6 @@ const PLAN_FEATS_EN: Record<string, string[]> = {
 }
 
 function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
-  const [rate, setRate] = useState<number | null>(null)
-  useEffect(() => { api<{ percent: number }>('/platform/rate').then((d) => setRate(d.percent)).catch(() => setRate(5)) }, [])
   return <section className="kz-pricing">
     <h2>{ar ? 'باقات كنز' : 'Kenz plans'}</h2>
     <p className="kz-price-lead">{ar ? 'ابدأ مجاناً، وطلّع الباقة لما المتجر يكبر.' : 'Start free, move up when the store grows.'}</p>
@@ -1289,9 +1304,6 @@ function PricingStrip({ ar, onStart }: { ar: boolean; onStart: () => void }) {
         </button>
       </div>)}
     </div>
-    <div className="kz-price-fee"><Icon name="cart" size={16} /> {ar
-      ? <>وعمولة كنز <b>{rate ?? 5}%</b> على كل عملية بيع في السوق. مفيش أي رسوم تانية، وبتتحسب على سعر المنتجات من غير الشحن.</>
-      : <>Plus a <b>{rate ?? 5}%</b> Kenz commission on every marketplace sale. No other fees, and it comes off the goods, not the delivery.</>}</div>
     <button className="primary kz-price-cta" onClick={onStart}>{ar ? 'ابدأ دلوقتي ←' : 'Get started →'}</button>
   </section>
 }

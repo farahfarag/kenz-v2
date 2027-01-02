@@ -67,7 +67,13 @@ def _migrate():
                  ("stores", "instapay", "VARCHAR DEFAULT ''"),
                  ("stores", "vodafone_cash", "VARCHAR DEFAULT ''"),
                  # KENZ-COMMISSION-DUE: the moment the money was confirmed on an order
-                 ("orders", "commission_at", "TIMESTAMP")]
+                 ("orders", "commission_at", "TIMESTAMP"),
+                 # KENZ-FIX-50: the product's own description, and the sizes it comes in
+                 ("products", "description", "TEXT DEFAULT ''"),
+                 ("products", "sizes", "VARCHAR DEFAULT '[]'"),
+                 # KENZ-FIX-52: the size the buyer picked, on the cart line and on the order line
+                 ("cart_items", "size", "VARCHAR DEFAULT ''"),
+                 ("order_items", "size", "VARCHAR DEFAULT ''")]
     with engine.begin() as con:
         for table, (col, ddl) in want.items():
             if col not in [c["name"] for c in insp.get_columns(table)]:
@@ -198,7 +204,8 @@ def _img_sig():
 
 
 LIGHT_COLS = (m.Product.id, m.Product.store_id, m.Product.name, m.Product.category, m.Product.price,
-              m.Product.cost, m.Product.quantity, m.Product.min_quantity, m.Product.colors) + _img_sig()
+              m.Product.cost, m.Product.quantity, m.Product.min_quantity, m.Product.colors,
+              m.Product.description, m.Product.sizes) + _img_sig()
 
 
 def _img_from_sig(url, n, ver, path) -> str:
@@ -207,6 +214,15 @@ def _img_from_sig(url, n, ver, path) -> str:
     if not n:
         return ""
     return f"{IMG_PATH}/{path}?v={ver or '0'}"
+
+
+def _sizes_json(raw) -> list:
+    """KENZ-FIX-50: the sizes a product comes in, as a plain list of words."""
+    try:
+        got = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [str(x)[:12] for x in got if str(x).strip()][:12]
 
 
 def _colors_json(raw, pid) -> list:
@@ -225,6 +241,8 @@ def light_product(row) -> dict:
             "min_quantity": d["min_quantity"],
             "image_url": _img_from_sig(d["img_url"], d["img_len"], d["img_ver"], f"p/{d['id']}"),
             "colors": _colors_json(d["colors"], d["id"]),
+            "description": d.get("description") or "",
+            "sizes": _sizes_json(d.get("sizes")),
             "low_stock": d["quantity"] <= d["min_quantity"]}
 
 
@@ -235,6 +253,20 @@ def light_products(db: Session, *where, order=None) -> list:
     if order is not None:
         stmt = stmt.order_by(*order) if isinstance(order, (list, tuple)) else stmt.order_by(order)
     return [light_product(r) for r in db.execute(stmt).all()]
+
+
+def pick_size(p: m.Product, size: str) -> str:
+    """KENZ-FIX-52: the size the buyer picked. A product with no sizes stays exactly as it was - an
+    empty size, no question asked. A product with sizes only takes one of them."""
+    sizes = _sizes_json(p.sizes)
+    if not sizes:
+        return ""
+    want = (size or "").strip()
+    if not want:
+        return sizes[0]
+    if want not in sizes:
+        raise HTTPException(400, f"المقاس ده مش متاح لـ {p.name}")
+    return want
 
 
 def pick_color(p: m.Product, color: str) -> str:
@@ -253,6 +285,7 @@ def product_out(p: m.Product):
     return {"id": p.id, "store_id": p.store_id, "name": p.name, "category": p.category, "price": float(p.price),
             "cost": float(p.cost), "quantity": p.quantity, "min_quantity": p.min_quantity,
             "image_url": img_ref(p.image_url, f"p/{p.id}"), "colors": colors_out(p),
+            "description": p.description or "", "sizes": _sizes_json(p.sizes),
             "low_stock": p.quantity <= p.min_quantity}
 
 
@@ -365,7 +398,7 @@ def order_out(db: Session, o: m.Order, proof: bool = False, money: bool = False)
            "note": o.note or "",
            "has_proof": bool(o.payment_proof),
            "items": [{"product_id": i.product_id, "name": names.get(i.product_id, ""), "quantity": i.quantity,
-                      "unit_price": float(i.unit_price), "color": i.color or ""} for i in items],
+                      "unit_price": float(i.unit_price), "color": i.color or "", "size": i.size or ""} for i in items],
            "total": total}
     if proof:
         out["payment_proof"] = o.payment_proof or ""
@@ -416,6 +449,8 @@ class ProductIn(BaseModel):
     min_quantity: int = Field(default=0, ge=0)
     image_url: str = ""
     colors: list[ColorIn] = []
+    description: str = ""
+    sizes: list[str] = []
 
 
 class StockIn(BaseModel):
@@ -427,6 +462,7 @@ class ItemIn(BaseModel):
     product_id: int
     quantity: int = Field(ge=1)
     color: str = ""
+    size: str = ""
 
 
 class ManualOrderIn(BaseModel):
@@ -738,6 +774,7 @@ def delete_store(body: StoreDeleteIn, user: m.User = Depends(current_user), db: 
 def product_data(body: ProductIn) -> dict:
     d = body.model_dump()
     d["colors"] = json.dumps(d["colors"], ensure_ascii=False)
+    d["sizes"] = json.dumps(d.get("sizes") or [], ensure_ascii=False)
     return d
 
 
@@ -846,7 +883,8 @@ def create_order(db: Session, store_id: int, items: list[ItemIn], discount: int 
         if p.quantity < it.quantity:
             raise HTTPException(400, f"Not enough stock for {p.name}")
         price = round(float(p.price) * (100 - discount) / 100, 2) if discount else p.price  # KENZ-ADDITIONS: coupon
-        db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=price, unit_cost=p.cost, color=pick_color(p, it.color)))
+        db.add(m.OrderItem(order_id=o.id, product_id=p.id, quantity=it.quantity, unit_price=price, unit_cost=p.cost,
+                           color=pick_color(p, it.color), size=pick_size(p, it.size)))
         move_stock(db, p, -it.quantity, f"order {o.id}")
         order_total += float(price) * it.quantity
     # KENZ-COMMISSION: every order carries the platform's share, frozen at the rate in force right now
@@ -984,19 +1022,16 @@ def delete_order(oid: int, s: m.Store = Depends(seller_store), db: Session = Dep
 
 
 # ---------- KENZ-INVOICE: one order as a printable invoice ----------
-@app.get("/orders/{oid}/invoice")
-def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
-    """Everything the invoice page prints: the store, the order, and the item names."""
-    o = db.get(m.Order, oid)
-    if not o or o.store_id != s.id:
-        raise HTTPException(404, "Order not found")
+def invoice_payload(db: Session, o: m.Order, s: m.Store) -> dict:
+    """KENZ-FIX-52: one invoice, built once. The seller's page and the buyer's tracking page print the
+    same sheet from this, so the two can never drift apart."""
     rows = []
     total = 0.0
     for it in db.scalars(select(m.OrderItem).where(m.OrderItem.order_id == o.id)).all():
         p = db.get(m.Product, it.product_id)
         line = float(it.unit_price) * it.quantity
         total += line
-        rows.append({"name": p.name if p else f"#{it.product_id}", "color": it.color or "",
+        rows.append({"name": p.name if p else f"#{it.product_id}", "color": it.color or "", "size": it.size or "",
                      "quantity": it.quantity, "unit_price": float(it.unit_price), "line_total": round(line, 2)})
     pm = o.payment_method or "cod"
     return {"store": {"name": s.name, "slug": s.slug, "logo_url": s.logo_url or "", "description": s.description or "",
@@ -1010,6 +1045,31 @@ def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = De
             "items": rows, "subtotal": round(total, 2), "shipping": float(o.shipping_fee or 0),
             "total": round(total + float(o.shipping_fee or 0), 2),
             "deposit_due": round((total + float(o.shipping_fee or 0)) * (s.deposit_percent or 30) / 100) if pm == "deposit" else 0}
+
+
+@app.get("/orders/{oid}/invoice")
+def order_invoice(oid: int, s: m.Store = Depends(seller_store), db: Session = Depends(get_db)):
+    """Everything the invoice page prints: the store, the order, and the item names."""
+    o = db.get(m.Order, oid)
+    if not o or o.store_id != s.id:
+        raise HTTPException(404, "Order not found")
+    return invoice_payload(db, o, s)
+
+
+@app.get("/public/invoice")
+def public_invoice(order: str = "", phone: str = "", db: Session = Depends(get_db)):
+    """KENZ-FIX-52: the buyer's own invoice, from the tracking page. Order number and the phone it was
+    placed with, exactly like /public/track, and nothing else."""
+    want = _digits(order)
+    if not want or not _digits(phone):
+        raise HTTPException(400, "اكتب رقم الطلب ورقم الموبايل")
+    o = db.get(m.Order, int(want)) if want.isdigit() else None
+    if not o or _digits(o.customer_phone)[-9:] != _digits(phone)[-9:]:
+        raise HTTPException(404, "مفيش طلب بالرقم والموبايل دول")
+    st = db.get(m.Store, o.store_id)
+    if not st:
+        raise HTTPException(404, "Order not found")
+    return invoice_payload(db, o, st)
 
 
 # ---------- seller: expenses + profit ----------
@@ -1162,6 +1222,34 @@ def public_stores(q: str = "", db: Session = Depends(get_db)):
                     "logo_url": s.logo_url, "product_count": n})
     return out
 
+# KENZ-FIX-50: the customer's own tracking page. The order number and the phone it was placed with are
+# both required, so nobody can walk the numbers and read other people's orders. Nothing private comes
+# back: no address, no phone, no money beyond what the buyer already knows, and the store's name.
+def _digits(x: str) -> str:
+    return "".join(ch for ch in (x or "") if ch.isdigit())
+
+
+@app.get("/public/track")
+def public_track(order: str = "", phone: str = "", db: Session = Depends(get_db)):
+    want = _digits(order)
+    if not want or not _digits(phone):
+        raise HTTPException(400, "اكتب رقم الطلب ورقم الموبايل")
+    o = db.get(m.Order, int(want)) if want.isdigit() else None
+    if not o or _digits(o.customer_phone)[-9:] != _digits(phone)[-9:]:
+        raise HTTPException(404, "مفيش طلب بالرقم والموبايل دول")
+    store = db.get(m.Store, o.store_id)
+    rows = db.execute(
+        select(m.OrderItem.quantity, m.OrderItem.unit_price, m.OrderItem.color, m.Product.name, m.OrderItem.size)
+        .join(m.Product, m.Product.id == m.OrderItem.product_id, isouter=True)
+        .where(m.OrderItem.order_id == o.id)).all()
+    return {"id": o.id, "status": o.status, "created_at": o.created_at.isoformat() if o.created_at else "",
+            "status_updated_at": o.status_updated_at.isoformat() if o.status_updated_at else "",
+            "store_name": store.name if store else "", "store_slug": store.slug if store else "",
+            "governorate": o.governorate or "", "shipping_fee": float(o.shipping_fee or 0),
+            "payment_method": o.payment_method, "payment_status": o.payment_status,
+            "items": [{"name": (r[3] or ""), "quantity": r[0], "price": float(r[1] or 0), "color": r[2] or "", "size": r[4] or ""} for r in rows]}
+
+
 @app.get("/public/stores/{slug}")
 def public_store(slug: str, db: Session = Depends(get_db)):
     s = db.scalar(select(m.Store).where(m.Store.slug == slug))
@@ -1193,11 +1281,13 @@ def add_cart(body: ItemIn, b: m.User = Depends(buyer), db: Session = Depends(get
     if p.quantity - _others - _own < body.quantity:
         raise HTTPException(400, "Out of stock")
     color = pick_color(p, body.color)
-    row = db.scalar(select(m.CartItem).where(m.CartItem.buyer_id == b.id, m.CartItem.product_id == p.id, m.CartItem.color == color))
+    size = pick_size(p, body.size)
+    row = db.scalar(select(m.CartItem).where(m.CartItem.buyer_id == b.id, m.CartItem.product_id == p.id,
+                                             m.CartItem.color == color, m.CartItem.size == size))
     if row:
         row.quantity += body.quantity
     else:
-        db.add(m.CartItem(buyer_id=b.id, product_id=p.id, quantity=body.quantity, color=color))
+        db.add(m.CartItem(buyer_id=b.id, product_id=p.id, quantity=body.quantity, color=color, size=size))
     db.commit()
     return get_cart(b, db=db)
 
@@ -1214,7 +1304,7 @@ def get_cart(b: m.User = Depends(buyer), governorate: str = "", db: Session = De
         cols = _colors_json(d["colors"], d["id"])
         idx = next((i for i, x in enumerate(cols) if x["name"] == c.color and x.get("image_url")), -1)
         img = cols[idx]["image_url"] if idx >= 0 else _img_from_sig(d["img_url"], d["img_len"], d["img_ver"], f"p/{d['id']}")
-        items.append({"id": c.id, "product_id": d["id"], "name": d["name"], "store_id": d["store_id"], "color": c.color or "", "image_url": img,
+        items.append({"id": c.id, "product_id": d["id"], "name": d["name"], "store_id": d["store_id"], "color": c.color or "", "size": c.size or "", "image_url": img,
                       "price": float(d["price"]), "quantity": c.quantity, "line_total": float(d["price"]) * c.quantity})
     stores = [db.get(m.Store, sid) for sid in sorted({i["store_id"] for i in items})]
     opts = [x for x in PAY if all(x in methods_of(s) for s in stores)] if stores else ["cod"]
@@ -1262,7 +1352,7 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
     by_store: dict[int, list[ItemIn]] = {}
     for c in cart:
         p = db.get(m.Product, c.product_id)
-        by_store.setdefault(p.store_id, []).append(ItemIn(product_id=p.id, quantity=c.quantity, color=c.color or ""))
+        by_store.setdefault(p.store_id, []).append(ItemIn(product_id=p.id, quantity=c.quantity, color=c.color or "", size=c.size or ""))
     for sid in by_store:
         if body.payment_method not in methods_of(db.get(m.Store, sid)):
             raise HTTPException(400, "طريقة الدفع دي مش متاحة عند أحد المتاجر في السلة")
@@ -1312,6 +1402,16 @@ def checkout(body: CheckoutIn, b: m.User = Depends(buyer), db: Session = Depends
         db.commit()
     except HTTPException:
         db.rollback(); raise
+    # KENZ-FIX-52: the buyer's invoice goes out once, to their own email, and never holds up the order.
+    # A buyer who signed up with a phone number has no address to write to; they still have the download
+    # on the tracking page, and nothing about the order changes for them.
+    try:
+        import invoice_mail
+        _base = (os.getenv("PUBLIC_SITE_URL") or "https://kenz-pink.vercel.app").strip()
+        for o in orders:
+            invoice_mail.send_order_invoice(db, o, b.email, _base)
+    except Exception as e:  # noqa: BLE001 - an email must never break a checkout
+        print("invoice mail error:", e, flush=True)
     # KENZ-PUSH: a new order is the one thing a merchant wants to hear about at once
     for o in orders:
         people = _push.store_people(db, o.store_id)

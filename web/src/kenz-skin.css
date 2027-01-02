@@ -1853,3 +1853,66 @@ html[data-mode="light"] .kz-legal-card{background:#fff}
   border:1px dashed color-mix(in srgb,var(--c1) 45%,transparent);background:var(--surface2);color:var(--c1)}
 .kz-two.on{border-style:solid;background:color-mix(in srgb,var(--c1) 12%,transparent)}
 .kz-crow input[type="color"]{flex:0 0 auto;width:34px;height:30px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--surface2)}
+
+/* --- KENZ-FIX-50: sizes, the product's own words, the WhatsApp confirm and the tracking page --- */
+.kz-sizes{display:flex;flex-direction:column;gap:8px;margin:2px 0 6px}
+.kz-sizes>b{font-size:13px;color:var(--muted2);font-weight:800}
+.kz-size-row{display:flex;flex-wrap:wrap;gap:8px}
+.kz-size{font:inherit;font-size:13px;font-weight:800;min-width:46px;padding:9px 12px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+/* KENZ-FIX-51: a pressed chip says so three ways - the tint, a ring, and a tick - so it reads as
+   pressed in the light theme and in the dark one, and on a phone in the sun. */
+.kz-size.on{border-color:var(--c1);background:color-mix(in srgb,var(--c1) 16%,transparent);color:var(--c1);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c1) 45%,transparent)}
+.kz-size.on::before{content:'✓ ';font-weight:900}
+.kz-two.on{color:var(--c1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 45%,transparent)}
+.kz-size:active{transform:scale(.97)}
+.kz-prod-sizes{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:2px 0 6px;font-size:13px}
+.kz-prod-sizes>span{color:var(--muted2);font-weight:700}
+.kz-prod-sizes>b{font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+/* KENZ-FIX-52: the buyer picks a size here, so these are buttons and the picked one is filled in */
+.kz-psize{font:inherit;font-size:12.5px;font-weight:800;min-width:40px;padding:6px 11px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
+.kz-psize.on{background:var(--c1);border-color:var(--c1);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--c1) 20%,transparent)}
+.kz-psize:active{transform:scale(.97)}
+.kz-prod-desc{margin:8px 0 0;font-size:13.5px;line-height:1.8;color:var(--ink);white-space:pre-wrap}
+.kz-od-wa{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:800;
+  border:1px solid color-mix(in srgb,#25d366 55%,transparent);color:#128c4a;background:color-mix(in srgb,#25d366 12%,transparent)}
+.kz-od-wa:hover{background:color-mix(in srgb,#25d366 20%,transparent)}
+html[data-mode="dark"] .kz-od-wa{color:#5ee08f}
+.kz-track{min-height:100vh;background:var(--bg);color:var(--ink);padding:0 0 60px}
+.kz-track-top{display:flex;align-items:center;justify-content:center;padding:18px 16px 6px}
+.kz-track-in{max-width:520px;margin:0 auto;padding:14px 16px 0}
+.kz-track-in h1{font-size:22px;font-weight:900;margin:6px 0 4px;text-align:center}
+.kz-track-in>.muted{text-align:center;margin:0 0 16px;font-size:13px;line-height:1.7}
+.kz-track-form{display:flex;flex-direction:column;gap:12px}
+.kz-track-form input{font-size:15px}
+.kz-track-res{margin-top:16px}
+.kz-track-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.kz-track-head h2{font-size:17px;font-weight:900;margin:0}
+.kz-track-head p{margin:2px 0 0;font-size:12.5px}
+.kz-track-cancel{font-size:12px;font-weight:800;color:#dc2626;border:1px solid #dc2626;border-radius:9px;padding:3px 10px}
+.kz-track-steps{list-style:none;display:flex;gap:6px;margin:0 0 16px;padding:0}
+.kz-track-step{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;opacity:.45}
+.kz-track-step.on{opacity:1}
+.kz-track-dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:13px;
+  border:2px solid var(--line);background:var(--surface2);color:var(--muted2)}
+.kz-track-step.on .kz-track-dot{border-color:var(--c1);background:var(--c1);color:#fff}
+.kz-track-step.now .kz-track-dot{box-shadow:0 0 0 4px color-mix(in srgb,var(--c1) 22%,transparent)}
+.kz-track-step b{font-size:12.5px;font-weight:800}
+.kz-track-step small{font-size:11px;color:var(--muted2)}
+.kz-track-items{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.kz-track-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;font-weight:900}
+.kz-track-note{margin:10px 0 0;font-size:12px}
+.kz-track-inv{width:100%;margin-top:14px}
+
+/* KENZ-FIX-54: «طلباتي» - the pieces inside each order, with their size, and the invoice button */
+.kz-myord-items{margin:0 0 2px}
+.kz-myord-items .row.line{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:.9rem}
+.kz-myord-items .row.line:first-child{padding-top:2px}
+.kz-myord-n{flex:1;min-width:0;overflow-wrap:anywhere}
+.kz-myord-items .row.line>b{white-space:nowrap}
+.kz-myord-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kz-myord-acts .kz-th-open{margin-top:0}
+.kz-myord-inv{white-space:nowrap}
+@media (max-width:520px){.kz-myord-items .row.line{font-size:.86rem}}

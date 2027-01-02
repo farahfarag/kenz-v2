@@ -19,7 +19,7 @@ try {
 type Inv = {
   store: { name: string; slug: string; logo_url: string; description: string; contacts: { p: string; v: string }[]; deposit_info: string; deposit_percent: number }
   order: { id: number; date: string; customer_name: string; customer_phone: string; address: string; status: string; source: string; payment_method: string; payment_status: string; note: string; has_proof: boolean; governorate?: string }
-  items: { name: string; color: string; quantity: number; unit_price: number; line_total: number }[]
+  items: { name: string; color: string; size?: string; quantity: number; unit_price: number; line_total: number }[]
   subtotal?: number
   shipping?: number
   total: number
@@ -49,8 +49,11 @@ const EN: Record<string, string> = {
   empty_addr: 'No address recorded on this order', updated: 'Last update', store_contacts: 'Contact the store',
 }
 const T = LANG === 'en' ? EN : AR
-const PAY_M: Record<string, string> = { cod: LANG === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام', deposit: LANG === 'en' ? 'Deposit' : 'عربون' }
-const PAY_S: Record<string, string> = { unpaid: LANG === 'en' ? 'Not paid yet' : 'لسه مدفوعش', deposit_pending: LANG === 'en' ? 'Deposit pending' : 'مستني العربون', deposit_received: LANG === 'en' ? 'Deposit received' : 'العربون وصل', paid: LANG === 'en' ? 'Paid' : 'مدفوع' }
+// KENZ-FIX-53: every way of paying and every state it can be in, written out. A transfer order used to
+// print «instapay» raw on the sheet because only cash and deposit were in these two maps.
+const PAY_M: Record<string, string> = { cod: LANG === 'en' ? 'Cash on delivery' : 'الدفع عند الاستلام', deposit: LANG === 'en' ? 'Deposit' : 'عربون',
+  instapay: LANG === 'en' ? 'InstaPay' : 'إنستاباي', vodafone: LANG === 'en' ? 'Vodafone Cash' : 'فودافون كاش' }
+const PAY_S: Record<string, string> = { unpaid: LANG === 'en' ? 'Not paid yet' : 'لسه مدفوعش', deposit_pending: LANG === 'en' ? 'Deposit pending' : 'مستني العربون', deposit_received: LANG === 'en' ? 'Deposit received' : 'العربون وصل', transfer_pending: LANG === 'en' ? 'Waiting for the transfer to be confirmed' : 'مستني تأكيد المبلغ', paid: LANG === 'en' ? 'Paid' : 'مدفوع' }
 const ST: Record<string, string> = { new: LANG === 'en' ? 'New' : 'جديد', shipped: LANG === 'en' ? 'Shipped' : 'اتشحن', delivered: LANG === 'en' ? 'Delivered' : 'اتسلم', canceled: LANG === 'en' ? 'Canceled' : 'اتلغى' }
 const SRC: Record<string, string> = { website: LANG === 'en' ? 'The website' : 'الموقع', instagram: LANG === 'en' ? 'Instagram' : 'إنستجرام', whatsapp: LANG === 'en' ? 'WhatsApp' : 'واتساب', other: LANG === 'en' ? 'Other' : 'تانية' }
 const money = (n: number) => `${Math.round(n).toLocaleString('en-US')} ${LANG === 'en' ? 'EGP' : 'ج.م'}`
@@ -68,10 +71,31 @@ function Invoice() {
   const [d, setD] = useState<Inv | null>(null)
   const [err, setErr] = useState('')
   const id = new URLSearchParams(location.search).get('order') || ''
+  // KENZ-FIX-52: the buyer opens the same sheet from the tracking page. Their copy is handed over in
+  // sessionStorage (the phone that proves the order is theirs never goes into the address bar), and it
+  // is printed exactly like the seller's copy.
+  const pub = new URLSearchParams(location.search).get('pub') === '1'
   useEffect(() => {
     document.documentElement.lang = LANG
     document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl'
     document.title = `${T.invoice} · Kenz`
+    if (pub) {
+      // KENZ-FIX-53: the tracking page opens this tab before it has the answer, so the sheet waits a
+      // few seconds for it instead of giving up on the first look.
+      let tries = 0
+      let stop = false
+      const look = () => {
+        if (stop) return
+        try {
+          const raw = localStorage.getItem('kz_invoice_' + id)
+          if (raw) { setD(JSON.parse(raw)); localStorage.removeItem('kz_invoice_' + id); return }
+        } catch { /* private mode: fall through to the message */ }
+        if (++tries > 75) { setErr(T.missing); return }
+        setTimeout(look, 200)
+      }
+      look()
+      return () => { stop = true }
+    }
     if (!TOKEN) { setErr(T.login); return }
     if (!id) { setErr(T.missing); return }
     fetch(`${BASE}/orders/${id}/invoice`, { headers: { Authorization: `Bearer ${TOKEN}` } })
@@ -139,7 +163,7 @@ function Invoice() {
           <thead><tr><th>{T.item}</th><th>{T.qty}</th><th>{T.price}</th><th>{T.line}</th></tr></thead>
           <tbody>
             {d.items.map((i, k) => <tr key={k}>
-              <td>{i.name}{i.color ? <span className="inv-color"> ({i.color})</span> : ''}</td>
+              <td>{i.name}{i.color ? <span className="inv-color"> ({i.color})</span> : ''}{i.size ? <span className="inv-color"> · {i.size}</span> : ''}</td>
               <td>{i.quantity}</td>
               <td>{money(i.unit_price)}</td>
               <td>{money(i.line_total)}</td>

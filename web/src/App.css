@@ -354,7 +354,11 @@ html[data-theme="warm"] .theme-pick.on,html[data-theme="warm"] .mode-pick.on{box
 .mode-pick{border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-size:.85rem;cursor:pointer}
 .kz-gear{border:0;background:transparent;font-size:1.05rem;cursor:pointer;padding:4px 6px;color:var(--ink)}
 html[data-mode="dark"] .tab,html[data-mode="dark"] .cats,html[data-mode="dark"] .payopt,html[data-mode="dark"] .ghost,html[data-mode="dark"] .langtoggle,html[data-mode="dark"] .okbox,html[data-mode="dark"] .part,html[data-mode="dark"] .mock{background:var(--surface);color:var(--ink);border-color:var(--line)}
-html[data-mode="dark"] button:not(.primary):not(.nav):not(.avatar-btn):not(.kz-gear):not(.link):not(.theme-pick):not(.mode-pick){background:var(--surface2);color:var(--ink);border-color:var(--line)}
+/* KENZ-FIX-51: the size chips and the two-colour toggle carry their own on/off colours. This rule for
+   a plain button in dark mode is far more specific than any of them, so it flattened every one of
+   them back to the same grey and a pressed chip looked like it had not been pressed at all. They
+   are left out of it by name. */
+html[data-mode="dark"] button:not(.primary):not(.nav):not(.avatar-btn):not(.kz-gear):not(.link):not(.theme-pick):not(.mode-pick):not(.kz-size):not(.kz-two){background:var(--surface2);color:var(--ink);border-color:var(--line)}
 
 /* ===== font-safe icons: every icon in the chrome is an inline SVG, never an emoji glyph ===== */
 .kzic{display:block;flex:0 0 auto}

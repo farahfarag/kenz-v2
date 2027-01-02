@@ -5,6 +5,7 @@ import { api } from './api'
 
 export type GuestLine = {
   id: number; product_id: number; store_id?: number; store_name?: string; name: string; color?: string
+  size?: string   // KENZ-FIX-52: the size picked on the product page travels with the line
   image_url?: string; price: number; quantity: number; line_total: number
 }
 export type GuestCart = { items: GuestLine[]; total: number }
@@ -32,10 +33,11 @@ function save(c: GuestCart): GuestCart {
  *  to this browser, so the last piece cannot be added twice. */
 export function guestAdd(
   p: { id: number; store_id?: number; store_name?: string; name: string; price: number; image_url?: string },
-  color: string, max: number,
+  color: string, max: number, size = '',
 ): GuestCart {
   const c = guestRead()
-  const row = c.items.find((i) => i.product_id === p.id && (i.color || '') === (color || ''))
+  // KENZ-FIX-52: two sizes of one product are two lines, the same way two colours are
+  const row = c.items.find((i) => i.product_id === p.id && (i.color || '') === (color || '') && (i.size || '') === (size || ''))
   if (row) {
     if (row.quantity + 1 > max) return c
     row.quantity += 1
@@ -43,7 +45,7 @@ export function guestAdd(
   } else {
     if (max <= 0) return c
     c.items.push({
-      id: -Date.now(), product_id: p.id, store_id: p.store_id, store_name: p.store_name, name: p.name, color,
+      id: -Date.now(), product_id: p.id, store_id: p.store_id, store_name: p.store_name, name: p.name, color, size,
       image_url: p.image_url, price: p.price, quantity: 1, line_total: p.price,
     })
   }
@@ -52,9 +54,9 @@ export function guestAdd(
 
 /** KENZ-FIX-41: the pieces in a line, from the cart itself. One piece is the floor: taking the last one
  *  out is the line's own "مسح". */
-export function guestSetQty(productId: number, color: string, qty: number, max: number): GuestCart {
+export function guestSetQty(productId: number, color: string, qty: number, max: number, size = ''): GuestCart {
   const c = guestRead()
-  const row = c.items.find((i) => i.product_id === productId && (i.color || '') === (color || ''))
+  const row = c.items.find((i) => i.product_id === productId && (i.color || '') === (color || '') && (i.size || '') === (size || ''))
   if (!row) return c
   const next = Math.max(1, Math.min(Math.max(1, max), qty))
   row.quantity = next
@@ -83,7 +85,7 @@ export async function guestMerge(): Promise<{ moved: number; dropped: string[] }
   let moved = 0
   for (const i of c.items) {
     try {
-      await api('/cart', 'POST', { product_id: i.product_id, quantity: i.quantity, color: i.color || '' })
+      await api('/cart', 'POST', { product_id: i.product_id, quantity: i.quantity, color: i.color || '', size: i.size || '' })
       moved += i.quantity
     } catch { dropped.push(i.name) }
   }

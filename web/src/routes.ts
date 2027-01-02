@@ -8,7 +8,7 @@
  * Writing is replace, never push: the app already keeps one spare history entry for its own back
  * handling (nav.ts), and a second entry per screen would cost two back presses to leave a screen.
  */
-export type Screen = 'landing' | 'login' | 'market' | 'store' | 'product' | 'cart' | 'orders' | 'settings' | 'privacy' | 'terms' | 'dashboard'
+export type Screen = 'landing' | 'login' | 'market' | 'store' | 'product' | 'cart' | 'orders' | 'settings' | 'privacy' | 'terms' | 'dashboard' | 'track'
 export type Route = { screen: Screen; slug?: string; id?: number; section?: string }
 
 /** KENZ-DASH-URL: the seller's screens have addresses of their own - /dashboard, /dashboard/orders,
@@ -31,6 +31,7 @@ export function readRoute(): Route {
   if (first === 'store' && parts[1]) return { screen: 'store', slug: decodeURIComponent(parts[1]) }
   if (first === 'product' && parts[1]) return { screen: 'product', id: Number(parts[1]) || 0 }
   if (first === 'cart') return { screen: 'cart' }
+  if (first === 'track') return { screen: 'track' }   // KENZ-FIX-50: the customer's tracking page
   if (first === 'orders') return { screen: 'orders' }
   if (first === 'settings') return { screen: 'settings' }
   if (first === 'dashboard') {
@@ -50,6 +51,7 @@ export function routePath(r: Route): string {
     case 'store': return `/store/${encodeURIComponent(r.slug || '')}`
     case 'product': return `/product/${r.id || ''}`
     case 'cart': return '/cart'
+    case 'track': return '/track'
     case 'orders': return '/orders'
     case 'settings': return '/settings'
     case 'dashboard': return !r.section || r.section === 'dashboard' ? '/dashboard' : `/dashboard/${r.section}`

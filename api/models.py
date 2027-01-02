@@ -54,6 +54,9 @@ class Product(Base):
     min_quantity: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str] = mapped_column(String, default="")
     colors: Mapped[str] = mapped_column(String, default="[]")  # JSON: [{name, hex, image_url}]
+    # KENZ-FIX-50: what the product is, and the sizes it comes in (JSON: ["S","M","L"])
+    description: Mapped[str] = mapped_column(String, default="")
+    sizes: Mapped[str] = mapped_column(String, default="[]")
     active: Mapped[int] = mapped_column(Integer, default=1)
 
 
@@ -134,6 +137,7 @@ class OrderItem(Base):
     unit_price: Mapped[float] = mapped_column(Numeric(10, 2))
     unit_cost: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     color: Mapped[str] = mapped_column(String, default="")
+    size: Mapped[str] = mapped_column(String, default="")  # KENZ-FIX-52: what was ordered, in the size picked
 
 
 class Expense(Base):
@@ -153,6 +157,7 @@ class CartItem(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     color: Mapped[str] = mapped_column(String, default="")
+    size: Mapped[str] = mapped_column(String, default="")  # KENZ-FIX-52: the size the buyer picked
 
 
 class OtpCode(Base):

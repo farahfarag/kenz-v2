@@ -17,11 +17,11 @@ import { StoreShare } from './intel'
 import { guestAdd, guestMerge, guestQty, guestRead, guestRemove, guestSetQty, type GuestCart, type GuestLine } from './guestcart'
 import { plain } from './shared'
 
-type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number }
+type P = { id: number; name: string; category: string; price: number; quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; store_name: string; store_slug: string; rating: number; reviews: number; description?: string; sizes?: string[] }
 type StoreShip = { store_id: number; name: string; methods: string[]; deposit_info: string; deposit_percent: number; subtotal?: number; shipping_fee?: number; free_shipping_over?: number; shipping?: number
   // KENZ-TRANSFER: where to send the money and the exact amount for this store
   instapay?: string; vodafone_cash?: string; total?: number }
-type Cart = { items: { id: number; product_id: number; store_id?: number; name: string; color?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; subtotal?: number; shipping?: number; grand_total?: number; payment?: { options: string[]; stores: StoreShip[] } }
+type Cart = { items: { id: number; product_id: number; store_id?: number; name: string; color?: string; size?: string; image_url?: string; price: number; quantity: number; line_total: number }[]; total: number; subtotal?: number; shipping?: number; grand_total?: number; payment?: { options: string[]; stores: StoreShip[] } }
 type View = 'shop' | 'cart' | 'orders' | 'settings'
 const CAT_ICON: Record<string, string> = { 'ملابس': 'shirt', 'إكسسوارات': 'ring', 'شنط': 'bag' }
 
@@ -156,6 +156,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   const [need, setNeed] = useState(false)
   const [menu, setMenu] = useState(false)
   const [pick, setPick] = useState<Record<number, string>>({})
+  // KENZ-FIX-52: the size the buyer picked for a product, the same way the colour is picked
+  const [pickedSize, setPickedSize] = useState<Record<number, string>>({})
   const [me, setMe] = useState<MeT | null>(null)
   useEffect(() => { if (view === 'settings' && auth.token) api<MeT>('/me').then(setMe).catch(() => setMe(null)) }, [view])
   // KENZ-FIX-43: the market's own order and filters
@@ -166,6 +168,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   // only removed cards, so a "black" filter looked like it had done nothing at all: every card that
   // stayed was still standing on its default colour.
   const colorOf = (p: P) => pick[p.id] ?? (colorF && colorNamed(p, colorF) ? colorNamed(p, colorF) : p.colors?.[0]?.name ?? '')
+  // a product with no sizes answers "" and nothing about the buyer's path changes for it
+  const sizeOf = (p: P) => pickedSize[p.id] ?? (p.sizes?.[0] ?? '')
   const isSeller = !!auth.token && auth.role === 'seller'
   // KENZ-FAST: the grid paints from this list the moment it is here, instead of waiting for the
   // debounced search pass below to come back with the same products.
@@ -313,10 +317,10 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
       let next = gcart
       for (let k = 0; k < n; k++) {
         const before = guestQty(next, p.id)
-        next = guestAdd({ id: p.id, store_name: p.store_name, name: p.name, price: p.price, image_url: imgOf(p, color) }, color, qOf(p) + before)
+        next = guestAdd({ id: p.id, store_name: p.store_name, name: p.name, price: p.price, image_url: imgOf(p, color) }, color, qOf(p) + before, sizeOf(p))
       }
       setGcart(next)
-      setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''}${n > 1 ? ` × ${n}` : ''} للسلة`)
+      setMsg(`✓ اتضاف "${p.name}"${color ? ` (${colorLabel(color)})` : ''}${sizeOf(p) ? ` · ${sizeOf(p)}` : ''}${n > 1 ? ` × ${n}` : ''} للسلة`)
       if (el) {
         const im = (el.closest('.pcard') ?? el.closest('.sheet'))?.querySelector('img') as HTMLImageElement | null
         const r = el.getBoundingClientRect()
@@ -330,7 +334,8 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     // KENZ-FIX-8: the click is answered on the spot. The picture starts flying, the cart count moves and
     // the toast shows before the server is asked; its answer (or its error) replaces the guess a moment later.
     const color = colorOf(p)
-    const line = { id: -Date.now(), product_id: p.id, name: p.name, color, image_url: imgOf(p, color), price: p.price, quantity: n, line_total: p.price * n }
+    const size = sizeOf(p)
+    const line = { id: -Date.now(), product_id: p.id, name: p.name, color, size, image_url: imgOf(p, color), price: p.price, quantity: n, line_total: p.price * n }
     setCart((c) => ({ ...c, items: [...c.items, line], total: c.total + p.price * n }))
     setMsg(`✓ اتضاف "${p.name}"${color ? ` (${color})` : ''}${n > 1 ? ` × ${n}` : ''} للسلة`)
     if (el) {
@@ -341,7 +346,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     }
     closeSel()
     setTimeout(() => setMsg(''), 2500)
-    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: n, color })); sync() }
+    try { setCart(await api<Cart>('/cart', 'POST', { product_id: p.id, quantity: n, color, size })); sync() }
     catch (x) { setMsg((x as Error).message); loadCart(); sync() }
   }
   useBodyLock(!!sel || need || menu || view === 'settings')   // KENZ-FIX-43: settings is a drawer now, so the page behind it stays still   // the menu is a drawer too: nothing behind it scrolls
@@ -516,7 +521,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     {under === 'cart' && (buyer
       ? <CartView cart={cart} reload={loadCart} setCart={setCart} onDone={() => setView('orders')} onShop={() => setView('shop')} />
       : <GuestCartView items={gcart.items} onRemove={(id) => setGcart(guestRemove(id))}
-          onQty={(i, next) => setGcart(guestSetQty(i.product_id, i.color || '', next, stock[i.product_id] ?? 99))}
+          onQty={(i, next) => setGcart(guestSetQty(i.product_id, i.color || '', next, stock[i.product_id] ?? 99, i.size || ''))}
           onShop={() => setView('shop')} onCheckout={() => setNeed(true)} />)}
     {under === 'orders' && <MyOrders />}
     {/* KENZ-FIX-43: the settings are a drawer that slides over the market, not a page you have to
@@ -559,7 +564,16 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
         })()}
         <h2 className="dlg-t">{sel.name}</h2>
         <Swatches p={sel} value={colorOf(sel)} onPick={(n) => setPick({ ...pick, [sel.id]: n })} />
+        {/* KENZ-FIX-50: the sizes the seller offers, and what the product is, in her own words */}
+        {/* KENZ-FIX-52: the buyer picks the size here, and it goes into the cart line with the colour */}
+        {(sel.sizes ?? []).length > 0 && <div className="kz-prod-sizes" role="group" aria-label={t('المقاسات')}>
+          <span>{t('المقاسات')}</span>
+          {(sel.sizes ?? []).map((sz) => <button type="button" key={sz} aria-pressed={sizeOf(sel) === sz}
+            className={'kz-psize' + (sizeOf(sel) === sz ? ' on' : '')}
+            onClick={() => setPickedSize((m) => ({ ...m, [sel.id]: sz }))}>{sz}</button>)}
+        </div>}
         <div className="muted">{catAr(sel.category)} · <button className="link small" onClick={() => { closeSel(); setStore(sel.store_slug) }}>{sel.store_name}</button></div>
+        {sel.description ? <p className="kz-prod-desc">{sel.description}</p> : null}
         <div className="dlg-price">{egp(sel.price)}</div>
         <div className="muted">{qOf(sel) > 0 ? `${t('متاح')}: ${qOf(sel)} ${t('قطعة')}` : t('خلص')}</div>
         {qOf(sel) > 0 && <div className="kz-qty-row">
@@ -642,7 +656,7 @@ function GuestCartView({ items, onRemove, onQty, onShop, onCheckout }: { items: 
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
-          <b>{i.name}</b>{i.color && <span className="muted"> · {colorLabel(i.color)}</span>}
+          <b>{i.name}</b>{(i.color || i.size) && <span className="muted"> · {[i.color ? colorLabel(i.color) : '', i.size || ''].filter(Boolean).join(' · ')}</span>}
           {i.store_name && <div className="muted kz-cart-store">{i.store_name}</div>}
           <div className="muted">{egp(i.price)}</div>
         </div>
@@ -686,18 +700,18 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
   .then((rs)=>{const n:Record<number,number>={};rs.forEach((r)=>{n[r.id]=r.quantity});setHave(n)}).catch(()=>setHave({}))
   const ck=cart.items.map((i)=>i.product_id+':'+i.quantity).join(',');useEffect(()=>{lh()},[ck])
   // KENZ-FIX-41: one press moves a line up or down by one piece; the server still owns the limit.
-  async function bump(i: { id: number; product_id: number; color?: string; quantity: number }, d: number) {
+  async function bump(i: { id: number; product_id: number; color?: string; size?: string; quantity: number }, d: number) {
     const next = i.quantity + d
     if (next < 1) return
     if (next > av(i)) { setErr(`${i.quantity > 0 ? '' : ''}الكمية المتاحة ${av(i)} بس`); return }
-    try { setCart(await api<Cart>(`/cart/${i.id}`, 'DELETE')); setCart(await api<Cart>('/cart', 'POST', { product_id: i.product_id, quantity: next, color: i.color || '' })); lh() }
+    try { setCart(await api<Cart>(`/cart/${i.id}`, 'DELETE')); setCart(await api<Cart>('/cart', 'POST', { product_id: i.product_id, quantity: next, color: i.color || '', size: i.size || '' })); lh() }
     catch (x) { setErr((x as Error).message); lh() }
   }
   const storeOf = (id?: number) => (cart.payment?.stores ?? []).find((s) => s.store_id === id)?.name || ''
   const av=(i:{product_id:number;quantity:number})=>(have[i.product_id]===undefined?i.quantity:have[i.product_id])
   const sh=cart.items.filter((i)=>i.quantity>av(i))
-  async function tr(i:{id:number;product_id:number;color?:string;quantity:number}){const t=Math.min(i.quantity,av(i))
-    setCart(await api<Cart>(`/cart/${i.id}`,'DELETE'));if(t>0)setCart(await api<Cart>('/cart','POST',{product_id:i.product_id,quantity:t,color:i.color||''}));lh()}
+  async function tr(i:{id:number;product_id:number;color?:string;size?:string;quantity:number}){const t=Math.min(i.quantity,av(i))
+    setCart(await api<Cart>(`/cart/${i.id}`,'DELETE'));if(t>0)setCart(await api<Cart>('/cart','POST',{product_id:i.product_id,quantity:t,color:i.color||'',size:i.size||''}));lh()}
   // KENZ-COUPON: a code belongs to one store, so it comes off that store's items only, never off the
   // whole cart. The delivery is not discounted either.
   // KENZ-SHIPPING-ZONES: the delivery price depends on the governorate, so the cart is asked again
@@ -781,7 +795,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
-          <b>{i.name}</b>{i.color && <span className="muted"> · {colorLabel(i.color)}</span>}
+          <b>{i.name}</b>{(i.color || i.size) && <span className="muted"> · {[i.color ? colorLabel(i.color) : '', i.size || ''].filter(Boolean).join(' · ')}</span>}
           {storeOf(i.store_id) && <div className="muted kz-cart-store">{storeOf(i.store_id)}</div>}
           <div className="muted">{egp(i.price)}</div>
         </div>
@@ -877,7 +891,28 @@ function MyOrders() {
   useLang()
   const [orders, setOrders] = useState<OrderT[]>([])
   const [chat, setChat] = useState<number | null>(null)   // KENZ-ORDER-CHAT: the order being talked about
+  // KENZ-FIX-54: the buyer's own copy of the invoice, opened from the order card
+  const [invBusy, setInvBusy] = useState<number | null>(null)
+  const [invErr, setInvErr] = useState('')
   useEffect(() => { api<OrderT[]>('/my-orders').then(setOrders) }, [])
+
+  // KENZ-FIX-54: the same sheet the seller prints. The tab is opened inside the click itself, because
+  // a browser only lets a fresh click open one, and the order is handed to it the moment it arrives.
+  async function openInvoice(o: OrderT) {
+    if (invBusy !== null) return
+    const url = `/invoice.html?order=${o.id}&pub=1`
+    let tab: Window | null = null
+    try { tab = window.open(url, '_blank') } catch { tab = null }
+    setInvErr(''); setInvBusy(o.id)
+    try {
+      const inv = await api(`/public/invoice?order=${o.id}&phone=${encodeURIComponent(o.customer_phone || '')}`, 'GET', undefined, true)
+      try { localStorage.setItem('kz_invoice_' + o.id, JSON.stringify(inv)) } catch { /* private mode */ }
+      if (!tab) location.href = url   // a browser that refused the tab gets the sheet in this one
+    } catch (x) {
+      try { tab?.close() } catch { /* it is already gone */ }
+      setInvErr((x as Error).message || t('الفاتورة مش متاحة دلوقتي'))
+    } finally { setInvBusy(null) }
+  }
   return <div className="mbody single page orders-page">
     <h2 className="page-t">{t('طلباتي')}</h2>
     {orders.length === 0 && <Empty icon="list" title={t('لسه مفيش طلبات')} text={t('طلباتك من السوق بتظهر هنا، وتقدر تتابع حالتها.')} />}
@@ -886,10 +921,24 @@ function MyOrders() {
         <h3 className="ord-t">{t('طلب')} #{o.id}</h3>
         <span className={'badge ' + o.status}>{t(STATUS[o.status])}</span>
       </div>
+      {/* KENZ-FIX-54: what is in the order, line by line, with the size the buyer picked */}
+      {o.items && o.items.length > 0 && <div className="kz-myord-items">
+        {o.items.map((i, k) => <div key={k} className="row line kz-myord-item">
+          <span className="kz-myord-n">{i.name}{[i.color, i.size].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
+          <span className="muted">× {i.quantity}</span>
+          <b>{egp(i.unit_price * i.quantity)}</b>
+        </div>)}
+      </div>}
       <div className="ord-line"><span className="muted">{t('الإجمالي')}</span><b className="ord-total">{egp(o.total)}</b></div>
       <div className="ord-line"><span className="muted">{t('المتجر')}</span><span>{(o as any).store_name || '—'}</span></div>
       {o.address && <div className="ord-line"><span className="muted">{t('العنوان')}</span><span>{o.address}</span></div>}
-      <button type="button" className="btn-sm kz-th-open" onClick={() => setChat(o.id)}>{t('اتواصل مع المتجر')}</button>
+      <div className="kz-myord-acts">
+        <button type="button" className="btn-sm kz-th-open" onClick={() => setChat(o.id)}>{t('اتواصل مع المتجر')}</button>
+        <button type="button" className="btn-sm kz-myord-inv" onClick={() => openInvoice(o)} disabled={invBusy === o.id}>
+          {invBusy === o.id ? '...' : t('حمّل الفاتورة')}
+        </button>
+      </div>
+      {invErr && <div className="err">{invErr}</div>}
       <div className="payline">
         <span className={'badge pay-' + (o.payment_status ?? 'unpaid')}>{t(PAYS[o.payment_status ?? 'unpaid'])}</span>
         <span className="muted">{t(PAYM[o.payment_method ?? 'cod'])}</span>

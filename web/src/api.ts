@@ -106,4 +106,6 @@ function revalidate(path: string) {
 export type Product = {
   id: number; name: string; category: string; price: number; cost: number
   quantity: number; min_quantity: number; image_url: string; colors: { name: string; hex: string; image_url: string }[]; low_stock: boolean
+  // KENZ-FIX-50: what the product is, and the sizes it comes in
+  description?: string; sizes?: string[]
 }

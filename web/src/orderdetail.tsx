@@ -19,6 +19,28 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="kz-od-row"><span>{k}</span><b>{v}</b></div>
 }
 
+// KENZ-FIX-50: one press on the order writes the customer a WhatsApp message with the order number,
+// what is in it, the total and the address, and asks them to confirm - the cheapest way to stop a
+// fake cash-on-delivery order before it ships. The number is the one on the order; a local Egyptian
+// number is turned into its international form, which is what wa.me needs.
+function waConfirm(o: OrderT, pname: (id: number) => string): string {
+  const phone = (o.customer_phone || '').replace(/\D/g, '').replace(/^0+/, '20')
+  const items = (o.items ?? []).map((i) => {
+    const nm = (i.name || '').trim() || pname(i.product_id)
+    const bits = [i.color ? `لون ${i.color}` : '', i.size ? `مقاس ${i.size}` : ''].filter(Boolean).join('، ')
+    return `${nm}${bits ? ` (${bits})` : ''} × ${i.quantity}`
+  }).join('، ')
+  const lines = [
+    `أهلاً ${o.customer_name || ''}، طلبك #${o.id} من Kenz اتسجل.`.replace('  ', ' '),
+    items ? `الطلب: ${items}.` : '',
+    `الإجمالي: ${egp(o.total)}${(o.shipping_fee ?? 0) > 0 ? ` (منها شحن ${egp(o.shipping_fee!)})` : ''}.`,
+    o.address ? `العنوان: ${o.address}.` : '',
+    'ممكن تأكد الطلب بكلمة «تمام»؟ ولو حصل تغيير في العنوان قولّي.',
+    `وتقدر تتابع حالة الطلب في أي وقت من ${location.origin}/track`,
+  ].filter(Boolean)
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
 export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZoom, onDelete }: {
   o: OrderT
   pname: (id: number) => string
@@ -121,7 +143,7 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
           <thead><tr><th>{t('المنتج')}</th><th>{t('الكمية')}</th><th>{t('السعر')}</th><th>{t('الإجمالي')}</th></tr></thead>
           <tbody>
             {o.items.map((i, k) => <tr key={k}>
-              <td>{(i.name || '').trim() || pname(i.product_id)}{i.color ? <span className="kz-od-color"> ({i.color})</span> : ''}</td>
+              <td>{(i.name || '').trim() || pname(i.product_id)}{i.color ? <span className="kz-od-color"> ({i.color})</span> : ''}{i.size ? <span className="kz-od-color"> · {i.size}</span> : ''}</td>
               <td>{i.quantity}</td>
               <td>{egp(i.unit_price)}</td>
               <td>{egp(i.unit_price * i.quantity)}</td>
@@ -145,6 +167,8 @@ export function OrderDetail({ o, pname, onClose, onPay, onStatus, onInvoice, onZ
         {o.status === 'new' && <button type="button" className="btn-sm" onClick={() => onStatus('shipped')}>{t('اتشحن')}</button>}
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm" onClick={() => onStatus('delivered')}>{t('اتسلم')}</button>}
         {open && o.status !== 'delivered' && <button type="button" className="btn-sm danger" onClick={() => onStatus('canceled')}>{t('إلغاء')}</button>}
+        {o.customer_phone && <a className="btn-sm kz-od-wa" href={waConfirm(o, pname)} target="_blank" rel="noreferrer"
+          title={t('رسالة واتساب جاهزة بتأكيد الطلب')}>{t('تأكيد على واتساب')}</a>}
         <button type="button" className="btn-sm" onClick={() => setChat(true)}>{t('اتواصل مع العميل')}</button>
         <button type="button" className="btn-sm kz-od-inv" onClick={onInvoice}>{t('فاتورة PDF')}</button>
         <button type="button" className="btn-sm danger kz-od-del" onClick={onDelete}>{t('مسح الاوردر')}</button>
