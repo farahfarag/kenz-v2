@@ -80,3 +80,5 @@ _kenz_header_backup_*/
 set-whatsapp-env.ps1
 test-whatsapp.ps1
 undo-additions.ps1
+
+install-kenz-fix-*.js
