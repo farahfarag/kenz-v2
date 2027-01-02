@@ -70,6 +70,115 @@ export const catAr = (c?: string) => {
 /** The names the seller picks from in the product form: the same ones the market groups by. */
 export const CAT_NAMES: string[] = CAT.map(([, ar]) => ar)
 
+/* KENZ-FIX-48: one colour list for the whole app.
+ *
+ * A product's colours were free text, so the market ended up with "burgundy" and "burgandy",
+ * "white & pink" and "pink & white", "gold rings" and "gold nacklace" as six different colours in the
+ * filter. The seller now picks from these names (she can still pick the exact shade with the colour
+ * picker), and the market reads an older free-text colour back onto the nearest name here, so two
+ * spellings of one colour are one filter chip.
+ *
+ * A two-tone colour is one colour whose hex carries both shades separated by "|": "#7b1e2b|#f8fafc".
+ * The swatch is then drawn as a circle split in two. It is stored in the same place the single colour
+ * was, so nothing in the API or the database had to change.
+ */
+export type PaletteColor = { key: string; ar: string; en: string; hex: string }
+
+export const PALETTE: PaletteColor[] = [
+  { key: 'black', ar: 'أسود', en: 'Black', hex: '#111827' },
+  { key: 'white', ar: 'أبيض', en: 'White', hex: '#f8fafc' },
+  { key: 'gray', ar: 'رمادي', en: 'Gray', hex: '#9ca3af' },
+  { key: 'beige', ar: 'بيج', en: 'Beige', hex: '#e7d7c1' },
+  { key: 'brown', ar: 'بني', en: 'Brown', hex: '#7c4a2d' },
+  { key: 'burgundy', ar: 'نبيتي', en: 'Burgundy', hex: '#7b1e2b' },
+  { key: 'red', ar: 'أحمر', en: 'Red', hex: '#dc2626' },
+  { key: 'pink', ar: 'وردي', en: 'Pink', hex: '#f472b6' },
+  { key: 'purple', ar: 'موف', en: 'Purple', hex: '#8b5cf6' },
+  { key: 'blue', ar: 'أزرق', en: 'Blue', hex: '#2563eb' },
+  { key: 'navy', ar: 'كحلي', en: 'Navy', hex: '#1e293b' },
+  { key: 'turquoise', ar: 'تركواز', en: 'Turquoise', hex: '#06b6d4' },
+  { key: 'green', ar: 'أخضر', en: 'Green', hex: '#16a34a' },
+  { key: 'olive', ar: 'زيتي', en: 'Olive', hex: '#4d7c0f' },
+  { key: 'yellow', ar: 'أصفر', en: 'Yellow', hex: '#facc15' },
+  { key: 'orange', ar: 'برتقالي', en: 'Orange', hex: '#f97316' },
+  { key: 'gold', ar: 'ذهبي', en: 'Gold', hex: '#d4af37' },
+  { key: 'silver', ar: 'فضي', en: 'Silver', hex: '#c0c0c0' },
+]
+
+const PAL_OF: Record<string, string> = {}
+for (const c of PALETTE) { PAL_OF[c.key] = c.key; PAL_OF[c.ar] = c.key; PAL_OF[c.en.toLowerCase()] = c.key }
+// the spellings sellers actually typed, and the words that mean one of these colours
+const PAL_ALIAS: Record<string, string> = (() => {
+  const pairs: [string, string][] = [
+    ['burgandy', 'burgundy'], ['maroon', 'burgundy'], ['نبيتى', 'burgundy'], ['عنابي', 'burgundy'],
+    ['off white', 'white'], ['offwhite', 'white'], ['cream', 'beige'], ['كريمي', 'beige'], ['كريم', 'beige'],
+    ['light blue', 'blue'], ['sky', 'blue'], ['سماوي', 'blue'], ['لبني', 'blue'], ['baby blue', 'blue'],
+    ['dark blue', 'navy'],
+    ['grey', 'gray'], ['فضى', 'silver'],
+    ['دهبي', 'gold'], ['جولد', 'gold'], ['rose gold', 'gold'], ['rosegold', 'gold'],
+    ['فوشيا', 'pink'], ['fuchsia', 'pink'], ['روز', 'pink'], ['بمبي', 'pink'],
+    ['بنفسجي', 'purple'], ['lilac', 'purple'], ['lavender', 'purple'], ['violet', 'purple'],
+    ['اخضر', 'green'], ['khaki', 'olive'], ['كاكي', 'olive'],
+    ['برتقالى', 'orange'], ['اصفر', 'yellow'], ['mustard', 'yellow'],
+    ['احمر', 'red'], ['تركوازي', 'turquoise'], ['tiffany', 'turquoise'],
+    ['اسود', 'black'], ['ابيض', 'white'],
+  ]
+  const out: Record<string, string> = {}
+  for (const [k, v] of pairs) if (!out[k]) out[k] = v
+  return out
+})()
+
+const palOfWord = (w: string): string => {
+  const k = w.trim().toLowerCase().replace(/\s+/g, ' ')
+  return PAL_OF[k] || PAL_ALIAS[k] || ''
+}
+
+/** The palette key a colour name lands on: "burgandy" and "نبيتي" are both "burgundy".
+ *  A two-tone name ("نبيتي وأبيض", "white & pink") gives both keys, joined by "|". */
+export function colorKeys(name?: string): string[] {
+  const raw = (name || '').trim()
+  if (!raw) return []
+  const whole = palOfWord(raw)
+  if (whole) return [whole]
+  const parts = raw.split(/\s*(?:&|\+|\/|,|\band\b)\s*/i).map(palOfWord).filter(Boolean)
+  if (parts.length >= 2) return [parts[0], parts[1]]
+  if (parts.length === 1) return parts
+  // Arabic joins two words with a «و» glued to the second one («نبيتي وأبيض»). It is only read as a
+  // join when both sides are colours on their own, so a word that merely contains a «و» («موف») stays
+  // one word.
+  for (let i = 1; i < raw.length; i++) {
+    if (raw[i] !== 'و') continue
+    const left = raw.slice(0, i).trim(), right = raw.slice(i + 1).trim()
+    if (palOfWord(left) && palOfWord(right)) return [palOfWord(left), palOfWord(right)]
+  }
+  // a name that carries a colour inside a longer phrase ("gold rings", "burgundy dress")
+  for (const w of raw.split(/[^\p{L}\p{N}]+/u)) { const k = palOfWord(w); if (k) return [k] }
+  return []
+}
+
+/** The one key a colour is filed under in the market filter. */
+export const colorKey = (name?: string): string => colorKeys(name)[0] || ''
+
+/** The colour as it reads in the language the site is in right now. */
+export function colorLabel(name?: string): string {
+  const keys = colorKeys(name)
+  if (!keys.length) return (name || '').trim()
+  const en = getLang() === 'en'
+  const words = keys.map((k) => { const c = PALETTE.find((x) => x.key === k); return c ? (en ? c.en : c.ar) : k })
+  if (words.length > 1) return words.join(en ? ' & ' : ' و')
+  return words[0]
+}
+
+/** The two shades of a colour, or one. A stored two-tone colour is "#a|#b". */
+export const colorShades = (hex?: string): string[] => (hex || '').split('|').map((h) => h.trim()).filter(Boolean)
+
+/** The CSS background of a swatch: one shade, or a circle split down the middle. */
+export function colorDotStyle(hex?: string): { background: string } {
+  const sh = colorShades(hex)
+  if (sh.length > 1) return { background: `linear-gradient(90deg, ${sh[0]} 0 50%, ${sh[1]} 50% 100%)` }
+  return { background: sh[0] || '#999999' }
+}
+
 /** One empty state for every list in the app: an icon, one line, and the action that fills it. */
 export function Empty({ icon = 'bag', title, text, action }: { icon?: string; title: string; text?: string; action?: ReactNode }) {
   return <div className="empty">

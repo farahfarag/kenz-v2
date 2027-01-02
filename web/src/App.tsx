@@ -3,7 +3,7 @@ import './App.css'
 import './kenz-addons.css'  // KENZ-ADDITIONS
 
 import { HeaderTools, Icon } from './theme'
-import { Empty, catAr, CAT_NAMES } from './ui'
+import { Empty, catAr, CAT_NAMES, PALETTE, colorDotStyle, colorKeys, colorShades } from './ui'
 import { api, auth, prefetch, type Product } from './api'
 import { ColdWordmark, Hairline } from './kz-load'
 import { useBackState, navReset } from './nav'
@@ -74,7 +74,7 @@ export default function App() {
     if (!loggedIn) return <Login onDone={() => { navReset(); setChecked(false); setLoggedIn(true) }} onBack={() => setViewNow('landing')} onLegal={(k) => setLegal(k)} />
     if (!checked) return <><ColdWordmark /><div className="kz-boot" aria-busy="true" /></>
     if (role !== 'seller') return <Sus><Market onLogin={() => {}} onLogout={out} onHome={() => {}} initialRoute={start} /></Sus>
-    return <Seller onLogout={out} />
+    return <Seller onLogout={out} start={start} />
   })()
   return <>{body}{legal && <Legal kind={legal} onClose={() => setLegal(null)} />}</>
 }
@@ -238,9 +238,15 @@ function Login({ onDone, onBack, onLegal }: { onDone: () => void; onBack: () => 
 }
 
 
-function Seller({ onLogout }: { onLogout: () => void }) {
+// KENZ-DASH-URL: the seller's screens and their addresses. One table, used both ways: the address she
+// arrives on picks the screen, and the screen she opens writes the address.
+const PAGE_OF: Record<string, Page> = { dashboard: 'dashboard', products: 'products', orders: 'orders', chats: 'chats', expenses: 'expenses', coupons: 'coupons', analytics: 'analytics', store: 'store', team: 'team', platform: 'platform' }
+
+function Seller({ onLogout, start }: { onLogout: () => void; start: Route }) {
   const [store, setStore] = useState<any>(undefined) // undefined = loading, null = none
-  const [page, setPage, setPageNow] = useBackState<Page>('dashboard')
+  const firstPage: Page = start.screen === 'settings' ? 'profile'
+    : start.screen === 'dashboard' && start.section && PAGE_OF[start.section] ? PAGE_OF[start.section] : 'dashboard'
+  const [page, setPage, setPageNow] = useBackState<Page>(firstPage)
   const [peek, setPeek] = useBackState(false)
   const [peekStore, setPeekStore] = useState('')
   const [me, setMe] = useState<MeT | null>(null)
@@ -282,6 +288,13 @@ function Seller({ onLogout }: { onLogout: () => void }) {
   // a person on orders only does not land on a screen that will refuse them
   useEffect(() => { if (who && !may(page, who.caps)) setPageNow(who.caps.includes('money') ? 'dashboard' : 'orders') }, [who])
   useEffect(() => { document.body.style.overflow = navOpen ? 'hidden' : ''; return () => { document.body.style.overflow = '' } }, [navOpen])
+  // KENZ-DASH-URL: the address bar follows the screen that is open. Settings has its own address; the
+  // owner panel only has one for the owner - anyone else is looking at the dashboard under it.
+  useEffect(() => {
+    if (page === 'profile') { writeRoute({ screen: 'settings' }); return }
+    if (page === 'platform' && !who?.platform_owner) { writeRoute({ screen: 'dashboard', section: 'dashboard' }); return }
+    writeRoute({ screen: 'dashboard', section: page })
+  }, [page, who?.platform_owner])
   if (store === undefined) return <Shell onLogout={onLogout}><p>بيحمل...</p></Shell>
   if (store === null) return <Shell onLogout={onLogout}><Onboarding onDone={setStore} /></Shell>
   if (peek) return <Sus><Market onLogin={() => setPeek(false)} onLogout={onLogout} onHome={() => setPeek(false)} initialStore={peekStore} /></Sus>
@@ -864,6 +877,45 @@ function Products() {
     } catch (x) { setScanMsg((x as Error).message) } finally { setScanBusy(false) }
   }
   const setColor = (i: number, patch: Partial<ColorT>) => setForm((fm) => ({ ...fm, colors: fm.colors.map((c, k) => (k === i ? { ...c, ...patch } : c)) }))
+  // KENZ-FIX-48: the colour is picked from the palette, never typed. The name that gets saved is the
+  // palette's own word (two words joined with «و» for a two-tone piece), and the shades live in the
+  // same hex field they always did - two of them, separated by "|", for a two-tone piece.
+  const palHex = (k: string) => PALETTE.find((c) => c.key === k)?.hex || '#999999'
+  const palName = (k1: string, k2: string) => {
+    const ar = (k: string) => PALETTE.find((c) => c.key === k)?.ar || ''
+    return [ar(k1), ar(k2)].filter(Boolean).join(' و ')
+  }
+  const setColorSlot = (i: number, slot: 0 | 1, key: string) => setForm((fm) => ({
+    ...fm,
+    colors: fm.colors.map((c, k) => {
+      if (k !== i) return c
+      const keys = colorKeys(c.name)
+      const shades = colorShades(c.hex)
+      const k1 = slot === 0 ? key : (keys[0] || '')
+      const k2 = slot === 1 ? key : (keys[1] || '')
+      const h1 = slot === 0 ? palHex(key) : (shades[0] || '#999999')
+      const h2 = slot === 1 ? palHex(key) : (shades[1] || '')
+      const name = palName(k1, k2)
+      return { ...c, name: name || c.name, hex: k2 ? `${h1}|${h2 || '#f8fafc'}` : h1 }
+    }),
+  }))
+  const setColorShade = (i: number, slot: 0 | 1, hex: string) => setForm((fm) => ({
+    ...fm,
+    colors: fm.colors.map((c, k) => {
+      if (k !== i) return c
+      const sh = colorShades(c.hex)
+      if (slot === 0) return { ...c, hex: sh.length > 1 ? `${hex}|${sh[1]}` : hex }
+      return { ...c, hex: `${sh[0] || '#999999'}|${hex}` }
+    }),
+  }))
+  const dropSecond = (i: number) => setForm((fm) => ({
+    ...fm,
+    colors: fm.colors.map((c, k) => {
+      if (k !== i) return c
+      const keys = colorKeys(c.name)
+      return { ...c, name: palName(keys[0] || '', ''), hex: colorShades(c.hex)[0] || '#999999' }
+    }),
+  }))
   const pickColorImage = async (i: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return
     setColor(i, { image_url: await resizeImage(file) })
@@ -888,22 +940,47 @@ function Products() {
     </div>}
     {open && <form onSubmit={save} className="card">
       <label>الاسم<input required value={form.name} onChange={f('name')} /></label>
-      <label>التصنيف<input list="kz-cat-list" value={form.category} onChange={f('category')} /><datalist id="kz-cat-list">{CAT_NAMES.map((c) => <option key={c} value={c} />)}</datalist></label>
+      {/* KENZ-FIX-48: the category is picked from the same list the market groups by, so a typo cannot
+          create a second chip and nothing lands in «أخرى» just because it was written differently. */}
+      <label>التصنيف<select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+        <option value="">بدون تصنيف</option>
+        {CAT_NAMES.map((c) => <option key={c} value={c}>{c}</option>)}
+        {form.category && !CAT_NAMES.includes(form.category) ? <option value={form.category}>{form.category}</option> : null}
+      </select></label>
       <div className="imgpick">
         {form.image_url ? <img className="mini" src={imgSrc(form.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
         <label className="btn">اختر صورة من جهازك<input type="file" accept="image/*" hidden onChange={pickImage} /></label>
         {form.image_url && <button type="button" onClick={() => setForm({ ...form, image_url: '' })}>مسح الصورة</button>}
       </div>
       <div className="colors">
-        <div className="row"><b>الألوان (اختياري)</b><button type="button" onClick={() => setForm({ ...form, colors: [...form.colors, { name: '', hex: ['#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#8b5cf6', '#111827'][form.colors.length % 6], image_url: '' }] })}>+ لون جديد</button></div>
+        <div className="row"><b>الألوان (اختياري)</b><button type="button" onClick={() => setForm({ ...form, colors: [...form.colors, { name: '', hex: PALETTE[form.colors.length % PALETTE.length].hex, image_url: '' }] })}>+ لون جديد</button></div>
         {form.colors.length === 0 && <div className="muted">لو المنتج بأكتر من لون، ضيف كل لون بصورته، والمشتري يختار اللون ويشوف صورته.</div>}
-        {form.colors.map((c, i) => <div key={i} className="crow">
-          <input type="color" value={c.hex} onChange={(e) => setColor(i, { hex: e.target.value })} aria-label="اللون" />
-          <input placeholder="اسم اللون (مثلاً أحمر)" value={c.name} onChange={(e) => setColor(i, { name: e.target.value })} />
-          {c.image_url ? <img className="mini" src={imgSrc(c.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
-          <label className="btn">صورة اللون<input type="file" accept="image/*" hidden onChange={(e) => pickColorImage(i, e)} /></label>
-          <button type="button" className="danger" onClick={() => setForm({ ...form, colors: form.colors.filter((_, k) => k !== i) })}>مسح</button>
-        </div>)}
+        {form.colors.map((c, i) => {
+          const keys = colorKeys(c.name)
+          const shades = colorShades(c.hex)
+          const two = keys.length > 1 || shades.length > 1
+          return <div key={i} className="crow kz-crow">
+            <span className="kz-cdot" style={colorDotStyle(c.hex)} aria-hidden="true" />
+            <select value={keys[0] || ''} onChange={(e) => setColorSlot(i, 0, e.target.value)} aria-label="اللون">
+              <option value="">اختر اللون</option>
+              {PALETTE.map((p) => <option key={p.key} value={p.key}>{p.ar}</option>)}
+            </select>
+            {two
+              ? <select value={keys[1] || ''} onChange={(e) => setColorSlot(i, 1, e.target.value)} aria-label="اللون التاني">
+                  <option value="">اللون التاني</option>
+                  {PALETTE.map((p) => <option key={p.key} value={p.key}>{p.ar}</option>)}
+                </select>
+              : <button type="button" className="kz-two" onClick={() => setColorSlot(i, 1, 'white')}>+ لونين</button>}
+            {two
+              ? <button type="button" className="kz-two on" onClick={() => dropSecond(i)}>لون واحد</button>
+              : null}
+            <input type="color" value={shades[0] || '#999999'} onChange={(e) => setColorShade(i, 0, e.target.value)} aria-label="درجة اللون" />
+            {two ? <input type="color" value={shades[1] || '#f8fafc'} onChange={(e) => setColorShade(i, 1, e.target.value)} aria-label="درجة اللون التاني" /> : null}
+            {c.image_url ? <img className="mini" src={imgSrc(c.image_url)} alt="" /> : <div className="mini ph"><Icon name="camera" size={20} /></div>}
+            <label className="btn">صورة اللون<input type="file" accept="image/*" hidden onChange={(e) => pickColorImage(i, e)} /></label>
+            <button type="button" className="danger" onClick={() => setForm({ ...form, colors: form.colors.filter((_, k) => k !== i) })}>مسح</button>
+          </div>
+        })}
       </div>
       <div className="grid">
         <label>سعر البيع<input required type="number" min="0" step="0.01" value={form.price} onChange={f('price')} /></label>

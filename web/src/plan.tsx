@@ -66,10 +66,9 @@ export const planName = (p: string) => (PLANS.find((x) => x.id === p) ?? PLANS[0
 
 /** The three cards. Used by the sign-up step and by the settings. */
 export function PlanCards({ value, onPick, busy, current }: { value: PlanId | null; onPick: (p: PlanId) => void; busy?: boolean; current?: PlanId | null }) {
-  // KENZ-PLANS-VISIBLE: the commission is part of the price, so it is said next to the cards, once,
-  // with the real rate from the server rather than a number written into the page.
-  const [rate, setRate] = useState<number | null>(null)
-  useEffect(() => { api<{ percent: number }>('/platform/rate').then((d) => setRate(d.percent)).catch(() => setRate(5)) }, [])
+  // KENZ-FIX-48: the commission line that used to sit under the three cards is gone. The seller never
+  // sees Kenz's 5% - it is the platform's own number, and it lives on the owner's page only. Nothing
+  // else on this screen changed: the cards, their prices and the features are exactly as they were.
   return <div className="kz-plans">
     {PLANS.map((p) => <button key={p.id} type="button" disabled={busy} aria-pressed={value === p.id}
       className={'kz-plan' + (value === p.id ? ' on' : '') + (p.id === 'business' ? ' top' : '')} onClick={() => onPick(p.id)}>
@@ -83,9 +82,6 @@ export function PlanCards({ value, onPick, busy, current }: { value: PlanId | nu
       <small className="kz-planline">{tr(p.line)}</small>
       <ul className="kz-planfeats">{p.feats.map((f) => <li key={f}><i aria-hidden="true">✓</i>{tr(f)}</li>)}</ul>
     </button>)}
-    <div className="kz-planfee">
-      <b>+ {rate ?? 5}%</b> {tr('عمولة كنز على كل عملية بيع في السوق. مفيش أي رسوم تانية، والعمولة على سعر المنتجات من غير الشحن.')}
-    </div>
   </div>
 }
 

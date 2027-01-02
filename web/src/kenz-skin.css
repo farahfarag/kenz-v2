@@ -1841,3 +1841,15 @@ html[data-mode="light"] .kz-legal-card{background:#fff}
   background:color-mix(in srgb,#f59e0b 12%,transparent)}
 .kz-fancy b{width:100%;display:block;font-size:12.5px}
 .kz-fancy span{flex:1;min-width:180px}
+
+/* --- KENZ-FIX-48: the colour row of the product form --------------------- */
+/* the colour is chosen from the palette now: a dot that shows the shade (split in two for a
+   two-tone piece), two lists of names, and the shade pickers for the exact tint */
+.kz-crow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kz-cdot{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);
+  box-shadow:inset 0 0 0 2px var(--surface)}
+.kz-crow select{flex:1 1 120px;min-width:110px;font-size:13px;padding:7px 9px;border-radius:10px}
+.kz-two{flex:0 0 auto;font:inherit;font-size:12px;font-weight:800;padding:7px 11px;border-radius:10px;cursor:pointer;
+  border:1px dashed color-mix(in srgb,var(--c1) 45%,transparent);background:var(--surface2);color:var(--c1)}
+.kz-two.on{border-style:solid;background:color-mix(in srgb,var(--c1) 12%,transparent)}
+.kz-crow input[type="color"]{flex:0 0 auto;width:34px;height:30px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--surface2)}

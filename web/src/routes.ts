@@ -8,8 +8,14 @@
  * Writing is replace, never push: the app already keeps one spare history entry for its own back
  * handling (nav.ts), and a second entry per screen would cost two back presses to leave a screen.
  */
-export type Screen = 'landing' | 'login' | 'market' | 'store' | 'product' | 'cart' | 'orders' | 'settings' | 'privacy' | 'terms'
-export type Route = { screen: Screen; slug?: string; id?: number }
+export type Screen = 'landing' | 'login' | 'market' | 'store' | 'product' | 'cart' | 'orders' | 'settings' | 'privacy' | 'terms' | 'dashboard'
+export type Route = { screen: Screen; slug?: string; id?: number; section?: string }
+
+/** KENZ-DASH-URL: the seller's screens have addresses of their own - /dashboard, /dashboard/orders,
+ *  /dashboard/expenses ... and /settings for the settings screen. A refresh, a bookmark and the
+ *  browser's back button all land on the screen the address names, instead of every one of them
+ *  dropping her on the dashboard. The list is the only place the names live. */
+export const DASH_SECTIONS = ['dashboard', 'products', 'orders', 'chats', 'expenses', 'coupons', 'analytics', 'store', 'team', 'platform'] as const
 
 /** The screen the current address names. Unknown addresses fall back to the landing page. */
 export function readRoute(): Route {
@@ -27,6 +33,10 @@ export function readRoute(): Route {
   if (first === 'cart') return { screen: 'cart' }
   if (first === 'orders') return { screen: 'orders' }
   if (first === 'settings') return { screen: 'settings' }
+  if (first === 'dashboard') {
+    const sec = (parts[1] || '').toLowerCase()
+    return { screen: 'dashboard', section: (DASH_SECTIONS as readonly string[]).includes(sec) ? sec : 'dashboard' }
+  }
   if (first === 'privacy') return { screen: 'privacy' }
   if (first === 'terms') return { screen: 'terms' }
   return { screen: 'landing' }
@@ -42,6 +52,7 @@ export function routePath(r: Route): string {
     case 'cart': return '/cart'
     case 'orders': return '/orders'
     case 'settings': return '/settings'
+    case 'dashboard': return !r.section || r.section === 'dashboard' ? '/dashboard' : `/dashboard/${r.section}`
     case 'privacy': return '/privacy'
     case 'terms': return '/terms'
     default: return '/'

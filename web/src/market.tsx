@@ -8,7 +8,7 @@ import { successCheck } from './fx'
 import { egp, curLabel, imgSrc, resizeImage, STATUS, PAYM, PAYS, GOVERNORATES, type OrderT } from './shared'
 import { OrderThread } from './orderchat'  // KENZ-ORDER-CHAT
 import { HeaderTools, Icon, LangPill, ThemeSettings } from './theme'
-import { Empty, catAr, catKeyOf, useBodyLock } from './ui'
+import { Empty, catAr, catKeyOf, colorDotStyle, colorKey, colorKeys, colorLabel, useBodyLock } from './ui'
 import { t, useLang } from './i18n'
 import { BrandLine } from './brandline' // KENZ-BRANDLINE
 import { Profile, type MeT } from './profile'
@@ -77,7 +77,9 @@ function contactHref(p: string, v: string, msg = '') {
 function Swatches({ p, value, onPick }: { p: P; value: string; onPick: (n: string) => void }) {
   // the row is always there, even with one colour: that is what keeps every card the same height
   if (!p.colors?.length) return <div className="sw"><span className="sw-none">{t('لون واحد')}</span></div>
-  return <div className="sw">{value ? <span className="sw-val">{value}</span> : null}{p.colors.map((c) => <button key={c.name} type="button" title={c.name} aria-label={c.name} className={'dot' + (c.name === value ? ' on' : '')} style={{ background: c.hex }} onClick={(e) => { e.stopPropagation(); onPick(c.name) }} />)}</div>
+  // KENZ-FIX-48: a two-tone colour is one dot split in two, and the name beside it is the palette's
+  // own word in the language the site is in.
+  return <div className="sw">{value ? <span className="sw-val">{colorLabel(value)}</span> : null}{p.colors.map((c) => <button key={c.name} type="button" title={colorLabel(c.name)} aria-label={colorLabel(c.name)} className={'dot' + (c.name === value ? ' on' : '')} style={colorDotStyle(c.hex)} onClick={(e) => { e.stopPropagation(); onPick(c.name) }} />)}</div>
 }
 
 function Thumb({ p, color }: { p: P; color?: string }) {
@@ -163,7 +165,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
   // KENZ-FIX-44: with a colour filter on, a card shows that colour's own photo. Before this the filter
   // only removed cards, so a "black" filter looked like it had done nothing at all: every card that
   // stayed was still standing on its default colour.
-  const colorOf = (p: P) => pick[p.id] ?? (colorF && (p.colors ?? []).some((c) => c.name === colorF) ? colorF : p.colors?.[0]?.name ?? '')
+  const colorOf = (p: P) => pick[p.id] ?? (colorF && colorNamed(p, colorF) ? colorNamed(p, colorF) : p.colors?.[0]?.name ?? '')
   const isSeller = !!auth.token && auth.role === 'seller'
   // KENZ-FAST: the grid paints from this list the moment it is here, instead of waiting for the
   // debounced search pass below to come back with the same products.
@@ -253,10 +255,19 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     const extra = all.filter((p) => !items.some((x) => x.id === p.id) && (plain(p.name).includes(kq) || plain(p.store_name).includes(kq)))
     return [...items, ...extra]
   })()
-  const colorOpts = (() => { const m = new Map<string, string>(); all.forEach((p) => (p.colors ?? []).forEach((c) => { if (c.name) m.set(plain(c.name), c.name) })); return [...m.values()] })()
+  // KENZ-FIX-48: one chip per real colour. "burgundy" and "burgandy", "white & pink" and "pink & white"
+  // were four chips for two colours; they are two now, because each colour name is filed under its
+  // palette colour first.
+  const colorOpts = (() => {
+    const m = new Map<string, string>()
+    all.forEach((p) => (p.colors ?? []).forEach((c) => { const k = colorKey(c.name); if (k && !m.has(k)) m.set(k, c.name) }))
+    return [...m.entries()]
+  })()
+  // the product's own colour name that answers to a palette key (the filter holds keys, not names)
+  const colorNamed = (p: P, key: string) => (p.colors ?? []).find((c) => colorKeys(c.name).includes(key))?.name || ''
   const shown = (() => {
     let list = cat ? pool.filter((p) => catKey(p) === cat) : pool
-    if (colorF) list = list.filter((p) => (p.colors ?? []).some((c) => c.name === colorF))
+    if (colorF) list = list.filter((p) => !!colorNamed(p, colorF))
     if (availOnly) list = list.filter((p) => qOf(p) > 0)
     if (sort === 'cheap') return [...list].sort((a, b) => a.price - b.price)
     if (sort === 'rich') return [...list].sort((a, b) => b.price - a.price)
@@ -373,7 +384,7 @@ export function Market({ onLogin, onLogout, onHome, initialStore = '', initialRo
     {colorOpts.length > 1 ? <label className="kz-f"><span>{t('اللون')}</span>
       <select value={colorF} onChange={(e) => setColorF(e.target.value)} aria-label={t('اللون')}>
         <option value="">{t('كل الألوان')}</option>
-        {colorOpts.map((c) => <option key={c} value={c}>{c}</option>)}
+        {colorOpts.map(([k, n]) => <option key={k} value={k}>{colorLabel(n)}</option>)}
       </select>
     </label> : null}
     <button type="button" className={'kz-f kz-fbtn' + (availOnly ? ' on' : '')} aria-pressed={availOnly} onClick={() => setAvailOnly((v) => !v)}>{t('المتوفر فقط')}</button>
@@ -631,7 +642,7 @@ function GuestCartView({ items, onRemove, onQty, onShop, onCheckout }: { items: 
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
-          <b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}
+          <b>{i.name}</b>{i.color && <span className="muted"> · {colorLabel(i.color)}</span>}
           {i.store_name && <div className="muted kz-cart-store">{i.store_name}</div>}
           <div className="muted">{egp(i.price)}</div>
         </div>
@@ -770,7 +781,7 @@ function CartView({ cart, reload, setCart, onDone, onShop }: { cart: Cart; reloa
       <div className="row" style={{ gap: 10 }}>
         {i.image_url && <img className="mini" src={imgSrc(i.image_url)} alt="" loading="lazy" decoding="async" />}
         <div>
-          <b>{i.name}</b>{i.color && <span className="muted"> · {i.color}</span>}
+          <b>{i.name}</b>{i.color && <span className="muted"> · {colorLabel(i.color)}</span>}
           {storeOf(i.store_id) && <div className="muted kz-cart-store">{storeOf(i.store_id)}</div>}
           <div className="muted">{egp(i.price)}</div>
         </div>
